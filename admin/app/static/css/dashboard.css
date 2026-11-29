@@ -59,6 +59,12 @@
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.85); }
 }
+.health-card,
+#system-health-card {
+  /* Server panel: no hover lift / jump */
+  transform: none !important;
+  transition: none !important;
+}
 .health-card {
   margin-bottom: 1rem;
 }

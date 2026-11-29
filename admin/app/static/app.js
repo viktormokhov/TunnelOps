@@ -1,6 +1,6 @@
 const TAB_TITLES = {
   overview: "Обзор",
-  routing: "Журнал",
+  routing: "Логи",
   traffic: "Трафик",
   clients: "Клиенты",
   exits: "Выходные ноды",
@@ -45,7 +45,10 @@ function animatePanelEnter(panel) {
 
 function bindGlassCardMotion() {
   if (prefersReducedMotion() || !window.__tunnelMotion?.animate) return;
-  const cards = $$(".dashboard-card, .health-card, .traffic-flow-card");
+  // Skip Server (#system-health-card / .health-card) — hover lift feels like a jumping tile.
+  const cards = $$(".dashboard-card, .traffic-flow-card").filter(
+    (card) => !card.classList.contains("health-card") && card.id !== "system-health-card"
+  );
   cards.forEach((card) => {
     if (card.dataset.glassBound === "1") return;
     card.dataset.glassBound = "1";
@@ -851,7 +854,7 @@ async function ensureTabData(tabId) {
   if (tabLoaded.has(tabId)) return;
   let ok = true;
   if (tabId === "overview") ok = await safeLoad("Обзор", () => loadDashboard());
-  else if (tabId === "routing") ok = await safeLoad("Журнал", () => loadRouting({ refreshFacets: true, live: true }));
+  else if (tabId === "routing") ok = await safeLoad("Логи", () => loadRouting({ refreshFacets: true, live: true }));
   else if (tabId === "traffic") ok = await safeLoad("Трафик", () => loadTraffic());
   else if (tabId === "clients") ok = await safeLoad("Клиенты", () => loadClientsSettings());
   else if (tabId === "domains") {

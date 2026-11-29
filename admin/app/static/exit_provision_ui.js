@@ -44,6 +44,26 @@ function syncExitProtocolOptions() {
   sel.innerHTML = opts.map((o) => `<option value="${o.value}">${o.label}</option>`).join("");
   if (opts.some((o) => o.value === cur)) sel.value = cur;
   else sel.value = opts[0].value;
+  syncExitRealityFields();
+}
+
+function syncExitRealityFields() {
+  const protocol = ($("#exit-add-protocol")?.value || "awg");
+  const isVless = protocol === "vless-reality";
+  $("#exit-add-reality-wrap")?.classList.toggle("hidden", !isVless);
+  const meta = $("#exit-add-modal-meta");
+  if (meta) {
+    meta.textContent = isVless
+      ? "Ubuntu VPS · VLESS + Reality по SSH"
+      : "Ubuntu VPS · AmneziaWG / WireGuard по SSH";
+  }
+  if (!isVless) return;
+  const preset = $("#exit-add-reality-preset")?.value || "www.cloudflare.com";
+  const sniInput = $("#exit-add-reality-sni");
+  const custom = preset === "custom";
+  if (sniInput && !custom) sniInput.value = preset;
+  $("#exit-add-reality-sni-wrap")?.classList.toggle("is-custom", custom);
+  if (sniInput) sniInput.readOnly = !custom;
 }
 
 function openExitAddModal() {
@@ -52,6 +72,7 @@ function openExitAddModal() {
   if (err) { err.textContent = ""; err.classList.add("hidden"); }
   syncExitAuthFields();
   syncExitDdnsFields();
+  syncExitRealityFields();
   $("#exit-add-modal")?.classList.remove("hidden");
   $("#exit-add-id")?.focus();
 }
@@ -211,12 +232,6 @@ async function startExitProvision() {
     else if (typeof showError === "function") showError(msg);
     return;
   }
-  if (protocol === "vless-reality") {
-    const msg = "VLESS+Reality: SSH-provision ещё в работе — пока выберите AmneziaWG или WireGuard";
-    if (err) { err.textContent = msg; err.classList.remove("hidden"); }
-    else if (typeof showError === "function") showError(msg);
-    return;
-  }
   const transport = (protocol === "vless-reality") ? "tcp" : "udp";
   const body = {
     id,
@@ -231,6 +246,18 @@ async function startExitProvision() {
     listen_port: listenPort,
     color: ($("#exit-add-color")?.value || "#38bdf8"),
   };
+  if (protocol === "vless-reality") {
+    const preset = ($("#exit-add-reality-preset")?.value || "www.cloudflare.com");
+    let serverName = ($("#exit-add-reality-sni")?.value || "").trim();
+    if (!serverName || (preset !== "custom" && !serverName)) {
+      serverName = preset === "custom" ? "www.cloudflare.com" : preset;
+    }
+    if (preset !== "custom") serverName = preset;
+    if (!serverName) serverName = "www.cloudflare.com";
+    body.server_name = serverName;
+    const dest = ($("#exit-add-reality-dest")?.value || "").trim();
+    if (dest) body.dest = dest;
+  }
   if (auth === "key") body.ssh_private_key = $("#exit-add-ssh-key")?.value || "";
   else body.ssh_password = $("#exit-add-ssh-password")?.value || "";
   body.ddns = !!$("#exit-add-ddns")?.checked;
@@ -301,6 +328,8 @@ async function startExitDelete(id) {
 $("#exit-add-open")?.addEventListener("click", () => openExitAddModal());
 $("#exit-provision-btn")?.addEventListener("click", () => startExitProvision());
 $("#exit-add-auth-mode")?.addEventListener("change", () => syncExitAuthFields());
+$("#exit-add-protocol")?.addEventListener("change", () => syncExitRealityFields());
+$("#exit-add-reality-preset")?.addEventListener("change", () => syncExitRealityFields());
 $("#exit-add-ddns")?.addEventListener("change", () => syncExitDdnsFields());
 $("#exit-add-ddns-provider")?.addEventListener("change", () => syncExitDdnsFields());
 $$("[data-close-exit-add]").forEach((el) => el.addEventListener("click", () => closeExitAddModal()));

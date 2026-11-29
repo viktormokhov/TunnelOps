@@ -23,7 +23,12 @@
   gap: 0.35rem;
   min-width: 0;
 }
-.topbar-brand { font-weight: 500; letter-spacing: -0.02em; }
+.topbar-brand {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .topbar-sep,
 .topbar-page { display: none; }
 .stats { color: var(--muted); font-size: 0.8rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

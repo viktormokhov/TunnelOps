@@ -163,6 +163,8 @@ def _clean_ip_cidr_routes(
 
 
 def _normalize_custom_exit(item: dict[str, Any]) -> dict[str, str] | None:
+    from app.exits import exit_vless as ev
+
     exit_id = str(item.get("id", "")).strip().lower()
     label = str(item.get("label", "")).strip()
     outbound = str(item.get("outbound", "")).strip().lower()
@@ -177,11 +179,25 @@ def _normalize_custom_exit(item: dict[str, Any]) -> dict[str, str] | None:
         outbound = f"exit-{exit_id}"
     if not OUTBOUND_RE.match(outbound):
         return None
-    if not interface:
-        interface = f"awg-exit-{exit_id}"
-    if not INTERFACE_RE.match(interface):
-        return None
     protocol = str(item.get("protocol") or "awg").strip().lower() or "awg"
+    if protocol in ("amneziawg", "amnezia"):
+        protocol = "awg"
+    if protocol in ("wg",):
+        protocol = "wireguard"
+    transport = str(item.get("transport") or "").strip().lower()
+    if transport not in ("tcp", "udp"):
+        transport = "tcp" if protocol == "vless-reality" else "udp"
+    if protocol == "vless-reality":
+        if interface and not INTERFACE_RE.match(interface):
+            return None
+        interface = interface or ""
+        tunnel = ev.normalize_vless_tunnel(item.get("tunnel")) if item.get("tunnel") else None
+    else:
+        if not interface:
+            interface = f"awg-exit-{exit_id}"
+        if not INTERFACE_RE.match(interface):
+            return None
+        tunnel = et.normalize_tunnel(item.get("tunnel")) if item.get("tunnel") else None
     row: dict[str, Any] = {
         "id": exit_id,
         "label": label,
@@ -189,8 +205,8 @@ def _normalize_custom_exit(item: dict[str, Any]) -> dict[str, str] | None:
         "interface": interface,
         "builtin": False,
         "protocol": protocol,
+        "transport": transport,
     }
-    tunnel = et.normalize_tunnel(item.get("tunnel")) if item.get("tunnel") else None
     if tunnel:
         row["tunnel"] = tunnel
     color = str(item.get("color") or "").strip()
@@ -318,7 +334,11 @@ def read_routing(admin_dir: Path) -> dict[str, Any]:
         if not normalized or normalized["id"] in seen:
             continue
         seen.add(normalized["id"])
-        row = {k: normalized[k] for k in ("id", "label", "outbound", "interface")}
+        row = {
+            k: normalized[k]
+            for k in ("id", "label", "outbound", "interface", "protocol", "transport")
+            if k in normalized and normalized[k] is not None
+        }
         if normalized.get("tunnel"):
             row["tunnel"] = normalized["tunnel"]
         if normalized.get("color"):
@@ -391,6 +411,9 @@ def read_routing_from_body(body: dict[str, Any]) -> dict[str, Any]:
             "label": normalized["label"],
             "outbound": normalized["outbound"],
             "interface": normalized["interface"],
+            "protocol": normalized.get("protocol") or "awg",
+            "transport": normalized.get("transport")
+            or ("tcp" if (normalized.get("protocol") or "") == "vless-reality" else "udp"),
         }
         if normalized.get("tunnel"):
             row["tunnel"] = normalized["tunnel"]
@@ -828,19 +851,61 @@ def apply_tunnel_default(cfg: dict[str, Any], routing: dict[str, Any]) -> dict[s
     return cfg
 
 
-def sync_outbounds(cfg: dict[str, Any], routing: dict[str, Any]) -> dict[str, Any]:
+def _hydrate_vless_tunnel(admin_dir: Path | None, exit_id: str, tunnel: dict[str, Any] | None) -> dict[str, Any] | None:
+    from app.exits import exit_vless as ev
+
+    raw = tunnel if isinstance(tunnel, dict) else None
+    if admin_dir is not None and exit_id:
+        return ev.tunnel_from_secrets(admin_dir, exit_id, raw)
+    return ev.normalize_vless_tunnel(raw)
+
+
+def sync_outbounds(
+    cfg: dict[str, Any],
+    routing: dict[str, Any],
+    *,
+    admin_dir: Path | None = None,
+) -> dict[str, Any]:
     """Ensure sing-box outbounds exist for all configured exit servers."""
+    from app.exits import exit_vless as ev
+
     exits = merged_exits(routing)
     outbounds = cfg.setdefault("outbounds", [])
     by_tag = {o.get("tag"): o for o in outbounds if o.get("tag")}
+    resolved_admin = admin_dir if admin_dir is not None else (Path(settings.sing_box_dir) / "admin")
 
     for spec in exits.values():
+        if spec.get("builtin"):
+            continue
         tag = spec["outbound"]
+        proto = str(spec.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            tunnel = _hydrate_vless_tunnel(
+                resolved_admin, str(spec.get("id") or ""), spec.get("tunnel")
+            )
+            if not tunnel:
+                continue
+            desired = ev.build_enter_outbound(tag=tag, tunnel=tunnel)
+            if tag in by_tag:
+                idx = next(i for i, o in enumerate(outbounds) if o.get("tag") == tag)
+                outbounds[idx] = desired
+                by_tag[tag] = desired
+            else:
+                outbounds.append(desired)
+                by_tag[tag] = desired
+            continue
+
         iface = spec["interface"]
         if tag in by_tag:
             ob = by_tag[tag]
             if ob.get("type") == "direct":
                 ob["bind_interface"] = iface
+            elif ob.get("type") != "direct":
+                # Protocol switched away from vless — restore bind_interface direct.
+                desired = {"type": "direct", "tag": tag, "bind_interface": iface}
+                idx = next(i for i, o in enumerate(outbounds) if o.get("tag") == tag)
+                outbounds[idx] = desired
+                by_tag[tag] = desired
         else:
             outbounds.append({
                 "type": "direct",

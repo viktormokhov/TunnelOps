@@ -322,15 +322,36 @@ def unhealthy_outbounds_for_routing(
     *,
     client_exits: dict[str, str] | None = None,
     max_age_sec: int = 180,
+    admin_dir: Path | None = None,
 ) -> set[str]:
+    from app.exits import exit_vless as ev
     from app.routing import routing_config as rc
 
     used = rc.used_outbounds_for_routing(routing, client_exits)
     bad: set[str] = set()
     for spec in rc.merged_exits(routing).values():
-        iface = spec.get("interface", "")
         outbound = spec.get("outbound", "")
-        if not iface or not outbound or outbound not in used:
+        if not outbound or outbound not in used:
+            continue
+        proto = str(spec.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            raw = spec.get("tunnel") if isinstance(spec.get("tunnel"), dict) else None
+            tunnel = ev.normalize_vless_tunnel(raw) if raw else None
+            if not tunnel and admin_dir is not None:
+                tunnel = ev.tunnel_from_secrets(
+                    admin_dir, str(spec.get("id") or ""), raw
+                )
+            endpoint = str((tunnel or {}).get("endpoint") or "").strip()
+            if endpoint and not ev.tcp_endpoint_reachable(endpoint, timeout=2.0):
+                bad.add(outbound)
+                continue
+            # TCP alone is not enough — Reality can RST after accept.
+            # If routing.json lost tunnel.endpoint, still probe Clash by outbound tag.
+            if not ev.clash_outbound_alive(str(outbound), timeout_ms=4000):
+                bad.add(outbound)
+            continue
+        iface = spec.get("interface", "")
+        if not iface:
             continue
         if tunnel_is_healthy(iface, max_age_sec=max_age_sec):
             continue
@@ -341,19 +362,107 @@ def unhealthy_outbounds_for_routing(
 
 
 def tunnel_status(interface: str) -> dict[str, Any]:
-    r = _docker_exec(["wg", "show", interface], timeout=15)
-    if r.returncode != 0 and "does not exist" in (r.stderr or "").lower():
+    """One docker exec: human show + dump for age/health."""
+    if not interface:
+        status = parse_wg_show("", "")
+        status["healthy"] = False
+        return status
+    r = _docker_exec(
+        [
+            "sh",
+            "-c",
+            f'echo "__SHOW__"; wg show {interface} 2>/dev/null || true; '
+            f'echo "__DUMP__"; wg show {interface} dump 2>/dev/null || true',
+        ],
+        timeout=8,
+    )
+    out = r.stdout or ""
+    show_text = ""
+    dump_text = ""
+    if "__DUMP__" in out:
+        show_text, dump_text = out.split("__DUMP__", 1)
+        show_text = show_text.replace("__SHOW__", "", 1)
+    else:
+        show_text = out.replace("__SHOW__", "", 1)
+    if "does not exist" in (r.stderr or "").lower() and not show_text.strip():
         status = parse_wg_show(interface, "")
     else:
-        status = parse_wg_show(interface, r.stdout or "")
-    age = tunnel_handshake_age_sec(interface)
+        status = parse_wg_show(interface, show_text)
+    age = None
+    dump_lines = [line for line in dump_text.splitlines() if line.strip()]
+    if len(dump_lines) >= 2:
+        for line in dump_lines[1:]:
+            parts = line.split("\t")
+            if len(parts) < 5:
+                continue
+            try:
+                hs = int(parts[4] or 0)
+            except ValueError:
+                continue
+            if hs > 0:
+                age = max(0, int(datetime.now(timezone.utc).timestamp()) - hs)
+                break
     status["handshake_age_sec"] = age
-    status["healthy"] = tunnel_is_healthy(interface)
+    status["healthy"] = age is not None and age <= 180
     return status
 
 
 def all_tunnel_statuses(interfaces: list[str]) -> dict[str, dict[str, Any]]:
-    return {iface: tunnel_status(iface) for iface in interfaces}
+    """Batch all exit ifaces in one docker exec (was N×3 wg show calls)."""
+    ifaces = [str(i).strip() for i in interfaces if str(i).strip()]
+    if not ifaces:
+        return {}
+    parts: list[str] = []
+    for iface in ifaces:
+        # iface names are constrained by INTERFACE_RE upstream; still quote safely.
+        safe = iface.replace("'", "")
+        parts.append(
+            f"echo '__IFACE__:{safe}'; "
+            f"echo '__SHOW__'; wg show '{safe}' 2>/dev/null || true; "
+            f"echo '__DUMP__'; wg show '{safe}' dump 2>/dev/null || true"
+        )
+    r = _docker_exec(["sh", "-c", "; ".join(parts)], timeout=12)
+    raw = r.stdout or ""
+    chunks = raw.split("__IFACE__:")
+    by_iface: dict[str, dict[str, Any]] = {iface: parse_wg_show(iface, "") for iface in ifaces}
+    now = int(datetime.now(timezone.utc).timestamp())
+    for chunk in chunks:
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        first_nl = chunk.find("\n")
+        if first_nl < 0:
+            continue
+        iface = chunk[:first_nl].strip()
+        body = chunk[first_nl + 1 :]
+        if iface not in by_iface:
+            continue
+        show_text = ""
+        dump_text = ""
+        if "__DUMP__" in body:
+            show_text, dump_text = body.split("__DUMP__", 1)
+            show_text = show_text.replace("__SHOW__", "", 1)
+        else:
+            show_text = body.replace("__SHOW__", "", 1)
+        status = parse_wg_show(iface, show_text)
+        age = None
+        dump_lines = [line for line in dump_text.splitlines() if line.strip()]
+        if len(dump_lines) >= 2:
+            for line in dump_lines[1:]:
+                cols = line.split("\t")
+                if len(cols) < 5:
+                    continue
+                try:
+                    hs = int(cols[4] or 0)
+                except ValueError:
+                    continue
+                if hs > 0:
+                    age = max(0, now - hs)
+                    break
+        status["handshake_age_sec"] = age
+        status["healthy"] = age is not None and age <= 180
+        by_iface[iface] = status
+    return by_iface
 
 
 def apply_live_tunnels() -> str:
@@ -388,13 +497,18 @@ def sync_custom_tunnels(
     removed = [row for row in (previous_exits or []) if row.get("id") not in current_ids]
 
     for row in removed:
+        proto = str(row.get("protocol") or "").lower()
         iface = str(row.get("interface", "")).strip()
-        if iface:
+        if iface and proto != "vless-reality":
             msg = remove_conf(iface)
             if msg:
                 steps.append(msg)
 
     for row in custom_exits:
+        proto = str(row.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            steps.append(f"{row.get('id')}: vless-reality (sing-box outbound, no awg conf)")
+            continue
         tunnel = row.get("tunnel")
         if not isinstance(tunnel, dict):
             continue
@@ -438,13 +552,20 @@ def sync_custom_tunnels(
 def load_routing_tunnels(admin_dir: Path, routing: dict[str, Any]) -> list[dict[str, Any]]:
     """Attach masked tunnel configs to custom exits for API responses."""
     from app.exits import exit_secrets as es
+    from app.exits import exit_vless as ev
 
     result = []
     for row in routing.get("custom_exits", []):
         item = dict(row)
-        tun = item.get("tunnel")
-        if tun:
-            sec = es.load_secrets(admin_dir, str(item.get("id") or ""))
+        exit_id = str(item.get("id") or "")
+        proto = str(item.get("protocol") or "awg").lower()
+        tun = item.get("tunnel") if isinstance(item.get("tunnel"), dict) else None
+        if proto == "vless-reality":
+            tun = ev.tunnel_from_secrets(admin_dir, exit_id, tun) or ev.normalize_vless_tunnel(tun)
+            if tun:
+                item["tunnel"] = tun
+        elif tun:
+            sec = es.load_secrets(admin_dir, exit_id)
             masked = mask_tunnel(tun) or {}
             if sec and sec.get("enter_private_key"):
                 masked["private_key"] = MASKED_KEY

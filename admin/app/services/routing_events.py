@@ -30,6 +30,11 @@ OUTBOUND_RE = re.compile(
     r"outbound/[^[]+\[(?P<outbound>[^\]]+)\]: outbound (?:packet )?connection(?: to (?P<dest>\S+))?(?: \[(?P<domain>[^\]]+)\])?",
     re.I,
 )
+# Failed dials: "open connection to X using outbound/vless[exit-spain]: ..."
+OUTBOUND_USING_RE = re.compile(
+    r"(?:open connection to (?P<dest>\S+) )?using outbound/[^[]+\[(?P<outbound>[^\]]+)\]",
+    re.I,
+)
 
 _dns_cache: dict[str, str] = {}
 _routing_day_cache: dict[str, tuple[float, list[dict], str | None]] = {}
@@ -333,18 +338,18 @@ def parse_routing_events(
                 conn_domains[conn_id] = domain
             continue
 
-        outbound = OUTBOUND_RE.search(line)
+        outbound = OUTBOUND_RE.search(line) or OUTBOUND_USING_RE.search(line)
         if outbound:
             if not conn_id:
                 continue
             tag = outbound.group("outbound")
-            dest = (outbound.group("dest") or conn_dests.get(conn_id, "")).strip()
+            dest = (outbound.groupdict().get("dest") or conn_dests.get(conn_id, "") or "").strip()
             source = conn_sources.get(conn_id, "")
             if not dest and source and "packet connection" in line.lower():
                 dest = "udp:*"
             if not dest:
                 continue
-            sniffed = (outbound.group("domain") or conn_domains.get(conn_id, "") or "").strip()
+            sniffed = (outbound.groupdict().get("domain") or conn_domains.get(conn_id, "") or "").strip()
             route = rc.route_from_outbound(tag, rc.read_routing(_common.ADMIN_DIR))
             ip = _extract_ip(dest) if dest != "udp:*" else ""
             utc_dt = _utc_dt_from_log_ts(ts)
@@ -362,6 +367,8 @@ def parse_routing_events(
                 event["time_sort"] = utc_dt.timestamp()
             if dest == "udp:*":
                 event["traffic_type"] = "UDP"
+            if "ERROR" in line:
+                event["error"] = True
             events.append(event)
             conn_sources.pop(conn_id, None)
             conn_dests.pop(conn_id, None)

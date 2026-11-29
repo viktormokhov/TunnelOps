@@ -78,19 +78,73 @@ def _apply_disabled_iptables(disabled: list[str]) -> str:
         return f"iptables disabled: {exc}"
 
 
+def _ensure_vless_tunnel(row: dict) -> dict | None:
+    """Attach a usable VLESS tunnel on the row (routing.json and/or secrets)."""
+    from app.exits import exit_vless as ev
+
+    proto = str(row.get("protocol") or "awg").lower()
+    if proto != "vless-reality":
+        return row.get("tunnel") if isinstance(row.get("tunnel"), dict) else None
+    exit_id = str(row.get("id") or "").strip()
+    raw = row.get("tunnel") if isinstance(row.get("tunnel"), dict) else None
+    tunnel = ev.normalize_vless_tunnel(raw) if raw else None
+    if not tunnel and exit_id:
+        tunnel = ev.tunnel_from_secrets(_common.ADMIN_DIR, exit_id, raw)
+    if tunnel:
+        row["tunnel"] = tunnel
+    return tunnel
+
+
+def _vless_tunnel_status(row: dict, *, unhealthy: set[str] | None = None) -> dict:
+    from app.exits import exit_vless as ev
+
+    tunnel = _ensure_vless_tunnel(row) or {}
+    endpoint = str(tunnel.get("endpoint") or "")
+    outbound = str(row.get("outbound") or "")
+    if not endpoint and not outbound:
+        healthy = False
+    elif unhealthy is not None:
+        # No endpoint in routing → still trust Clash for the outbound tag.
+        healthy = bool(outbound) and outbound not in unhealthy
+        if healthy and not endpoint:
+            # Probe path may have skipped this exit (no endpoint); confirm live.
+            healthy = ev.clash_outbound_alive(outbound, timeout_ms=4000)
+    else:
+        healthy = ev.clash_outbound_alive(outbound, timeout_ms=4000) if outbound else False
+    return {
+        "up": healthy,
+        "healthy": healthy,
+        "latest_handshake": "ok" if healthy else "",
+        "endpoint": endpoint,
+        "handshake_age_sec": 0 if healthy else None,
+    }
+
+
 def get_routing_settings(*, include_tunnels: bool = True) -> dict:
     ensure_admin_files()
     routing = rc.read_routing(_common.ADMIN_DIR)
     exits = rc.exits_list(routing)
+    for row in exits:
+        _ensure_vless_tunnel(row)
     if include_tunnels:
         interfaces = [row["interface"] for row in exits if row.get("interface")]
         tunnel_status = et.all_tunnel_statuses(interfaces)
+        unhealthy = et.unhealthy_outbounds_for_routing(routing, admin_dir=_common.ADMIN_DIR)
         for row in exits:
+            proto = str(row.get("protocol") or "awg").lower()
+            if proto == "vless-reality":
+                row["tunnel_status"] = _vless_tunnel_status(row, unhealthy=unhealthy)
+                continue
             iface = row.get("interface", "")
             row["tunnel_status"] = tunnel_status.get(iface, et.parse_wg_show(iface, ""))
     else:
+        # light=1 skips AWG docker probes, but VLESS must still show real status
         for row in exits:
-            row["tunnel_status"] = None
+            proto = str(row.get("protocol") or "awg").lower()
+            if proto == "vless-reality":
+                row["tunnel_status"] = _vless_tunnel_status(row, unhealthy=None)
+            else:
+                row["tunnel_status"] = None
     return {
         "default_exit": routing["default_exit"],
         "domain_routes": routing["domain_routes"],
@@ -103,6 +157,8 @@ def get_routing_settings(*, include_tunnels: bool = True) -> dict:
 
 
 def _merge_custom_exit_tunnels(body: dict) -> dict:
+    from app.exits import exit_vless as ev
+
     previous = rc.read_routing(_common.ADMIN_DIR)
     prev_by_id = {row["id"]: row for row in previous.get("custom_exits", [])}
     merged_exits: list[dict] = []
@@ -112,10 +168,28 @@ def _merge_custom_exit_tunnels(body: dict) -> dict:
         exit_id = str(item.get("id", "")).strip().lower()
         prev = prev_by_id.get(exit_id, {})
         row = dict(item)
-        if "tunnel" in item or prev.get("tunnel"):
-            tunnel = et.merge_tunnel(item.get("tunnel"), prev.get("tunnel"))
+        proto = str(row.get("protocol") or prev.get("protocol") or "awg").lower()
+        prev_tun = prev.get("tunnel") if isinstance(prev.get("tunnel"), dict) else None
+        inc_tun = item.get("tunnel") if isinstance(item.get("tunnel"), dict) else None
+        if proto == "vless-reality":
+            tunnel = None
+            if inc_tun is not None or prev_tun is not None:
+                tunnel = ev.merge_vless_tunnel(inc_tun, prev_tun)
+            if not tunnel and exit_id:
+                tunnel = ev.tunnel_from_secrets(_common.ADMIN_DIR, exit_id, inc_tun or prev_tun)
             if tunnel:
                 row["tunnel"] = tunnel
+            elif prev_tun:
+                # Never drop a working VLESS tunnel on UI save/color edits.
+                row["tunnel"] = prev_tun
+            elif "tunnel" in row:
+                del row["tunnel"]
+        elif "tunnel" in item or prev_tun:
+            tunnel = et.merge_tunnel(inc_tun, prev_tun)
+            if tunnel:
+                row["tunnel"] = tunnel
+            elif prev_tun:
+                row["tunnel"] = prev_tun
             elif "tunnel" in row:
                 del row["tunnel"]
         merged_exits.append(row)

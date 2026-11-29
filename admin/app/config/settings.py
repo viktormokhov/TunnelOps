@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     # Optional exit-harden allowlist. Else protocols.json endpoint_host or auto-detect.
     enter_public_ip: str = ""
     exit_awg_image: str = "amneziavpn/amneziawg-go:latest"
+    exit_singbox_image: str = "ghcr.io/sagernet/sing-box:v1.14.6"
     llm_api_base: str = ""
     llm_api_key: str = ""
     llm_model: str = "gpt-4.1-mini"

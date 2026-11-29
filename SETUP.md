@@ -62,10 +62,10 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 ## 4. Вход клиентов
 
-Настройки → **Клиенты VPN** (доступно: AmneziaWG · WireGuard):
+Настройки → **Клиенты VPN** (доступно: AmneziaWG 3.x · WireGuard):
 
-1. **AmneziaWG** — «Адрес сервера для клиентов» (публичный IP/домен), listen UDP, DNS → Save с «вкл». Apply поднимает контейнер, публикует UDP, правит ufw.
-2. **WireGuard** — plain WG; сейчас зависит от контейнера Amnezia (ключи/conf на его томе). Включайте после AmneziaWG.
+1. **AmneziaWG 3.x** — «Адрес сервера для клиентов» (публичный IP/домен), listen UDP, DNS → Save с «вкл». Apply поднимает контейнер `amnezia-awg2` (имя образа), публикует UDP, правит ufw.
+2. **WireGuard** — plain WG; сейчас зависит от контейнера AmneziaWG (ключи/conf на его томе). Включайте после AmneziaWG.
 
 В firewall — тот UDP, что в модалке. Клиенты — вкладка «Клиенты». Админка из туннеля: `http://$ADMIN_VIP:8088`.
 

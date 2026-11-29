@@ -49,7 +49,7 @@ def get_dashboard() -> dict:
     exits = rc.exits_list(routing)
     interfaces = [row["interface"] for row in exits if row.get("interface")]
     tunnel_status = et.all_tunnel_statuses(interfaces)
-    unhealthy = et.unhealthy_outbounds_for_routing(routing)
+    unhealthy = et.unhealthy_outbounds_for_routing(routing, admin_dir=_common.ADMIN_DIR)
     handshake_map = cc.wg_client_handshake_map()
     traffic = ts.collect_traffic_stats(_common.ADMIN_DIR)
     traffic_by_vpn = {row["vpn_ip"]: row for row in traffic.get("clients", [])}
@@ -57,14 +57,39 @@ def get_dashboard() -> dict:
     exit_rows = []
     for spec in exits:
         iface = spec.get("interface", "")
-        status = tunnel_status.get(iface, et.parse_wg_show(iface, ""))
         outbound = spec.get("outbound", "")
+        proto = str(spec.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            tunnel = spec.get("tunnel") if isinstance(spec.get("tunnel"), dict) else {}
+            endpoint = str(tunnel.get("endpoint") or "")
+            # unhealthy_outbounds already TCP-probes vless; don't dial twice per refresh.
+            healthy = bool(endpoint) and outbound not in unhealthy
+            exit_rows.append(
+                {
+                    "id": spec["id"],
+                    "label": spec["label"],
+                    "outbound": outbound,
+                    "interface": iface,
+                    "protocol": proto,
+                    "transport": spec.get("transport") or "tcp",
+                    "builtin": bool(spec.get("builtin")),
+                    "healthy": healthy,
+                    "handshake_age_sec": None,
+                    "latest_handshake": "",
+                    "endpoint": endpoint,
+                    "unhealthy_routing": outbound in unhealthy,
+                }
+            )
+            continue
+        status = tunnel_status.get(iface, et.parse_wg_show(iface, ""))
         exit_rows.append(
             {
                 "id": spec["id"],
                 "label": spec["label"],
                 "outbound": outbound,
                 "interface": iface,
+                "protocol": proto,
+                "transport": spec.get("transport") or "udp",
                 "builtin": bool(spec.get("builtin")),
                 "healthy": bool(status.get("healthy")),
                 "handshake_age_sec": status.get("handshake_age_sec"),

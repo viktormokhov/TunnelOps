@@ -564,7 +564,16 @@ function renderExitServersTable() {
       if (typeof renderTrafficFlow === "function") renderTrafficFlow();
     };
     input.addEventListener("input", () => applyColor(false));
-    input.addEventListener("change", () => applyColor(true));
+    input.addEventListener("change", () => {
+      applyColor(true);
+      // Persist color so Logs badges match the exits table without a separate Save.
+      if (typeof saveRoutingSettings === "function") {
+        clearTimeout(input._colorSaveTimer);
+        input._colorSaveTimer = setTimeout(() => {
+          saveRoutingSettings({ status: $("#routing-status") }).catch(() => {});
+        }, 350);
+      }
+    });
   });
   
 $$(".remove-custom-exit", tbody).forEach((btn) => {
@@ -593,6 +602,9 @@ $$(".remove-custom-exit", tbody).forEach((btn) => {
 
 function rebuildRoutingExitsFromState(tunnelByIface = null) {
   const custom = routingSettings.custom_exits || [];
+  const prevById = Object.fromEntries(
+    (routingSettings.exits || []).filter((ex) => ex && ex.id).map((ex) => [ex.id, ex])
+  );
   const ifaceStatus = tunnelByIface || Object.fromEntries(
     (routingSettings.exits || [])
       .filter((ex) => ex.interface && ex.tunnel_status)
@@ -603,11 +615,21 @@ function rebuildRoutingExitsFromState(tunnelByIface = null) {
   routingSettings.exits = [
     ...builtin,
     ...custom.map((row) => ({ ...row, builtin: false })),
-  ].map((ex) => ({
-    ...ex,
-    protocol: ex.protocol || "awg",
-    tunnel_status: ifaceStatus[ex.interface] || null,
-  }));
+  ].map((ex) => {
+    const prev = prevById[ex.id] || {};
+    const proto = String(ex.protocol || prev.protocol || "awg").toLowerCase();
+    const tunnel_status =
+      proto === "vless-reality"
+        ? (ex.tunnel_status || prev.tunnel_status || null)
+        : (ex.interface
+          ? (ifaceStatus[ex.interface] || ex.tunnel_status || prev.tunnel_status || null)
+          : null);
+    return {
+      ...ex,
+      protocol: ex.protocol || prev.protocol || "awg",
+      tunnel_status,
+    };
+  });
   routingSettings.route_choices = [
     { id: "direct", label: "Direct", outbound: "direct" },
     ...routingSettings.exits.map((ex) => ({

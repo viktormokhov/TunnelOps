@@ -1281,6 +1281,14 @@ async function loadRoutingSettings(opts = {}) {
   const qs = opts.light ? "?light=1" : "";
   const data = await api(`/api/routing/settings${qs}`);
   if (!data) return;
+  const prevTunnelById = Object.fromEntries(
+    (routingSettings.exits || [])
+      .filter((ex) => ex && ex.id && ex.tunnel_status)
+      .map((ex) => [ex.id, ex.tunnel_status])
+  );
+  for (const ex of data.exits || []) {
+    if (!ex.tunnel_status && prevTunnelById[ex.id]) ex.tunnel_status = prevTunnelById[ex.id];
+  }
   const tunnelByIface = Object.fromEntries(
     (data.exits || [])
       .filter((ex) => ex.interface && ex.tunnel_status)

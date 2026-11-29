@@ -13,20 +13,32 @@ from app.exits import exit_secrets as es
 from app.exits import exit_ssh
 from app.exits import exit_subnet as esub
 from app.exits import exit_tunnel as et
+from app.exits import exit_vless as ev
 from app.routing import routing_config as rc
 from app.config.settings import settings
 
 LogFn = Callable[[str], None]
 
-PROVISION_STEPS_BASE: list[tuple[str, str]] = [
+PROVISION_STEPS_AWG: list[tuple[str, str]] = [
     ("ssh_connect", "SSH connect"),
     ("system_update", "System update"),
     ("install_docker", "Install Docker"),
-    ("install_amnezia", "Install AmneziaWG container"),
+    ("install_exit_stack", "Install AmneziaWG container"),
     ("configure_exit", "Configure exit peer"),
     ("harden", "Harden firewall"),
     ("wire_enter", "Wire enter-node tunnel"),
     ("handshake", "Wait for handshake"),
+]
+
+PROVISION_STEPS_VLESS: list[tuple[str, str]] = [
+    ("ssh_connect", "SSH connect"),
+    ("system_update", "System update"),
+    ("install_docker", "Install Docker"),
+    ("install_exit_stack", "Install sing-box container"),
+    ("configure_exit", "Configure VLESS + Reality"),
+    ("harden", "Harden firewall"),
+    ("wire_enter", "Wire enter-node outbound"),
+    ("handshake", "Wait for VLESS readiness"),
 ]
 
 def _llm_configured(admin_dir: Path) -> bool:
@@ -37,13 +49,15 @@ def _llm_configured(admin_dir: Path) -> bool:
     except Exception:
         return False
 
-def provision_step_defs(admin_dir: Path) -> list[tuple[str, str]]:
-    steps = list(PROVISION_STEPS_BASE)
+def provision_step_defs(admin_dir: Path, protocol: str = "awg") -> list[tuple[str, str]]:
+    proto = (protocol or "awg").strip().lower()
+    steps = list(PROVISION_STEPS_VLESS if proto == "vless-reality" else PROVISION_STEPS_AWG)
     if _llm_configured(admin_dir):
         steps.append(("advice", "Server recommendations"))
     return steps
 
-PROVISION_STEPS = PROVISION_STEPS_BASE
+PROVISION_STEPS = PROVISION_STEPS_AWG
+PROVISION_STEPS_BASE = PROVISION_STEPS_AWG
 
 DELETE_STEPS: list[tuple[str, str]] = [
     ("ssh_connect", "SSH connect"),
@@ -94,9 +108,17 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         key = None
     else:
         raise ValueError("auth_mode must be 'key' or 'password'")
+    protocol = str(body.get("protocol") or "awg").strip().lower() or "awg"
+    if protocol in ("wg",):
+        protocol = "wireguard"
+    if protocol in ("amneziawg", "amnezia"):
+        protocol = "awg"
+    allowed_proto = {"awg", "wireguard", "vless-reality"}
+    if protocol not in allowed_proto:
+        raise ValueError(f"unsupported protocol {protocol!r}")
     raw_port = body.get("listen_port")
     if raw_port in (None, ""):
-        listen_port = random.randint(40000, 50000)
+        listen_port = 443 if protocol == "vless-reality" else random.randint(40000, 50000)
     else:
         try:
             listen_port = int(raw_port)
@@ -120,15 +142,14 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         ddns_hostname = ""
         ddns_token = None
         ddns_provider = "none"
-    protocol = str(body.get("protocol") or "awg").strip().lower() or "awg"
-    if protocol in ("wg",):
-        protocol = "wireguard"
-    allowed_proto = {"awg", "amneziawg", "wireguard", "vless-reality"}
-    if protocol not in allowed_proto:
-        raise ValueError(f"unsupported protocol {protocol!r}")
     transport = str(body.get("transport") or "").strip().lower()
     if transport not in ("tcp", "udp"):
         transport = "tcp" if protocol == "vless-reality" else "udp"
+    server_name = ""
+    dest = ""
+    if protocol == "vless-reality":
+        server_name = ev.normalize_server_name(body.get("server_name"))
+        dest = ev.normalize_dest(str(body.get("dest") or ""), server_name)
     return {
         "id": exit_id,
         "label": label,
@@ -146,6 +167,8 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         "ddns_hostname": ddns_hostname,
         "ddns_provider": ddns_provider,
         "ddns_token": ddns_token,
+        "server_name": server_name,
+        "dest": dest,
         "color": (str(body.get("color") or "").strip() or "#38bdf8"),
     }
 
@@ -310,6 +333,12 @@ def remote_install_amnezia(client, exit_id: str, image: str, log: LogFn) -> None
     exit_ssh.exec_checked(client, script, log=log, timeout=900)
 
 
+def remote_install_singbox(client, exit_id: str, image: str, log: LogFn) -> None:
+    d = _data_dir(exit_id)
+    script = f"set -e\nmkdir -p {d}\ndocker pull {shlex.quote(image)}\n"
+    exit_ssh.exec_checked(client, script, log=log, timeout=900)
+
+
 EXIT_START_SCRIPT = f"""#!/bin/sh
 # Container entrypoint (mounted at /cfg/start.sh). Idempotent: runs on every container start.
 set -e
@@ -357,8 +386,48 @@ docker exec {c} awg show awg-exit
     exit_ssh.exec_checked(client, script, log=log, timeout=300)
 
 
-def remote_harden_exit(client, *, listen_port: int, enter_ip: str, log: LogFn) -> None:
+def remote_configure_vless(
+    *,
+    client,
+    exit_id: str,
+    image: str,
+    config_text: str,
+    listen_port: int,
+    log: LogFn,
+) -> None:
+    d = _data_dir(exit_id)
+    c = _container(exit_id)
     port = int(listen_port)
+    exit_ssh.put_text(client, f"{d}/config.json", config_text)
+    # Host network: Reality must dial SNI dest from the exit. Bridge NAT on some
+    # VPS blocks outbound HTTPS from containers → REALITY "failed to dial dest".
+    script = f"""set -e
+chmod 600 {d}/config.json
+docker rm -f {c} >/dev/null 2>&1 || true
+docker run -d --name {c} --restart unless-stopped --network host \\
+  -v {d}:/etc/sing-box \\
+  {shlex.quote(image)} -D /var/lib/sing-box -c /etc/sing-box/config.json run
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  docker exec {c} wget -qO- http://127.0.0.1:65535 >/dev/null 2>&1 || true
+  docker inspect -f '{{{{.State.Running}}}}' {c} 2>/dev/null | grep -q true && break
+  sleep 1
+done
+docker inspect -f '{{{{.State.Running}}}}' {c} | grep -q true
+docker logs --tail 20 {c} || true
+"""
+    exit_ssh.exec_checked(client, script, log=log, timeout=300)
+
+
+def remote_harden_exit(
+    client,
+    *,
+    listen_port: int,
+    enter_ip: str,
+    log: LogFn,
+    transport: str = "udp",
+) -> None:
+    port = int(listen_port)
+    proto = "tcp" if str(transport).lower() == "tcp" else "udp"
     mip = shlex.quote(enter_ip)
     script = f"""set -e
 export DEBIAN_FRONTEND=noninteractive
@@ -366,18 +435,22 @@ if ! systemctl is-active --quiet fail2ban; then
   apt-get -o DPkg::Lock::Timeout=300 install -y fail2ban >/dev/null
   systemctl enable --now fail2ban
 fi
+# VLESS uses --network host → filter INPUT (DOCKER-USER only covers bridge publish).
 iptables -N DOCKER-USER 2>/dev/null || true
-while iptables -C DOCKER-USER -p udp --dport {port} -j DROP 2>/dev/null; do iptables -D DOCKER-USER -p udp --dport {port} -j DROP; done
-while iptables -C DOCKER-USER -p udp --dport {port} -s {mip} -j ACCEPT 2>/dev/null; do iptables -D DOCKER-USER -p udp --dport {port} -s {mip} -j ACCEPT; done
-iptables -I DOCKER-USER 1 -p udp --dport {port} -s {mip} -j ACCEPT
-iptables -I DOCKER-USER 2 -p udp --dport {port} -j DROP
+while iptables -C DOCKER-USER -p {proto} --dport {port} -j DROP 2>/dev/null; do iptables -D DOCKER-USER -p {proto} --dport {port} -j DROP; done
+while iptables -C DOCKER-USER -p {proto} --dport {port} -s {mip} -j ACCEPT 2>/dev/null; do iptables -D DOCKER-USER -p {proto} --dport {port} -s {mip} -j ACCEPT; done
+iptables -I DOCKER-USER 1 -p {proto} --dport {port} -s {mip} -j ACCEPT
+iptables -I DOCKER-USER 2 -p {proto} --dport {port} -j DROP
+while iptables -C INPUT -p {proto} --dport {port} -j DROP 2>/dev/null; do iptables -D INPUT -p {proto} --dport {port} -j DROP; done
+while iptables -C INPUT -p {proto} --dport {port} -s {mip} -j ACCEPT 2>/dev/null; do iptables -D INPUT -p {proto} --dport {port} -s {mip} -j ACCEPT; done
+iptables -I INPUT 1 -p {proto} --dport {port} -s {mip} -j ACCEPT
+iptables -I INPUT 2 -p {proto} --dport {port} -j DROP
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
-  ufw allow from {mip} to any port {port} proto udp || true
-else
-  iptables -C INPUT -p udp --dport {port} -s {mip} -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport {port} -s {mip} -j ACCEPT || true
+  ufw allow from {mip} to any port {port} proto {proto} || true
 fi
-echo "harden: UDP {port} allowed from {mip} only (DOCKER-USER)"
-iptables -S DOCKER-USER | head -n 20
+echo "harden: {proto.upper()} {port} allowed from {mip} only (INPUT+DOCKER-USER)"
+iptables -S INPUT | head -n 15
+iptables -S DOCKER-USER | head -n 10
 """
     exit_ssh.exec_checked(client, script, log=log, timeout=300)
 
@@ -389,6 +462,7 @@ def remote_teardown(
     log: LogFn,
     *,
     enter_ip: str | None = None,
+    transport: str | None = None,
 ) -> None:
     if not rc.ID_RE.match(exit_id):
         raise ValueError("invalid exit id")
@@ -401,18 +475,19 @@ def remote_teardown(
     ]
     if listen_port:
         p = int(listen_port)
+        proto = "tcp" if str(transport or "").lower() == "tcp" else "udp"
         lines.append(
-            f"while iptables -C DOCKER-USER -p udp --dport {p} -j DROP 2>/dev/null; "
-            f"do iptables -D DOCKER-USER -p udp --dport {p} -j DROP; done || true"
+            f"while iptables -C DOCKER-USER -p {proto} --dport {p} -j DROP 2>/dev/null; "
+            f"do iptables -D DOCKER-USER -p {proto} --dport {p} -j DROP; done || true"
         )
         mip = (enter_ip or "").strip() or enter_public_ip()
         lines.append(
-            f"iptables -D DOCKER-USER -p udp --dport {p} -s {shlex.quote(mip)} -j ACCEPT >/dev/null 2>&1 || true"
+            f"iptables -D DOCKER-USER -p {proto} --dport {p} -s {shlex.quote(mip)} -j ACCEPT >/dev/null 2>&1 || true"
         )
         lines.append(
             f'if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then '
-            f"ufw delete allow {p}/udp >/dev/null 2>&1 || true; "
-            f"else iptables -D INPUT -p udp --dport {p} -j ACCEPT >/dev/null 2>&1 || true; fi"
+            f"ufw delete allow {p}/{proto} >/dev/null 2>&1 || true; "
+            f"else iptables -D INPUT -p {proto} --dport {p} -j ACCEPT >/dev/null 2>&1 || true; fi"
         )
 
     exit_ssh.exec_checked(client, "\n".join(lines) + "\n", log=log, timeout=120)
@@ -430,34 +505,63 @@ def wire_enter(
     secrets: dict[str, Any],
     log: LogFn,
 ) -> dict[str, Any]:
-    n = int(secrets["subnet_n"])
-    ep_host = str(secrets.get("ddns_hostname") or secrets["ssh_host"]).strip()
-    tunnel = {
-        "endpoint": _endpoint(ep_host, int(secrets["listen_port"])),
-        "peer_public_key": secrets["exit_public_key"],
-        "private_key": secrets["enter_private_key"],
-        "address": esub.enter_address(n),
-        "obfuscation": {k: str(v) for k, v in et.DEFAULT_OBFUSCATION.items()},
-        "ddns": bool(secrets.get("ddns")),
-    }
-    if secrets.get("ddns_hostname"):
-        tunnel["ddns_hostname"] = secrets["ddns_hostname"]
-    if secrets.get("ddns_provider"):
-        tunnel["ddns_provider"] = secrets["ddns_provider"]
-    proto = str(secrets.get("protocol") or "awg")
+    proto = str(secrets.get("protocol") or "awg").lower()
     transport = str(secrets.get("transport") or "").strip().lower()
     if transport not in ("tcp", "udp"):
         transport = "tcp" if proto == "vless-reality" else "udp"
-    row = {
-        "id": exit_id,
-        "label": label,
-        "outbound": f"exit-{exit_id}",
-        "interface": f"awg-exit-{exit_id}",
-        "protocol": proto,
-        "transport": transport,
-        "tunnel": tunnel,
-        "color": str(secrets.get("color") or "#38bdf8"),
-    }
+    ep_host = str(secrets.get("ddns_hostname") or secrets["ssh_host"]).strip()
+    endpoint = _endpoint(ep_host, int(secrets["listen_port"]))
+
+    if proto == "vless-reality":
+        tunnel = {
+            "endpoint": endpoint,
+            "uuid": secrets["uuid"],
+            "public_key": secrets["reality_public_key"],
+            "short_id": secrets.get("short_id") or "",
+            "server_name": secrets.get("server_name") or ev.DEFAULT_SERVER_NAME,
+            "dest": secrets.get("dest")
+            or ev.normalize_dest("", secrets.get("server_name") or ev.DEFAULT_SERVER_NAME),
+            "flow": secrets.get("flow") or ev.DEFAULT_FLOW,
+            "ddns": bool(secrets.get("ddns")),
+        }
+        if secrets.get("ddns_hostname"):
+            tunnel["ddns_hostname"] = secrets["ddns_hostname"]
+        if secrets.get("ddns_provider"):
+            tunnel["ddns_provider"] = secrets["ddns_provider"]
+        row = {
+            "id": exit_id,
+            "label": label,
+            "outbound": f"exit-{exit_id}",
+            "interface": "",
+            "protocol": proto,
+            "transport": transport,
+            "tunnel": tunnel,
+            "color": str(secrets.get("color") or "#38bdf8"),
+        }
+    else:
+        n = int(secrets["subnet_n"])
+        tunnel = {
+            "endpoint": endpoint,
+            "peer_public_key": secrets["exit_public_key"],
+            "private_key": secrets["enter_private_key"],
+            "address": esub.enter_address(n),
+            "obfuscation": {k: str(v) for k, v in et.DEFAULT_OBFUSCATION.items()},
+            "ddns": bool(secrets.get("ddns")),
+        }
+        if secrets.get("ddns_hostname"):
+            tunnel["ddns_hostname"] = secrets["ddns_hostname"]
+        if secrets.get("ddns_provider"):
+            tunnel["ddns_provider"] = secrets["ddns_provider"]
+        row = {
+            "id": exit_id,
+            "label": label,
+            "outbound": f"exit-{exit_id}",
+            "interface": f"awg-exit-{exit_id}",
+            "protocol": proto,
+            "transport": transport,
+            "tunnel": tunnel,
+            "color": str(secrets.get("color") or "#38bdf8"),
+        }
     with _enter_lock:
         previous = rc.read_routing(admin_dir)
         routing = dict(previous)
@@ -473,10 +577,12 @@ def wire_enter(
         ):
             log(line)
         _apply()
-    return {"ok": True, "interface": row["interface"]}
+    return {"ok": True, "interface": row.get("interface") or "", "outbound": row["outbound"]}
 
 
 def _down_iface(interface: str) -> None:
+    if not interface:
+        return
     conf = f"/opt/amnezia/awg/{interface}.conf"
     et._docker_exec(
         ["sh", "-c", f"awg-quick down {conf} 2>/dev/null || ip link del {interface} 2>/dev/null || true"],
@@ -490,8 +596,13 @@ def enter_teardown(*, admin_dir: Path, exit_id: str, log: LogFn) -> None:
     with _enter_lock:
         previous = rc.read_routing(admin_dir)
         rows = list(previous.get("custom_exits") or [])
-        iface = next((r.get("interface") for r in rows if r.get("id") == exit_id), None) or f"awg-exit-{exit_id}"
-        _down_iface(iface)
+        prev = next((r for r in rows if r.get("id") == exit_id), None) or {}
+        proto = str(prev.get("protocol") or "").lower()
+        iface = str(prev.get("interface") or "").strip()
+        if proto != "vless-reality":
+            if not iface:
+                iface = f"awg-exit-{exit_id}"
+            _down_iface(iface)
         remaining = [r for r in rows if r.get("id") != exit_id]
         replacement = rc.pick_exit_id({"custom_exits": remaining, "default_exit": previous.get("default_exit")})
         routing = dict(previous)
@@ -563,6 +674,43 @@ def wait_handshake(interface: str, log: LogFn, timeout_sec: int = HANDSHAKE_TIME
         time.sleep(min(2, max(1, left)))
 
 
+def wait_vless_ready(
+    endpoint: str,
+    log: LogFn,
+    timeout_sec: int = HANDSHAKE_TIMEOUT_SEC,
+    *,
+    outbound: str | None = None,
+) -> bool:
+    deadline = time.monotonic() + max(1, int(timeout_sec))
+    log(f"waiting for TCP on {endpoint} (timeout {timeout_sec}s)…")
+    tcp_ok = False
+    while True:
+        if ev.tcp_endpoint_reachable(endpoint, timeout=2.5):
+            log(f"TCP reachable: {endpoint}")
+            tcp_ok = True
+            break
+        left = int(deadline - time.monotonic())
+        if left <= 0:
+            log(f"TCP timeout after {timeout_sec}s on {endpoint}")
+            return False
+        log(f"waiting for TCP on {endpoint}… ({left}s left)")
+        time.sleep(min(2, max(1, left)))
+    tag = (outbound or "").strip()
+    if not tag:
+        return tcp_ok
+    log(f"probing VLESS via Clash {tag}…")
+    while True:
+        if ev.clash_outbound_alive(tag, timeout_ms=4000):
+            log(f"VLESS ready: {tag}")
+            return True
+        left = int(deadline - time.monotonic())
+        if left <= 0:
+            log(f"VLESS probe timeout after {timeout_sec}s on {tag}")
+            return False
+        log(f"waiting for VLESS {tag}… ({left}s left)")
+        time.sleep(min(2, max(1, left)))
+
+
 # --------------------------------------------------------------------------
 # provision
 # --------------------------------------------------------------------------
@@ -580,7 +728,12 @@ def start_provision_job(admin_dir: Path, body: dict[str, Any], *, background: bo
         secrets["label"] = data["label"]
         secrets["subnet_n"] = _allocate_n(admin_dir, routing)
         es.save_secrets(admin_dir, exit_id, secrets)
-        job = ej.create_job(admin_dir, type="provision", exit_id=exit_id, step_ids=provision_step_defs(admin_dir))
+        job = ej.create_job(
+            admin_dir,
+            type="provision",
+            exit_id=exit_id,
+            step_ids=provision_step_defs(admin_dir, data.get("protocol") or "awg"),
+        )
     if background:
         threading.Thread(
             target=run_provision, args=(admin_dir, job["id"], exit_id), daemon=True
@@ -611,18 +764,75 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
 
     def s_harden() -> None:
         s = secrets()
+        transport = str(s.get("transport") or "").strip().lower()
+        if transport not in ("tcp", "udp"):
+            transport = "tcp" if str(s.get("protocol") or "").lower() == "vless-reality" else "udp"
         remote_harden_exit(
             state["client"],
             listen_port=int(s["listen_port"]),
             enter_ip=enter_public_ip(),
             log=log,
+            transport=transport,
         )
 
-    def s_amnezia() -> None:
-        remote_install_amnezia(state["client"], exit_id, settings.exit_awg_image, log)
+    def s_install_stack() -> None:
+        s = secrets()
+        proto = str(s.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            remote_install_singbox(state["client"], exit_id, settings.exit_singbox_image, log)
+        else:
+            remote_install_amnezia(state["client"], exit_id, settings.exit_awg_image, log)
+
+    def _setup_ddns(s: dict[str, Any]) -> None:
+        if s.get("ddns") and s.get("ddns_provider") == "duckdns" and s.get("ddns_token"):
+            from . import exit_ddns as eddns
+            eddns.remote_setup_duckdns(
+                state["client"],
+                hostname=str(s["ddns_hostname"]),
+                token=str(s["ddns_token"]),
+                log=log,
+            )
 
     def s_configure() -> None:
         s = secrets()
+        proto = str(s.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            sb_bin = str(Path(settings.sing_box_dir) / "sing-box")
+            kp = ev.generate_reality_keypair(sing_box_bin=sb_bin)
+            uuid_s = ev.generate_uuid()
+            short_id = ev.generate_short_id()
+            server_name = ev.normalize_server_name(s.get("server_name"))
+            dest = ev.normalize_dest(str(s.get("dest") or ""), server_name)
+            s.update(
+                uuid=uuid_s,
+                reality_private_key=kp["private_key"],
+                reality_public_key=kp["public_key"],
+                short_id=short_id,
+                server_name=server_name,
+                dest=dest,
+                flow=ev.DEFAULT_FLOW,
+            )
+            es.save_secrets(admin_dir, exit_id, s)
+            conf = ev.render_remote_config_text(
+                listen_port=int(s["listen_port"]),
+                uuid_s=uuid_s,
+                private_key=kp["private_key"],
+                short_id=short_id,
+                server_name=server_name,
+                dest=dest,
+                flow=ev.DEFAULT_FLOW,
+            )
+            remote_configure_vless(
+                client=state["client"],
+                exit_id=exit_id,
+                image=settings.exit_singbox_image,
+                config_text=conf,
+                listen_port=int(s["listen_port"]),
+                log=log,
+            )
+            _setup_ddns(s)
+            return
+
         n = int(s["subnet_n"])
         exit_kp = et.generate_keypair()
         enter_kp = et.generate_keypair()
@@ -633,7 +843,6 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             enter_public_key=enter_kp["public_key"],
         )
         es.save_secrets(admin_dir, exit_id, s)
-        proto = str(s.get("protocol") or "awg").lower()
         obfuscation = {} if proto in ("wireguard", "wg") else et.DEFAULT_OBFUSCATION
         conf = erc.render_exit_server_conf(
             private_key=s["exit_private_key"],
@@ -651,39 +860,59 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             listen_port=int(s["listen_port"]),
             log=log,
         )
-        if s.get("ddns") and s.get("ddns_provider") == "duckdns" and s.get("ddns_token"):
-            from . import exit_ddns as eddns
-            eddns.remote_setup_duckdns(
-                state["client"],
-                hostname=str(s["ddns_hostname"]),
-                token=str(s["ddns_token"]),
-                log=log,
-            )
+        _setup_ddns(s)
 
     def s_wire() -> None:
         s = secrets()
         wire_enter(admin_dir=admin_dir, exit_id=exit_id, label=s.get("label") or exit_id, secrets=s, log=log)
 
-    def s_handshake() -> None:
-        if wait_handshake(f"awg-exit-{exit_id}", log):
-            return
-        log("handshake failed — rolling back enter-node (and remote if reachable)")
+    def _rollback_failed_ready(reason: str) -> None:
+        log(f"{reason} — rolling back enter-node (and remote if reachable)")
+        # Snapshot secrets before enter_teardown deletes them (needed for remote SSH).
+        snap = es.load_secrets(admin_dir, exit_id) or {}
         try:
             enter_teardown(admin_dir=admin_dir, exit_id=exit_id, log=log)
         except Exception as exc:  # noqa: BLE001
             log(f"enter rollback error: {exc}")
         client = state.get("client")
-        if client is not None:
+        if client is not None and snap:
             try:
-                s = secrets()
-                remote_teardown(client, exit_id, int(s.get("listen_port") or 0) or None, log)
+                transport = str(snap.get("transport") or "").strip().lower()
+                if transport not in ("tcp", "udp"):
+                    transport = (
+                        "tcp"
+                        if str(snap.get("protocol") or "").lower() == "vless-reality"
+                        else "udp"
+                    )
+                remote_teardown(
+                    client,
+                    exit_id,
+                    int(snap.get("listen_port") or 0) or None,
+                    log,
+                    transport=transport,
+                )
             except Exception as exc:  # noqa: BLE001
                 log(f"remote rollback error: {exc}")
-        else:
-            try:
-                es.delete_secrets(admin_dir, exit_id)
-            except Exception:  # noqa: BLE001
-                pass
+        elif not snap:
+            log("remote rollback skipped: secrets missing")
+
+    def s_handshake() -> None:
+        s = secrets()
+        proto = str(s.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            ep_host = str(s.get("ddns_hostname") or s["ssh_host"]).strip()
+            endpoint = _endpoint(ep_host, int(s["listen_port"]))
+            outbound = f"exit-{exit_id}"
+            if wait_vless_ready(endpoint, log, outbound=outbound):
+                return
+            _rollback_failed_ready("VLESS check failed")
+            raise RuntimeError(
+                f"нет рабочего VLESS на {endpoint} ({outbound}) за {HANDSHAKE_TIMEOUT_SEC}с — откат "
+                "(проверьте Reality/SNI/версию sing-box/firewall)"
+            )
+        if wait_handshake(f"awg-exit-{exit_id}", log):
+            return
+        _rollback_failed_ready("handshake failed")
         raise RuntimeError(
             f"нет handshake за {HANDSHAKE_TIMEOUT_SEC}с — откат (проверьте UDP/endpoint/NAT)"
         )
@@ -725,7 +954,7 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             ("ssh_connect", s_connect),
             ("system_update", s_update),
             ("install_docker", s_docker),
-            ("install_amnezia", s_amnezia),
+            ("install_exit_stack", s_install_stack),
             ("configure_exit", s_configure),
             ("harden", s_harden),
             ("wire_enter", s_wire_tracked),
@@ -789,7 +1018,19 @@ def run_delete(admin_dir: Path, job_id: str, exit_id: str) -> bool:
         state["client"] = ssh_connect_from_secrets(s)
 
     def s_remote() -> None:
-        remote_teardown(state["client"], exit_id, state["secrets"].get("listen_port"), log)
+        s = state["secrets"] or {}
+        transport = str(s.get("transport") or "").strip().lower()
+        if transport not in ("tcp", "udp"):
+            transport = (
+                "tcp" if str(s.get("protocol") or "").lower() == "vless-reality" else "udp"
+            )
+        remote_teardown(
+            state["client"],
+            exit_id,
+            s.get("listen_port"),
+            log,
+            transport=transport,
+        )
 
     def s_enter() -> None:
         enter_teardown(admin_dir=admin_dir, exit_id=exit_id, log=log)

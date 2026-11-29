@@ -7,8 +7,8 @@ let protocolJobTimer = null;
 /* Settings tile is client inbounds only — exit protocols live in Exits UI. */
 const PROTOCOL_META = {
   amnezia: {
-    title: "AmneziaWG",
-    desc: "Клиенты · Amnezia",
+    title: "AmneziaWG 3.x",
+    desc: "Клиенты · AmneziaWG",
     inbound: true,
   },
   wireguard: {

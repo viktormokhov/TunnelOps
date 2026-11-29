@@ -15,6 +15,9 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
 }
 .content {
   position: relative;
@@ -1724,11 +1727,10 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
   border-bottom:1px solid var(--border);
   vertical-align:middle;
   text-align:left;
-  padding:.45rem .4rem;
+  padding:.5rem .55rem;
   white-space:nowrap;
 }
 .exit-servers-table th{color:var(--muted);font-weight:500;font-size:.72rem}
-/* text cols may ellipsize; controls never */
 .exit-servers-table td:nth-child(1),
 .exit-servers-table td:nth-child(2),
 .exit-servers-table td:nth-child(4),
@@ -1736,24 +1738,25 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.exit-servers-table th:nth-child(1),.exit-servers-table td:nth-child(1){width:6.5rem} /* ID */
-.exit-servers-table th:nth-child(2),.exit-servers-table td:nth-child(2){width:9rem} /* Name */
+/* Even-ish column budget — avoid Tunnel eating leftover space */
+.exit-servers-table th:nth-child(1),.exit-servers-table td:nth-child(1){width:10%} /* ID */
+.exit-servers-table th:nth-child(2),.exit-servers-table td:nth-child(2){width:14%} /* Name */
 .exit-servers-table th:nth-child(3),.exit-servers-table td:nth-child(3),
-.exit-servers-table .exit-col-type{width:4.2rem;text-align:center} /* Type */
+.exit-servers-table .exit-col-type{width:7%;text-align:center} /* Type */
 .exit-servers-table th:nth-child(4),.exit-servers-table td:nth-child(4),
-.exit-servers-table .exit-col-ip{width:8.5rem} /* IP */
+.exit-servers-table .exit-col-ip{width:13%} /* IP */
 .exit-servers-table th:nth-child(5),.exit-servers-table td:nth-child(5),
-.exit-servers-table .exit-col-port{width:4.2rem;font-variant-numeric:tabular-nums} /* Port */
+.exit-servers-table .exit-col-port{width:7%;font-variant-numeric:tabular-nums} /* Port */
 .exit-servers-table th:nth-child(6),.exit-servers-table td:nth-child(6),
-.exit-servers-table .exit-col-transport{width:4.5rem;text-align:center} /* Transport */
+.exit-servers-table .exit-col-transport{width:8%;text-align:center} /* Transport */
 .exit-servers-table th:nth-child(7),.exit-servers-table td:nth-child(7),
-.exit-servers-table .exit-col-global{width:5.2rem;text-align:center} /* Global */
-.exit-servers-table th:nth-child(8),.exit-servers-table td:nth-child(8){width:auto;min-width:7.5rem} /* Tunnel */
+.exit-servers-table .exit-col-global{width:9%;text-align:center} /* Global */
+.exit-servers-table th:nth-child(8),.exit-servers-table td:nth-child(8){width:14%} /* Tunnel */
 .exit-servers-table th:nth-child(9),.exit-servers-table td:nth-child(9),
-.exit-servers-table .exit-col-color{width:3.2rem;text-align:center} /* Color */
+.exit-servers-table .exit-col-color{width:6%;text-align:center} /* Color */
 .exit-servers-table th:nth-child(10),.exit-servers-table td:nth-child(10),
 .exit-servers-table td.exit-row-actions{
-  width:5.6rem;
+  width:12%;
   text-align:center;
   overflow:visible;
   text-overflow:clip;

@@ -1,6 +1,6 @@
 # TunnelOps
 
-Self-hosted **enter-node**: клиенты AmneziaWG / WireGuard, маршрутизация через sing-box, DNS AdGuard и веб-админка для пиров и exit-нод.
+Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard, маршрутизация через sing-box, DNS AdGuard и веб-админка для пиров и exit-нод.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -11,20 +11,34 @@ Self-hosted **enter-node**: клиенты AmneziaWG / WireGuard, маршрут
   <img src="docs/screenshots/overview.png" alt="Обзор TunnelOps" width="900">
 </p>
 
+| Клиенты | Выходные ноды |
+|:-------:|:-------------:|
+| ![Клиенты](docs/screenshots/clients.png) | ![Выходные ноды](docs/screenshots/exits.png) |
+
+| Маршруты по доменам | Маршруты IP |
+|:-------------------:|:-----------:|
+| ![Домены](docs/screenshots/domains.png) | ![IP CIDR](docs/screenshots/ip-routes.png) |
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" alt="Настройки TunnelOps" width="900">
+</p>
+
 ```
-Клиенты (AmneziaWG / WG — после включения плагина)
+Клиенты (AmneziaWG 3.x / WG — после включения плагина)
         │
         ▼
    netns vpn-core
-        ├── amnezia-awg2 (опционально)
+        ├── AmneziaWG 3.x (контейнер amnezia-awg2)
         ├── sing-box-router ──► direct / exit-туннели
         ├── AdGuard (DNS / UI на VPN VIP)
         └── tunnel-ops (админка UI + API)
 ```
 
+`amnezia-awg2` — только **имя Docker-контейнера/образа**. Протокол и tools — **AmneziaWG 3.x** (`amneziawg-go` / `amneziawg-tools`).
+
 ## Возможности
 
-- **Клиенты VPN** — AmneziaWG и plain WireGuard как плагины вкл/выкл в Настройках
+- **Клиенты VPN** — AmneziaWG 3.x и plain WireGuard как плагины вкл/выкл в Настройках
 - **Политика маршрутов** — домены, IP CIDR, geo, маршруты на клиента (sing-box)
 - **Выходные ноды** — провижининг удалённых AWG/WG exit из админки
 - **AdGuard DNS** для VPN-клиентов
@@ -36,6 +50,7 @@ Self-hosted **enter-node**: клиенты AmneziaWG / WireGuard, маршрут
 |----------|--------|
 | **[SETUP.md](SETUP.md)** | Установка на VPS: клон, `.env`, compose, bootstrap |
 | **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Настройка после установки: протоколы, клиенты, exits, маршруты, firewall |
+| **[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)** | Лицензии зависимостей и образов |
 
 ## Контейнеры
 
@@ -47,9 +62,9 @@ Self-hosted **enter-node**: клиенты AmneziaWG / WireGuard, маршрут
 | **`tunnel-ops`** | да | Админка UI + API (`network_mode: service:vpn-core`) |
 | **`sing-box-router`** | да | Политика маршрутов, geo/blocks, туннели к exit |
 | **`adguardhome`** | да | DNS клиентов в `vpn-internal` |
-| **`amnezia-awg2`** | нет | Inbound AmneziaWG — поднимается из Настройки → Клиенты VPN |
+| **`amnezia-awg2`** | нет | Inbound **AmneziaWG 3.x** — из Настройки → Клиенты VPN |
 
-Выключение Amnezia останавливает плагин, но не `vpn-core` / админку / sing-box. Админка с WAN (`http://SERVER_IP:ADMIN_PORT`) остаётся.
+Выключение AmneziaWG останавливает плагин, но не `vpn-core` / админку / sing-box. Админка с WAN (`http://SERVER_IP:ADMIN_PORT`) остаётся.
 
 ## Требования
 
@@ -86,7 +101,6 @@ sudo bash host-scripts/scripts/compose-bootstrap.sh
 - `CLASH_API_*` — журнал / live connections (только ASCII в значении строки)
 
 Endpoint / порт / DNS клиентов — в UI → **Клиенты VPN** (`protocols.json`).  
-Живое состояние: `sing-box/admin/` (в git не попадает). Ключи и пиры: `amnezia/awg/` (тоже ignore).
 
 ## Структура репозитория
 
@@ -94,17 +108,18 @@ Endpoint / порт / DNS клиентов — в UI → **Клиенты VPN** 
 .
 ├── docker-compose.yml
 ├── .env.example
-├── LICENSE
+├── LICENSE                 # MIT — код TunnelOps
 ├── SETUP.md
 ├── docs/
 │   ├── CONFIGURATION.md
+│   ├── THIRD_PARTY.md      # чужие компоненты
 │   └── screenshots/
-├── admin/              # tunnel-ops (API + UI)
-├── amnezia/            # образ Amnezia + start.sh
-├── vpn-core/           # постоянный netns
-├── sing-box/           # бинарник + admin state (в git — примеры)
+├── admin/                  # tunnel-ops (API + UI)
+├── amnezia/                # Dockerfile → amneziawg-go (AmneziaWG 3.x)
+├── vpn-core/
+├── sing-box/               # бинарник не в git; скачивается скриптом
 ├── adguard/
-└── host-scripts/       # bootstrap, apply протоколов, …
+└── host-scripts/
 ```
 
 ## Безопасность
@@ -124,4 +139,6 @@ poetry run uvicorn app.main:app --reload --port 8088
 
 ## Лицензия
 
-[MIT](LICENSE)
+Код TunnelOps — **[MIT](LICENSE)**.
+
+Сторонние компоненты (AmneziaWG, sing-box, AdGuard и др.) — под своими лицензиями: **[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)**.

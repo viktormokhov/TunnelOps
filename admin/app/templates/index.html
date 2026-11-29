@@ -7,13 +7,13 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/base.css?v=20261129css4">
   <link rel="stylesheet" href="/static/css/login.css?v=20261129css4">
-  <link rel="stylesheet" href="/static/css/shell.css?v=20261129css7">
+  <link rel="stylesheet" href="/static/css/shell.css?v=20261130align1">
   <link rel="stylesheet" href="/static/css/traffic.css?v=20261129css4">
   <link rel="stylesheet" href="/static/css/dashboard.css?v=20261129css6">
-  <link rel="stylesheet" href="/static/css/clients.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/clients.css?v=20261130align1">
   <link rel="stylesheet" href="/static/css/geo_exits.css?v=20261129css4">
   <link rel="stylesheet" href="/static/css/mobile.css?v=20261129css4">
-  <link rel="stylesheet" href="/static/css/polish.css?v=20261129css6">
+  <link rel="stylesheet" href="/static/css/polish.css?v=20261130align1">
   <script type="module">
     import { animate } from "https://cdn.jsdelivr.net/npm/motion@12.23.12/+esm";
     window.__tunnelMotion = { animate };
@@ -53,7 +53,7 @@
           </button>
           <button type="button" class="nav-item" data-tab="routing">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 5l2.5 2.5L14 10V7.5c-2.49 0-4.74 1.02-6.36 2.64l1.42 1.42C9.53 9.17 11.68 8.5 14 8.5V10l2.5-2.5L14 5zM5 8.5c-1.38 0-2.5 1.12-2.5 2.5S3.62 13.5 5 13.5 7.5 12.38 7.5 11 6.38 8.5 5 8.5zm0 7c-1.38 0-2.5 1.12-2.5 2.5S3.62 19.5 5 19.5 7.5 18.38 7.5 17 6.38 14.5 5 14.5z"/></svg>
-            Журнал
+            Логи
           </button>
           <button type="button" class="nav-item" data-tab="traffic">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg>
@@ -154,7 +154,7 @@
       </section>
 
       <section id="panel-routing" class="panel">
-        <h2 class="panel-title">Лог</h2>
+        <h2 class="panel-title">Логи</h2>
         <p class="hint">DNS-запросы, соединения и выбранные маршруты.</p>
         <div class="toolbar routing-filters">
           <label class="filter-label">Дата <input type="date" id="routing-date"></label>
@@ -250,7 +250,7 @@
           <h3>Выходные серверы</h3>
           <div class="table-scroll">
           <table class="routing-table exit-servers-table">
-            <thead><tr><th>ID</th><th>Название</th><th>Тип</th><th>IP</th><th>Порт</th><th>Транспорт</th><th>Глоб.</th><th>Туннель</th><th>Цвет</th><th></th></tr></thead>
+            <thead><tr><th>ID</th><th>Название</th><th>Тип</th><th>IP</th><th>Порт</th><th>Транспорт</th><th>Глобальный</th><th>Туннель</th><th>Цвет</th><th></th></tr></thead>
             <tbody id="exit-servers-body"></tbody>
           </table>
           </div>
@@ -642,7 +642,7 @@
       <header class="modal-header">
         <div class="modal-header-stack">
           <h3 id="exit-add-modal-title">Новая выходная нода</h3>
-          <p class="modal-header-meta">Ubuntu VPS · AmneziaWG по SSH</p>
+          <p class="modal-header-meta" id="exit-add-modal-meta">Ubuntu VPS · AmneziaWG по SSH</p>
         </div>
         <button type="button" class="modal-close" data-close-exit-add aria-label="Закрыть">×</button>
       </header>
@@ -708,6 +708,28 @@
             <input type="number" id="exit-add-listen-port" class="no-spin" placeholder="auto" min="1024" max="65535" inputmode="numeric">
           </label>
         </div>
+        <div id="exit-add-reality-wrap" class="exit-add-reality-wrap hidden">
+          <label class="ui-field">
+            <span class="ui-field-label">Reality SNI (пресет)</span>
+            <select id="exit-add-reality-preset" class="ui-select">
+              <option value="www.cloudflare.com" selected>Cloudflare · www.cloudflare.com</option>
+              <option value="www.microsoft.com">Microsoft · www.microsoft.com</option>
+              <option value="www.google.com">Google · www.google.com</option>
+              <option value="www.apple.com">Apple · www.apple.com</option>
+              <option value="custom">Свой…</option>
+            </select>
+          </label>
+          <label class="ui-field" id="exit-add-reality-sni-wrap">
+            <span class="ui-field-label">SNI / server_name</span>
+            <input type="text" id="exit-add-reality-sni" value="www.cloudflare.com" placeholder="www.cloudflare.com" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">Dest <span class="hint-inline">(пусто = SNI:443)</span></span>
+            <input type="text" id="exit-add-reality-dest" placeholder="www.cloudflare.com:443" autocomplete="off" spellcheck="false">
+          </label>
+          <p class="hint">Маскировка TLS: handshake идёт к dest, клиент видит server_name.</p>
+        </div>
+
         <div class="exit-color-field">
           <span class="ui-field-label">Цвет ноды</span>
           <div class="exit-color-row">
@@ -1195,8 +1217,8 @@
   </div>
 
   <script src="/static/core.js?v=20261129proto6"></script>
-  <script src="/static/data_ui.js?v=20261129proto6"></script>
-  <script src="/static/clients_ui.js"></script>
+  <script src="/static/data_ui.js?v=20261130tunnel2"></script>
+  <script src="/static/clients_ui.js?v=20261130tunnel2"></script>
   <script src="/static/geo_panel.js?v=20261128ui3"></script>
   <script src="/static/client_routes_panel.js?v=20261129llm1"></script>
   <script src="/static/client_detail.js?v=20261128ui3"></script>
