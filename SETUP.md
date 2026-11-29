@@ -1,6 +1,8 @@
-# TunnelOPS — порядок установки
+# TunnelOps — установка
 
-Новый enter-node. Первый `compose up` поднимает `vpn-core`, админку, AdGuard и sing-box. Amnezia и WireGuard ставятся позже из админки: там задают endpoint, порт и DNS.
+Новый enter-node. Первый `compose up` поднимает `vpn-core`, админку, AdGuard и sing-box. Amnezia и WireGuard включаются позже из админки.
+
+После установки настройка UI (протоколы, клиенты, exits, маршруты): **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**.
 
 ## 0. Что нужно на VPS
 
@@ -19,7 +21,7 @@
 ## 1. Клон и init
 
 ```bash
-git clone <repo> tunnelops && cd tunnelops
+git clone https://github.com/viktormokhov/TunnelOps.git tunnelops && cd tunnelops
 bash init.sh
 ```
 
@@ -75,7 +77,12 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 HTTPS для админки не нужен: туннель уже шифрует.
 
-## 6. Dev (локально)
+## 6. Дальше
+
+1. [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — протоколы, клиенты, exits, firewall, бэкап.
+2. Закройте WAN `:8088`, когда админка открывается по `http://$ADMIN_VIP:8088`.
+
+## 7. Dev (локально)
 
 ```bash
 cd admin

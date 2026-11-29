@@ -1,87 +1,94 @@
 # TunnelOps
 
-Self-hosted **enter-node**: AmneziaWG / WireGuard clients, sing-box policy routing, AdGuard DNS, and a web admin for peers and foreign exit nodes.
+Self-hosted **enter-node**: клиенты AmneziaWG / WireGuard, маршрутизация через sing-box, DNS AdGuard и веб-админка для пиров и exit-нод.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
-  <img src="docs/screenshots/login.png" alt="TunnelOps login" width="720">
+  <img src="docs/screenshots/login.png" alt="Вход в TunnelOps" width="720">
 </p>
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="TunnelOps overview" width="900">
+  <img src="docs/screenshots/overview.png" alt="Обзор TunnelOps" width="900">
 </p>
 
 ```
-Clients (AmneziaWG / WG — after plugin enable)
+Клиенты (AmneziaWG / WG — после включения плагина)
         │
         ▼
-   vpn-core netns
-        ├── amnezia-awg2 (optional)
-        ├── sing-box-router ──► direct / exit tunnels
-        ├── AdGuard (DNS / UI on VPN VIP)
-        └── tunnel-ops (admin UI + API)
+   netns vpn-core
+        ├── amnezia-awg2 (опционально)
+        ├── sing-box-router ──► direct / exit-туннели
+        ├── AdGuard (DNS / UI на VPN VIP)
+        └── tunnel-ops (админка UI + API)
 ```
 
-## Features
+## Возможности
 
-- **Клиенты VPN** — AmneziaWG and plain WireGuard as enable/disable plugins in Settings
-- **Policy routing** — domain / IP CIDR / geo / per-client routes via sing-box
-- **Exit nodes** — provision remote AWG/WG exits from the admin UI
-- **AdGuard DNS** for VPN clients
-- **Backup / restore** of admin state from Settings
+- **Клиенты VPN** — AmneziaWG и plain WireGuard как плагины вкл/выкл в Настройках
+- **Политика маршрутов** — домены, IP CIDR, geo, маршруты на клиента (sing-box)
+- **Выходные ноды** — провижининг удалённых AWG/WG exit из админки
+- **AdGuard DNS** для VPN-клиентов
+- **Бэкап / восстановление** состояния из Настроек
 
-## Containers
+## Документация
 
-Most VPN services share one network namespace: **`vpn-core`**. AdGuard sits on `vpn-internal` and is reached via VIP/DNAT.
+| Документ | О чём |
+|----------|--------|
+| **[SETUP.md](SETUP.md)** | Установка на VPS: клон, `.env`, compose, bootstrap |
+| **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Настройка после установки: протоколы, клиенты, exits, маршруты, firewall |
 
-| Container | Required | Role |
-|-----------|----------|------|
-| **`vpn-core`** | yes | Owns netns; publishes `ADMIN_PORT` and plugin UDP ports |
-| **`tunnel-ops`** | yes | Admin UI + API (`network_mode: service:vpn-core`) |
-| **`sing-box-router`** | yes | Routing policy, geo/blocks, exit tunnels |
-| **`adguardhome`** | yes | Client DNS on `vpn-internal` |
-| **`amnezia-awg2`** | no | AmneziaWG inbound — started from Settings → Клиенты VPN |
+## Контейнеры
 
-Disabling Amnezia stops the plugin container, not `vpn-core` / admin / sing-box. WAN admin (`http://SERVER_IP:ADMIN_PORT`) stays up.
+Большинство VPN-сервисов делят один network namespace — **`vpn-core`**. AdGuard в сети `vpn-internal`, доступен через VIP/DNAT.
 
-Full install order: **[SETUP.md](SETUP.md)**.
+| Контейнер | Обязателен | Роль |
+|-----------|------------|------|
+| **`vpn-core`** | да | Владелец netns; наружу публикует `ADMIN_PORT` и UDP плагинов |
+| **`tunnel-ops`** | да | Админка UI + API (`network_mode: service:vpn-core`) |
+| **`sing-box-router`** | да | Политика маршрутов, geo/blocks, туннели к exit |
+| **`adguardhome`** | да | DNS клиентов в `vpn-internal` |
+| **`amnezia-awg2`** | нет | Inbound AmneziaWG — поднимается из Настройки → Клиенты VPN |
 
-## Requirements
+Выключение Amnezia останавливает плагин, но не `vpn-core` / админку / sing-box. Админка с WAN (`http://SERVER_IP:ADMIN_PORT`) остаётся.
+
+## Требования
 
 - Ubuntu 24.04+ (`amd64`), Docker Engine + Compose plugin
-- `/dev/net/tun` on the host
-- Public IPv4
-- Temporary WAN TCP **`ADMIN_PORT`** (default `8088`) for first login
-- After enabling a protocol: open that UDP listen port in the firewall
+- `/dev/net/tun` на хосте
+- Публичный IPv4
+- Временно открытый TCP **`ADMIN_PORT`** (по умолчанию `8088`) для первого входа с WAN
+- После включения протокола — UDP listen-порт в firewall
 
-## Quick start
+## Быстрый старт
 
 ```bash
 git clone https://github.com/viktormokhov/TunnelOps.git tunnelops && cd tunnelops
 bash init.sh
-# set ADMIN_PASSWORD + SESSION_SECRET in .env and admin/.env
+# задайте ADMIN_PASSWORD и SESSION_SECRET в .env и admin/.env
 
 bash host-scripts/scripts/download-sing-box.sh
 docker compose up -d --build
 sudo bash host-scripts/scripts/compose-bootstrap.sh
 ```
 
-Open `http://SERVER_IP:8088` → **Settings → Клиенты VPN** (endpoint + UDP).  
-Later from the tunnel: `http://$ADMIN_VIP:8088`.
+Откройте `http://SERVER_IP:8088` → **Настройки → Клиенты VPN** (endpoint + UDP).  
+Дальше из туннеля: `http://$ADMIN_VIP:8088`.
 
-## Configuration
+Подробности — в [SETUP.md](SETUP.md) и [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
-See `.env.example`:
+## Конфигурация (кратко)
 
-- `ADMIN_PASSWORD` / `SESSION_SECRET` — admin login  
-- `VPN_SUBNET`, `ADMIN_VIP`, `ADGUARD_VIP`, `ADGUARD_REAL` — network layout  
-- Optional `ENTER_PUBLIC_IP` — exit harden allowlist  
-- `CLASH_API_*` — live connections / journal (ASCII values only; no Cyrillic on the same line)
+См. `.env.example`:
 
-Client endpoint / listen port / DNS → UI → **Клиенты VPN** (`protocols.json`).  
-Runtime state lives under `sing-box/admin/` (gitignored). Keys and peers under `amnezia/awg/` (gitignored).
+- `ADMIN_PASSWORD` / `SESSION_SECRET` — вход в админку  
+- `VPN_SUBNET`, `ADMIN_VIP`, `ADGUARD_VIP`, `ADGUARD_REAL` — сеть  
+- Опционально `ENTER_PUBLIC_IP` — allowlist для harden exit  
+- `CLASH_API_*` — журнал / live connections (только ASCII в значении строки)
 
-## Layout
+Endpoint / порт / DNS клиентов — в UI → **Клиенты VPN** (`protocols.json`).  
+Живое состояние: `sing-box/admin/` (в git не попадает). Ключи и пиры: `amnezia/awg/` (тоже ignore).
+
+## Структура репозитория
 
 ```
 .
@@ -89,22 +96,24 @@ Runtime state lives under `sing-box/admin/` (gitignored). Keys and peers under `
 ├── .env.example
 ├── LICENSE
 ├── SETUP.md
-├── docs/screenshots/
+├── docs/
+│   ├── CONFIGURATION.md
+│   └── screenshots/
 ├── admin/              # tunnel-ops (API + UI)
-├── amnezia/            # Amnezia image + start.sh
-├── vpn-core/           # always-on netns
-├── sing-box/           # binary + admin state (examples only in git)
+├── amnezia/            # образ Amnezia + start.sh
+├── vpn-core/           # постоянный netns
+├── sing-box/           # бинарник + admin state (в git — примеры)
 ├── adguard/
-└── host-scripts/       # bootstrap, protocol apply, …
+└── host-scripts/       # bootstrap, apply протоколов, …
 ```
 
-## Security
+## Безопасность
 
-- Do **not** commit `.env`, `awg*.conf`, exit SSH keys, AdGuard work DB, or `sing-box/admin/*` (except `*.example`).
-- Prefer SSH keys when provisioning exits.
-- Restrict `:8088` after bootstrap (VPN-only / firewall).
+- Не коммитьте `.env`, `awg*.conf`, SSH-ключи exit, БД AdGuard, `sing-box/admin/*` (кроме `*.example`).
+- Для провижининга exit предпочтительны SSH-ключи.
+- После bootstrap ограничьте `:8088` (только VPN / firewall).
 
-## Dev (admin)
+## Разработка админки
 
 ```bash
 cd admin
@@ -113,6 +122,6 @@ poetry export -f requirements.txt --only main --without-hashes -o requirements.t
 poetry run uvicorn app.main:app --reload --port 8088
 ```
 
-## License
+## Лицензия
 
 [MIT](LICENSE)
