@@ -1,0 +1,140 @@
+# TunnelOPS greenfield stack
+#   vpn-core (always) + optional amnezia profile + sing-box + adguard + tunnel-ops
+#
+# Usage:
+#   bash init.sh && edit passwords
+#   bash host-scripts/scripts/download-sing-box.sh
+#   docker compose up -d --build
+#   sudo bash host-scripts/scripts/compose-bootstrap.sh   # /opt links + nDPI + watchers
+#
+# Admin: WAN :ADMIN_PORT (bootstrap) or VPN VIP after inbound plugin
+
+name: tunnelops
+
+networks:
+  vpn-internal:
+    name: vpn-internal
+    ipam:
+      config:
+        - subnet: ${VPN_INTERNAL_SUBNET:-172.30.0.0/24}
+          gateway: ${VPN_INTERNAL_GATEWAY:-172.30.0.1}
+
+services:
+  vpn-core:
+    image: ubuntu:24.04
+    container_name: vpn-core
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv4.conf.all.src_valid_mark: "1"
+      net.ipv4.ip_forward: "1"
+    volumes:
+      - /lib/modules:/lib/modules:ro
+      - ./vpn-core/start.sh:/opt/vpn-core/start.sh:ro
+    ports:
+      - "${ADMIN_PORT:-8088}:8088"
+      # Amnezia/WG UDP publish is added by host apply from protocols.json
+      # (docker-compose.amnezia-ports.yml), not at greenfield up.
+    networks:
+      default: {}
+      vpn-internal:
+        ipv4_address: ${VPN_CORE_IP:-172.30.0.3}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        export DEBIAN_FRONTEND=noninteractive
+        if ! command -v ip >/dev/null 2>&1 || ! command -v iptables >/dev/null 2>&1; then
+          apt-get update -qq
+          apt-get install -y -qq iproute2 iptables kmod ca-certificates >/dev/null
+        fi
+        exec bash /opt/vpn-core/start.sh
+
+  amnezia-awg2:
+    profiles: ["amnezia"]
+    build:
+      context: ./amnezia
+    image: amnezia-awg2:latest
+    container_name: amnezia-awg2
+    restart: unless-stopped
+    network_mode: "service:vpn-core"
+    depends_on:
+      - vpn-core
+    env_file:
+      - .env
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - /lib/modules:/lib/modules:ro
+      - ./amnezia/awg:/opt/amnezia/awg
+      - ./amnezia/start.sh:/opt/amnezia/start.sh:ro
+    entrypoint: ["/bin/bash", "/opt/amnezia/start.sh"]
+
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    volumes:
+      - ./adguard/work:/opt/adguardhome/work
+      - ./adguard/conf:/opt/adguardhome/conf
+    networks:
+      vpn-internal:
+        ipv4_address: ${ADGUARD_REAL:-172.30.0.53}
+    depends_on:
+      - vpn-core
+
+  sing-box-router:
+    image: ubuntu:24.04
+    container_name: sing-box-router
+    restart: unless-stopped
+    network_mode: "service:vpn-core"
+    depends_on:
+      - vpn-core
+    env_file:
+      - .env
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./sing-box:/opt/sing-box:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        export DEBIAN_FRONTEND=noninteractive
+        if ! command -v ip >/dev/null 2>&1 || ! command -v iptables >/dev/null 2>&1; then
+          apt-get update -qq
+          apt-get install -y -qq iproute2 iptables kmod ca-certificates >/dev/null
+        fi
+        exec /bin/bash /opt/sing-box/start.sh
+
+  tunnel-ops:
+    build:
+      context: ./admin
+      dockerfile: Dockerfile
+    image: tunnel-ops:latest
+    container_name: tunnel-ops
+    restart: unless-stopped
+    network_mode: "service:vpn-core"
+    depends_on:
+      - vpn-core
+      - sing-box-router
+    env_file:
+      - .env
+    environment:
+      SING_BOX_DIR: /opt/sing-box
+      AMNEZIA_CONTAINER: amnezia-awg2
+      VPN_CORE_CONTAINER: vpn-core
+    volumes:
+      - ./sing-box:/opt/sing-box
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/bin/docker:ro

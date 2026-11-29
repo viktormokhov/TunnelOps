@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TunnelOps</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/base.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/login.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/shell.css?v=20261129css7">
+  <link rel="stylesheet" href="/static/css/traffic.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/dashboard.css?v=20261129css6">
+  <link rel="stylesheet" href="/static/css/clients.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/geo_exits.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/mobile.css?v=20261129css4">
+  <link rel="stylesheet" href="/static/css/polish.css?v=20261129css6">
+  <script type="module">
+    import { animate } from "https://cdn.jsdelivr.net/npm/motion@12.23.12/+esm";
+    window.__tunnelMotion = { animate };
+  </script>
+</head>
+<body>
+  <div id="app-error" class="app-error hidden" role="alert"></div>
+  <header class="topbar">
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Меню" aria-expanded="false" aria-controls="sidebar">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+    </button>
+    <h1 class="topbar-title">
+      <span class="topbar-brand">TunnelOps</span>
+      <span class="topbar-sep" aria-hidden="true">·</span>
+      <span class="topbar-page" id="topbar-page">Обзор</span>
+    </h1>
+    <div class="account-menu" id="account-menu">
+      <button type="button" class="account-menu-btn" id="account-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu-panel" title="Аккаунт" aria-label="Аккаунт">
+        <svg class="account-menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8V22h19.2v-2.8c0-3.2-6.4-4.8-9.6-4.8z"/></svg>
+      </button>
+      <div class="account-menu-panel hidden" id="account-menu-panel" role="menu">
+        <button type="button" class="account-menu-item" role="menuitem" id="account-change-password">Сменить пароль</button>
+        <a class="account-menu-item account-menu-item-danger" role="menuitem" href="/logout">Выйти</a>
+      </div>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <nav class="sidebar-nav">
+        <div class="nav-group">
+          <div class="nav-label">Мониторинг</div>
+          <button type="button" class="nav-item active" data-tab="overview">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 13h6V3H4v10zm0 8h6v-6H4v6zm10 0h6V11h-6v10zm0-18v6h6V3h-6z"/></svg>
+            Обзор
+          </button>
+          <button type="button" class="nav-item" data-tab="routing">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 5l2.5 2.5L14 10V7.5c-2.49 0-4.74 1.02-6.36 2.64l1.42 1.42C9.53 9.17 11.68 8.5 14 8.5V10l2.5-2.5L14 5zM5 8.5c-1.38 0-2.5 1.12-2.5 2.5S3.62 13.5 5 13.5 7.5 12.38 7.5 11 6.38 8.5 5 8.5zm0 7c-1.38 0-2.5 1.12-2.5 2.5S3.62 19.5 5 19.5 7.5 18.38 7.5 17 6.38 14.5 5 14.5z"/></svg>
+            Журнал
+          </button>
+          <button type="button" class="nav-item" data-tab="traffic">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg>
+            Трафик
+          </button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Конфигурация</div>
+          <button type="button" class="nav-item" data-tab="clients">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+            Клиенты
+          </button>
+          <button type="button" class="nav-item" data-tab="exits">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 13H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 19c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM20 3H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>
+            Выходные ноды
+          </button>
+          <button type="button" class="nav-item" data-tab="ip-cidr">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2h-2V7h-3V5h5v5zm2-4h-5V3h5c1.1 0 2 .9 2 2v2zM3 5h5v2H5v3H3V5zm0 12h2v-3h3v-2H3v5zm18 0v-5h-2v3h-3v2h5zM11 19h2v-5h-2v5z"/></svg>
+            Маршруты IP
+          </button>
+          <button type="button" class="nav-item" data-tab="domains">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>
+            Маршруты по доменам
+          </button>
+          <button type="button" class="nav-item" data-tab="geo">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+            Гео-блокировки
+          </button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Справочники</div>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Система</div>
+          <button type="button" class="nav-item" data-tab="health">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            Сервер
+          </button>
+          <button type="button" class="nav-item" data-tab="settings">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+            Настройки
+          </button>
+        </div>
+        <button type="button" class="sidebar-collapse-toggle" id="sidebar-collapse-toggle" aria-label="Свернуть меню" aria-pressed="false" title="Свернуть меню"><svg class="nav-icon sidebar-collapse-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg><span class="nav-text">Свернуть</span></button>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <section id="panel-overview" class="panel active">
+        <h2 class="panel-title">Обзор</h2>
+        <div class="toolbar dashboard-toolbar">
+          <button type="button" id="refresh-dashboard">Обновить</button>
+          <span id="dashboard-updated" class="hint"></span>
+          <label class="toggle-inline"><input type="checkbox" class="ui-toggle" id="dashboard-auto-refresh" checked><span class="toggle-ui"></span> Авто 30с</label>
+        </div>
+        <div class="dashboard-card dashboard-card-wide traffic-flow-card" id="traffic-flow-card">
+          <div class="traffic-flow-header">
+            <h3 class="section-subtitle">Поток трафика</h3>
+            <span class="traffic-flow-legend" id="traffic-flow-legend"></span>
+          </div>
+          <div class="traffic-flow-diagram" id="traffic-flow-diagram" aria-label="Схема потока трафика VPN"></div>
+        </div>
+        <div class="dashboard-card dashboard-card-wide" id="iface-live-card">
+          <div class="traffic-flow-header">
+            <h3 class="section-subtitle">Загрузка интерфейсов</h3>
+            <span class="hint" id="iface-live-updated"></span>
+          </div>
+          <div id="iface-live-bars" class="iface-live-bars" aria-label="Текущая загрузка интерфейсов"></div>
+        </div>
+        <div class="dashboard-grid">
+          <div class="dashboard-card dashboard-card-wide dashboard-card-compact">
+            <h3 class="section-subtitle">Выходные ноды</h3>
+            <div class="table-scroll">
+            <table class="routing-table dashboard-exits-table">
+              <thead><tr><th>Нода</th><th>Тип</th><th>Порт</th><th>Транспорт</th><th>Статус</th><th>Handshake</th><th>Endpoint</th></tr></thead>
+              <tbody id="dashboard-exits-body"></tbody>
+            </table>
+            </div>
+          </div>
+          <div class="dashboard-card dashboard-card-wide dashboard-card-route-test">
+            <h3 class="section-subtitle">Тест маршрута</h3>
+            <p class="hint">Куда уйдёт домен для выбранного клиента (по текущим правилам sing-box).</p>
+            <form id="route-test-form" class="route-test-form">
+              <label class="ui-field">
+                <span class="ui-field-label">Домен</span>
+                <input type="text" id="route-test-domain" placeholder="example.com" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="ui-field">
+                <span class="ui-field-label">Клиент</span>
+                <select id="route-test-client" class="rt-select-native" aria-hidden="true" tabindex="-1"></select>
+                <div class="rt-select" id="route-test-client-picker"></div>
+              </label>
+              <button type="submit" class="primary">Проверить</button>
+            </form>
+            <div id="route-test-result" class="route-test-result hidden" role="status"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-routing" class="panel">
+        <h2 class="panel-title">Лог</h2>
+        <p class="hint">DNS-запросы, соединения и выбранные маршруты.</p>
+        <div class="toolbar routing-filters">
+          <label class="filter-label">Дата <input type="date" id="routing-date"></label>
+          <input type="search" id="routing-search" placeholder="Поиск по IP, DNS, порту…">
+          <button type="button" id="refresh-routing">Обновить</button>
+          <label class="toggle-inline"><input type="checkbox" class="ui-toggle" id="auto-refresh" checked><span class="toggle-ui"></span> Авто 5с</label>
+          <span class="legend" id="routing-legend"><i class="dot tunnel"></i> … <i class="dot alt"></i> … <i class="dot direct"></i> Direct</span>
+        </div>
+        <p id="routing-hint" class="hint"></p>
+        <div class="table-scroll">
+        <table class="routing-table" id="routing-table">
+          <thead><tr id="routing-head-row"></tr></thead>
+          <tbody id="routing-body"></tbody>
+        </table>
+        </div>
+        <div class="pager" id="routing-pager">
+          <button id="routing-prev" disabled>Назад</button>
+          <span id="routing-page-info" class="hint"></span>
+          <button id="routing-next" disabled>Вперёд</button>
+        </div>
+      </section>
+
+      <section id="panel-traffic" class="panel">
+        <h2 class="panel-title">Трафик</h2>
+        <p class="hint">Объём переданных данных по интерфейсам и клиентам.</p>
+        <div class="toolbar traffic-toolbar">
+          <div class="period-tabs" id="traffic-period-tabs">
+            <button type="button" class="period-tab active" data-period="day">День</button>
+            <button type="button" class="period-tab" data-period="week">Неделя</button>
+            <button type="button" class="period-tab" data-period="month">Месяц</button>
+            <button type="button" class="period-tab" data-period="all">Всё время</button>
+          </div>
+          <button type="button" id="refresh-traffic">Обновить</button>
+          <span id="traffic-updated" class="hint"></span>
+        </div>
+        <h3 class="section-subtitle">Интерфейсы</h3>
+        <div class="table-scroll">
+        <table class="routing-table traffic-table" id="traffic-interfaces-table">
+          <thead><tr id="traffic-interfaces-head"></tr></thead>
+          <tbody id="traffic-interfaces-body"></tbody>
+        </table>
+        </div>
+        <h3 class="section-subtitle">Трафик по клиентам</h3>
+        <div class="table-scroll">
+        <table class="routing-table traffic-table" id="traffic-clients-table">
+          <thead><tr id="traffic-clients-head"></tr></thead>
+          <tbody id="traffic-clients-body"></tbody>
+        </table>
+        </div>
+      </section>
+
+      <section id="panel-clients" class="panel">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Клиенты</h2>
+        </div>
+        <div class="table-scroll">
+        <table class="routing-table domain-routes-table clients-table clients-table-compact" id="clients-table">
+          <thead><tr id="clients-head-row"></tr></thead>
+          <tbody id="clients-body"></tbody>
+        </table>
+        </div>
+        <footer class="clients-panel-footer">
+          <span id="clients-status" class="hint clients-panel-status"></span>
+          <div class="clients-toolbar-actions" role="group" aria-label="Действия с клиентами">
+            <button id="refresh-clients" type="button" class="clients-action-btn" title="Обновить список из Amnezia / WG">
+              <svg class="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M20 12a8 8 0 1 1-2.2-5.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Обновить</span>
+            </button>
+            <button id="create-client-open" type="button" class="clients-action-btn clients-action-btn-primary" title="Создать клиента">
+              <svg class="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+              <span>Создать</span>
+            </button>
+            <button id="save-clients" type="button" class="clients-action-btn clients-action-btn-accent" title="Сохранить и применить">
+              <svg class="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M6 3h10l4 4v14H6V3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M8 3v6h8V3M8 21v-7h8v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+              <span>Сохранить</span>
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      <section id="panel-exits" class="panel">
+        <h2 class="panel-title">Выходные ноды</h2>
+        <p class="hint">Серверы, через которые выходит трафик. Глобальный узел используется по умолчанию, если для трафика не задан другой маршрут.</p>
+        <div class="exit-servers-block">
+          <h3>Выходные серверы</h3>
+          <div class="table-scroll">
+          <table class="routing-table exit-servers-table">
+            <thead><tr><th>ID</th><th>Название</th><th>Тип</th><th>IP</th><th>Порт</th><th>Транспорт</th><th>Глоб.</th><th>Туннель</th><th>Цвет</th><th></th></tr></thead>
+            <tbody id="exit-servers-body"></tbody>
+          </table>
+          </div>
+          <div class="exit-servers-toolbar">
+            <button type="button" id="exit-add-open" class="primary">+ Добавить выходную ноду</button>
+            <div class="exit-servers-toolbar-right">
+              <span id="routing-status" class="hint"></span>
+              <button id="save-routing" class="primary">Сохранить и применить</button>
+            </div>
+          </div>
+          <details class="exit-tunnel-details hidden" id="exit-tunnel-details">
+            <summary>Ручной AWG-туннель (rescue)</summary>
+            <p class="hint">Ключи для исходящего туннеля enter_node → exit VPS.</p>
+            <div class="exit-tunnel-form">
+              <label class="ui-field">
+                <span class="ui-field-label">Endpoint (IP:port)</span>
+                <input type="text" id="exit-tunnel-endpoint" placeholder="host:port" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="ui-field">
+                <span class="ui-field-label">Public Key exit-сервера</span>
+                <input type="text" id="exit-tunnel-peer-key" placeholder="публичный ключ peer на exit VPS" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="ui-field">
+                <span class="ui-field-label">Private Key enter_node</span>
+                <input type="text" id="exit-tunnel-private-key" placeholder="приватный ключ AWG-туннеля" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="ui-field">
+                <span class="ui-field-label">Address туннеля</span>
+                <input type="text" id="exit-tunnel-address" placeholder="enter-tunnel-ip/32" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="exit-tunnel-actions">
+                <input type="hidden" id="exit-add-outbound" value="">
+                <input type="hidden" id="exit-add-interface" value="">
+                <button type="button" id="exit-tunnel-gen-key">Сгенерировать AWG-ключи</button>
+                <button type="button" id="exit-add-btn">Добавить вручную</button>
+                <span id="exit-tunnel-pub-hint" class="hint"></span>
+              </div>
+            </div>
+          </details>
+        </div>
+              </section>
+
+      <section id="panel-ip-cidr" class="panel">
+        <h2 class="panel-title">Маршруты IP (CIDR)</h2>
+        <p class="hint">Направление трафика по IP-адресам и подсетям, когда домен определить не удаётся.</p>
+        <div class="ip-cidr-form-card">
+          <div class="ip-cidr-form-grid">
+            <label class="ui-field">
+              <span class="ui-field-label">Название группы</span>
+              <input type="text" id="ip-cidr-route-name" placeholder="Meta / WhatsApp" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="ui-field ip-cidr-field-cidrs">
+              <span class="ui-field-label">IP-префиксы (CIDR)</span>
+              <textarea id="ip-cidr-route-cidrs" rows="8" spellcheck="false" placeholder="157.240.0.0/16&#10;31.13.64.0/18"></textarea>
+              <span class="ui-field-hint">Один префикс на строку</span>
+            </label>
+            <div class="ui-field ip-cidr-field-exit">
+              <span class="ui-field-label">Выходная нода</span>
+              <div id="ip-cidr-exit-options" class="ip-cidr-exit-options"></div>
+            </div>
+            <div class="ip-cidr-form-actions">
+              <button id="ip-cidr-route-add" type="button" class="primary">Добавить</button>
+              <button id="ip-cidr-route-cancel" type="button" class="hidden">Отмена</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-scroll">
+        <table class="routing-table domain-routes-table ip-cidr-routes-table">
+          <thead><tr><th>Название</th><th>Префиксы</th><th>Маршрут</th><th></th></tr></thead>
+          <tbody id="ip-cidr-routes-body"></tbody>
+        </table>
+        </div>
+        <div class="actions">
+          <button id="save-ip-cidr" class="primary">Сохранить и применить</button>
+          <span id="ip-cidr-status" class="hint"></span>
+        </div>
+      </section>
+
+
+
+      <section id="panel-domains" class="panel">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Маршруты по доменам</h2>
+        </div>
+        <p class="hint">Выбор выходного узла для доменов. Персональные маршруты настраиваются в карточке клиента.</p>
+
+        <div class="geo-card domain-card">
+          <div class="geo-card-head">
+            <label class="geo-filter" for="domain-search">
+              <svg class="geo-filter-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+              </svg>
+              <input type="search" id="domain-search" placeholder="Найти домен или маршрут" autocomplete="off" spellcheck="false">
+            </label>
+            <span id="domain-count" class="geo-count">0</span>
+          </div>
+
+          <ul id="domain-route-list" class="geo-domain-list domain-route-list" aria-label="Маршруты по доменам"></ul>
+          <p id="domain-empty" class="geo-empty hidden">Список пуст</p>
+
+          <form class="geo-composer domain-composer" id="domain-add-form" autocomplete="off">
+            <input type="text" id="domain-route-input" placeholder="example.com" spellcheck="false">
+            <div id="domain-route-exit-options" class="domain-exit-options" role="radiogroup" aria-label="Выход"></div>
+            <button type="submit" class="primary" id="domain-route-add">Добавить</button>
+          </form>
+        </div>
+
+        <div class="geo-actions">
+          <div class="geo-file-actions" role="group" aria-label="Файл списка">
+            <button type="button" id="domain-export" class="geo-file-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+              <span>Выгрузить</span>
+            </button>
+            <button type="button" id="domain-import" class="geo-file-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+              <span>Загрузить</span>
+            </button>
+            <input type="file" id="domain-import-file" accept="application/json,.json" hidden>
+          </div>
+          <div class="geo-save-wrap">
+            <button type="button" class="primary" id="save-domains">Сохранить и применить</button>
+            <span id="domains-status" class="hint panel-status" data-panel="domains"></span>
+          </div>
+        </div>
+      </section>
+
+
+
+      <section id="panel-geo" class="panel">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Гео-блокировки</h2>
+          <button type="button" class="clients-help-btn" id="geo-help-open" title="Справка" aria-label="Справка по гео-блокировкам">ⓘ</button>
+        </div>
+        <p class="hint">Сервисы, недоступные без VPN. Трафик идёт через выбранную <strong>выходную ноду</strong>.</p>
+
+        <div class="geo-card">
+          <div class="geo-card-head">
+            <label class="geo-filter" for="geo-search">
+              <svg class="geo-filter-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+              </svg>
+              <input type="search" id="geo-search" placeholder="Найти в списке" autocomplete="off" spellcheck="false">
+            </label>
+            <span id="geo-count" class="geo-count">0</span>
+          </div>
+
+          <ul id="geo-domain-list" class="geo-domain-list" aria-label="Список гео-доменов"></ul>
+          <p id="geo-empty" class="geo-empty hidden">Список пуст</p>
+
+          <form class="geo-composer" id="geo-add-form" autocomplete="off">
+            <input type="text" id="geo-add-input" placeholder="Новый домен: chatgpt.com или .cursor.sh" spellcheck="false">
+            <button type="submit" class="primary" id="geo-add-btn">Добавить</button>
+          </form>
+        </div>
+
+        <div class="geo-actions">
+          <div class="geo-file-actions" role="group" aria-label="Файл списка">
+            <button type="button" id="geo-export" class="geo-file-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+              <span>Выгрузить</span>
+            </button>
+            <button type="button" id="geo-import" class="geo-file-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+              <span>Загрузить</span>
+            </button>
+            <input type="file" id="geo-import-file" accept="application/json,.json" hidden>
+          </div>
+          <div class="geo-save-wrap">
+            <button type="button" class="primary" id="geo-save">Сохранить и применить</button>
+            <span class="panel-status" data-panel="geo"></span>
+          </div>
+        </div>
+      </section>
+
+
+      <section id="panel-health" class="panel">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Сервер</h2>
+        </div>
+        <div class="toolbar dashboard-toolbar">
+          <button type="button" id="refresh-health">Обновить</button>
+          <span id="health-summary" class="hint"></span>
+        </div>
+        <div class="dashboard-card dashboard-card-wide health-card" id="system-health-card">
+          <div class="health-grid" id="system-health-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="panel-settings" class="panel">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Настройки</h2>
+        </div>
+        <p class="hint settings-lead">VPN и доступ слева · DNS/LLM справа · бэкап снизу. Пароль — в меню аккаунта.</p>
+
+        <div class="settings-grid settings-grid-v2">
+          <div class="settings-col">
+            <article class="settings-tile settings-tile-compact" aria-labelledby="settings-protocols-title">
+              <header class="settings-tile-head">
+                <span class="settings-tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M12 2a5 5 0 015 5v1.17A7.002 7.002 0 0119 14v1H5v-1a7.002 7.002 0 012-4.83V7a5 5 0 015-5zm0 2a3 3 0 00-3 3v.76c.95-.48 2.02-.76 3-.76s2.05.28 3 .76V7a3 3 0 00-3-3zm-5.5 13h11a2.5 2.5 0 010 5h-11a2.5 2.5 0 010-5zm1.75 1.5a1 1 0 100 2 1 1 0 000-2zm7.5 0a1 1 0 100 2 1 1 0 000-2z"/></svg>
+                </span>
+                <div>
+                  <h3 id="settings-protocols-title">Клиенты VPN</h3>
+                  <p class="settings-tile-desc">Доступно: AmneziaWG · WireGuard</p>
+                </div>
+              </header>
+              <div id="protocols-list" class="protocols-list"></div>
+              <p class="hint" id="protocols-status" role="status"></p>
+            </article>
+
+            <article class="settings-tile settings-tile-compact" aria-labelledby="settings-access-title">
+              <header class="settings-tile-head">
+                <span class="settings-tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M12 2a5 5 0 015 5v2h1a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2v-9a2 2 0 012-2h1V7a5 5 0 015-5zm0 2a3 3 0 00-3 3v2h6V7a3 3 0 00-3-3zm0 9a1.75 1.75 0 00-.75 3.33V18h1.5v-1.67A1.75 1.75 0 0012 13z"/></svg>
+                </span>
+                <div>
+                  <h3 id="settings-access-title">Сеть и доступ</h3>
+                  <p class="settings-tile-desc">{% if enable_lan_access %}LAN, изоляция клиентов, админ-доступ.{% else %}Изоляция клиентов и админ-доступ.{% endif %}</p>
+                </div>
+              </header>
+              <form id="access-policy-form" class="settings-form">
+                {% if enable_lan_access %}
+                <label class="ui-field"><span class="ui-field-label">Домашняя сеть (CIDR)</span>
+                  <input type="text" id="access-lan-cidr" placeholder="CIDR from config" autocomplete="off"></label>
+                {% endif %}
+                <label class="client-detail-all-traffic" for="access-peer-isolation" style="margin-top:0.6rem">
+                  <input type="checkbox" id="access-peer-isolation" class="ui-toggle" checked>
+                  <span class="toggle-ui" aria-hidden="true"></span>
+                  <span class="client-detail-all-traffic-text">Клиенты не видят друг друга</span>
+                </label>
+                <p class="hint" id="access-policy-hint" style="margin-top:0.5rem"></p>
+                <div class="settings-form-footer">
+                  <button type="submit" class="primary">Сохранить</button>
+                  <span id="access-policy-status" class="hint" role="status"></span>
+                </div>
+              </form>
+            </article>
+          </div>
+
+          <div class="settings-col">
+            <article class="settings-tile settings-tile-compact" aria-labelledby="settings-dns-title">
+              <header class="settings-tile-head">
+                <span class="settings-tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M12 2l7.5 3.2v5.3c0 4.7-3.1 9-7.5 10.5C7.6 19.5 4.5 15.2 4.5 10.5V5.2L12 2zm0 2.2L6.5 6.5v4c0 3.7 2.4 7.1 5.5 8.4 3.1-1.3 5.5-4.7 5.5-8.4v-4L12 4.2zm0 3.3a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"/></svg>
+                </span>
+                <div>
+                  <h3 id="settings-dns-title">DNS и AdGuard</h3>
+                  <p class="settings-tile-desc">DNS для клиентов (только из VPN).</p>
+                </div>
+              </header>
+              <div class="settings-dns-row">
+                <code id="dns-primary-value" class="settings-dns-code">{{ dns_primary }}</code>
+                {% if dns_secondary and dns_secondary != dns_primary %}
+                <code class="settings-dns-code">{{ dns_secondary }}</code>
+                {% endif %}
+              </div>
+              <a class="settings-link-btn" href="{{ adguard_ui_url }}" target="_blank" rel="noopener noreferrer">
+                Открыть AdGuard
+                <span aria-hidden="true">↗</span>
+              </a>
+            </article>
+
+            <article class="settings-tile settings-tile-compact" aria-labelledby="settings-llm-title">
+              <header class="settings-tile-head">
+                <span class="settings-tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M9.5 3l1.1 3.3L14 7.5l-3.4 1.2L9.5 12l-1.1-3.3L5 7.5l3.4-1.2L9.5 3zm7.2 5.5l.7 2.1 2.1.7-2.1.8-.7 2.1-.8-2.1-2.1-.8 2.1-.7.8-2.1zM7.8 13.8l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6z"/></svg>
+                </span>
+                <div>
+                  <h3 id="settings-llm-title">LLM (подбор маршрутов)</h3>
+                  <p class="settings-tile-desc">OpenAI-compatible API. Ключ хранится зашифрованно.</p>
+                </div>
+              </header>
+              <form id="llm-settings-form" class="settings-form">
+                <label class="ui-field" for="llm-api-base"><span class="ui-field-label">API base</span>
+                  <input type="url" id="llm-api-base" placeholder="https://api.openai.com/v1" autocomplete="off"></label>
+                <label class="ui-field" for="llm-model"><span class="ui-field-label">Модель</span>
+                  <input type="text" id="llm-model" placeholder="gpt-4.1-mini" autocomplete="off"></label>
+                <label class="ui-field" for="llm-api-key"><span class="ui-field-label">API key</span>
+                  <input type="password" id="llm-api-key" placeholder="оставьте пустым чтобы не менять" autocomplete="new-password">
+                  <span class="ui-field-hint" id="llm-key-hint"></span></label>
+                <div class="settings-form-footer">
+                  <button type="submit" class="primary">Сохранить LLM</button>
+                  <button type="button" id="llm-settings-test" class="settings-ghost-btn">Проверить</button>
+                  <span id="llm-settings-status" class="hint" role="status"></span>
+                </div>
+              </form>
+            </article>
+          </div>
+
+          <article class="settings-tile settings-tile-compact settings-tile-backup settings-tile-span" aria-labelledby="settings-backup-title">
+            <header class="settings-tile-head">
+              <span class="settings-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M6.5 4A2.5 2.5 0 004 6.5V9h2.5A1.5 1.5 0 018 10.5V18h8v-7.5A1.5 1.5 0 0117.5 9H20V6.5A2.5 2.5 0 0017.5 4h-11zM4 11v6.5A2.5 2.5 0 006.5 20h11a2.5 2.5 0 002.5-2.5V11h-2.5a.5.5 0 00-.5.5V18H7v-6.5a.5.5 0 00-.5-.5H4zm8-5.25a.75.75 0 01.75.75v4.19l1.22-1.22a.75.75 0 111.06 1.06l-2.5 2.5a.75.75 0 01-1.06 0l-2.5-2.5a.75.75 0 111.06-1.06l1.22 1.22V6.5A.75.75 0 0112 5.75z"/></svg>
+              </span>
+              <div>
+                <h3 id="settings-backup-title">Бэкап и восстановление</h3>
+                <p class="settings-tile-desc">Конфиг, клиенты, списки и ключи AWG.</p>
+              </div>
+            </header>
+            <div class="settings-backup-row">
+              <button type="button" id="settings-backup" class="backup-download">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Скачать бэкап
+              </button>
+              <div class="backup-restore">
+                <div class="backup-restore-head">
+                  <span>Восстановить из файла</span>
+                  <span class="backup-restore-warn">необратимо</span>
+                </div>
+                <div class="backup-restore-controls">
+                  <input type="file" id="settings-restore-file" class="backup-file-input" accept=".json,application/json">
+                  <label for="settings-restore-file" class="backup-file-pick" id="settings-restore-file-label">Выбрать .json</label>
+                  <button type="button" id="settings-restore" class="backup-restore-btn" disabled>Восстановить</button>
+                </div>
+              </div>
+            </div>
+            <span id="settings-backup-status" class="hint" role="status"></span>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="dest-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dest-modal-title">
+    <div class="modal-backdrop" data-close-dest-modal></div>
+    <div class="modal-card modal-card-wide">
+      <header class="modal-header">
+        <h3 id="dest-modal-title">Внешние адреса</h3>
+        <button type="button" class="modal-close" data-close-dest-modal aria-label="Закрыть">×</button>
+      </header>
+      <table class="routing-table sites-table">
+        <thead><tr><th>#</th><th>IP</th><th>Провайдер</th><th>Страна</th><th>Первый раз</th><th>Последний раз</th></tr></thead>
+        <tbody id="dest-modal-body"></tbody>
+      </table>
+      <div class="pager" id="dest-modal-pager">
+        <button type="button" id="dest-modal-prev" disabled>Назад</button>
+        <span id="dest-modal-page-info" class="hint"></span>
+        <button type="button" id="dest-modal-next" disabled>Вперёд</button>
+      </div>
+      <footer class="modal-footer">
+        <span id="dest-modal-hint" class="hint"></span>
+        <button type="button" class="danger-btn" id="dest-modal-clear">Очистить адреса</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="sites-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sites-modal-title">
+    <div class="modal-backdrop" data-close-sites-modal></div>
+    <div class="modal-card modal-card-wide">
+      <header class="modal-header">
+        <h3 id="sites-modal-title">Топ сайтов</h3>
+        <button type="button" class="modal-close" data-close-sites-modal aria-label="Закрыть">×</button>
+      </header>
+      <div class="sites-period-tabs" id="sites-period-tabs">
+        <button type="button" class="period-tab active" data-period="day">День</button>
+        <button type="button" class="period-tab" data-period="week">Неделя</button>
+        <button type="button" class="period-tab" data-period="month">Месяц</button>
+      </div>
+      <table class="routing-table sites-table">
+        <thead><tr><th>#</th><th>Сайт</th><th>Трафик</th></tr></thead>
+        <tbody id="sites-modal-body"></tbody>
+      </table>
+      <footer class="modal-footer">
+        <span id="sites-modal-hint" class="hint"></span>
+        <button type="button" class="danger-btn" id="sites-modal-clear">Очистить топ сайтов</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="rate-limit-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rate-limit-modal-title">
+    <div class="modal-backdrop" data-close-rate-modal></div>
+    <div class="modal-card">
+      <header class="modal-header">
+        <h3 id="rate-limit-modal-title">Лимит скорости</h3>
+        <button type="button" class="modal-close" data-close-rate-modal aria-label="Закрыть">×</button>
+      </header>
+      <p id="rate-limit-modal-subtitle" class="hint"></p>
+      <div id="rate-limit-modal-body" class="rate-limit-modal-body"></div>
+      <footer class="modal-footer">
+        <span class="hint">Изменения применятся после «Сохранить и применить» на вкладке.</span>
+        <button type="button" class="primary" id="rate-limit-modal-apply">Готово</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="exit-add-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exit-add-modal-title">
+    <div class="modal-backdrop" data-close-exit-add></div>
+    <div class="modal-card exit-add-card">
+      <header class="modal-header">
+        <div class="modal-header-stack">
+          <h3 id="exit-add-modal-title">Новая выходная нода</h3>
+          <p class="modal-header-meta">Ubuntu VPS · AmneziaWG по SSH</p>
+        </div>
+        <button type="button" class="modal-close" data-close-exit-add aria-label="Закрыть">×</button>
+      </header>
+      <div class="exit-add-body">
+        <div class="exit-add-grid">
+          <label class="ui-field">
+            <span class="ui-field-label">ID</span>
+            <input type="text" id="exit-add-id" placeholder="tokyo" pattern="[a-z][a-z0-9_-]*" autocomplete="off">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">Название</span>
+            <input type="text" id="exit-add-label" placeholder="Tokyo" autocomplete="off">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">ОС</span>
+            <select id="exit-add-os" class="ui-select"><option value="ubuntu">Ubuntu</option></select>
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">Протокол</span>
+            <select id="exit-add-protocol" class="ui-select">
+              <option value="awg" selected>AmneziaWG</option>
+              <option value="wireguard">WireGuard</option>
+              <optgroup label="DPI-устойчивые">
+                <option value="vless-reality">VLESS + Reality</option>
+                <option value="hysteria2" disabled>Hysteria2 (скоро)</option>
+                <option value="tuic" disabled>TUIC (скоро)</option>
+                <option value="ss2022" disabled>Shadowsocks 2022 (скоро)</option>
+              </optgroup>
+            </select>
+          </label>
+
+          <label class="ui-field">
+            <span class="ui-field-label">SSH host</span>
+            <input type="text" id="exit-add-ssh-host" placeholder="exit.example.com" autocomplete="off">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">SSH port</span>
+            <input type="number" id="exit-add-ssh-port" class="no-spin" value="22" min="1" max="65535" inputmode="numeric">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">SSH user</span>
+            <input type="text" id="exit-add-ssh-user" value="root" autocomplete="off">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">Авторизация</span>
+            <select id="exit-add-auth-mode" class="ui-select">
+              <option value="key">SSH ключ</option>
+              <option value="password">Логин/пароль</option>
+            </select>
+          </label>
+        </div>
+        <label class="ui-field exit-add-key-field" id="exit-add-key-wrap">
+          <span class="ui-field-label">Приватный SSH-ключ</span>
+          <textarea id="exit-add-ssh-key" rows="5" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" spellcheck="false"></textarea>
+        </label>
+        <div class="exit-add-pass-udp-row">
+          <label class="ui-field exit-add-pass-field hidden" id="exit-add-pass-wrap">
+            <span class="ui-field-label">SSH password</span>
+            <input type="password" id="exit-add-ssh-password" placeholder="••••••••" autocomplete="new-password">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">Порт <span class="hint-inline">(пусто = random)</span></span>
+            <input type="number" id="exit-add-listen-port" class="no-spin" placeholder="auto" min="1024" max="65535" inputmode="numeric">
+          </label>
+        </div>
+        <div class="exit-color-field">
+          <span class="ui-field-label">Цвет ноды</span>
+          <div class="exit-color-row">
+            <div class="exit-color-swatches" id="exit-add-color-swatches" role="listbox" aria-label="Цвет ноды">
+              <button type="button" class="exit-swatch" data-color="#22c55e" style="--sw:#22c55e" title="Green"></button>
+              <button type="button" class="exit-swatch" data-color="#a78bfa" style="--sw:#a78bfa" title="Violet"></button>
+              <button type="button" class="exit-swatch" data-color="#38bdf8" style="--sw:#38bdf8" title="Sky"></button>
+              <button type="button" class="exit-swatch" data-color="#f59e0b" style="--sw:#f59e0b" title="Amber"></button>
+              <button type="button" class="exit-swatch" data-color="#f43f5e" style="--sw:#f43f5e" title="Rose"></button>
+              <button type="button" class="exit-swatch" data-color="#14b8a6" style="--sw:#14b8a6" title="Teal"></button>
+            </div>
+            <label class="exit-color-custom" title="Свой цвет"><input type="color" id="exit-add-color" value="#38bdf8"></label>
+          </div>
+        </div>
+
+        <label class="client-detail-all-traffic exit-add-ddns-toggle" for="exit-add-ddns">
+          <input type="checkbox" id="exit-add-ddns" class="ui-toggle">
+          <span class="toggle-ui" aria-hidden="true"></span>
+          <span class="client-detail-all-traffic-text">Динамический IP (DDNS)</span>
+        </label>
+        <div id="exit-add-ddns-wrap" class="exit-add-ddns-wrap hidden">
+          <label class="ui-field">
+            <span class="ui-field-label">Hostname <span class="hint-inline">(Endpoint)</span></span>
+            <input type="text" id="exit-add-ddns-host" placeholder="myexit.duckdns.org" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="ui-field">
+            <span class="ui-field-label">Провайдер</span>
+            <select id="exit-add-ddns-provider" class="ui-select">
+              <option value="duckdns">DuckDNS (updater на exit)</option>
+              <option value="external">Уже настроен на exit</option>
+            </select>
+          </label>
+          <label class="ui-field" id="exit-add-ddns-token-wrap">
+            <span class="ui-field-label">DuckDNS token</span>
+            <input type="password" id="exit-add-ddns-token" placeholder="token" autocomplete="new-password">
+          </label>
+          <p class="hint exit-add-ddns-help">Hostname и token — на <a href="https://www.duckdns.org" target="_blank" rel="noopener">duckdns.org</a>: создайте domain и скопируйте token. Hostname: <code>имя.duckdns.org</code>.</p>
+        </div>
+        <p id="exit-add-error" class="error exit-add-error hidden" role="alert"></p>
+      </div>
+      <footer class="modal-footer exit-add-footer">
+        <button type="button" data-close-exit-add>Отмена</button>
+        <button type="button" id="exit-provision-btn" class="primary">Установить</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="exit-job-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exit-job-title">
+    <div class="modal-backdrop" data-close-exit-job></div>
+    <div class="modal-card exit-job-card">
+      <header class="modal-header">
+        <div class="modal-header-stack">
+          <h3 id="exit-job-title">Установка</h3>
+          <p class="modal-header-meta" id="exit-job-status">В процессе…</p>
+        </div>
+        <button type="button" class="modal-close" data-close-exit-job aria-label="Закрыть">×</button>
+      </header>
+      <div class="exit-job-body">
+        <div class="exit-job-main">
+          <ol id="exit-job-steps" class="exit-job-steps"></ol>
+          <details id="exit-job-log-wrap" class="exit-job-log-wrap" open>
+            <summary>Лог установки</summary>
+            <pre id="exit-job-log" class="exit-job-log"></pre>
+          </details>
+        </div>
+        <aside id="exit-job-advice" class="exit-job-advice hidden">
+          <div class="exit-job-advice-head">
+            <div class="exit-job-advice-label">Hardening</div>
+            <span id="exit-job-advice-meta" class="exit-job-advice-meta"></span>
+          </div>
+          <p id="exit-job-advice-summary" class="exit-job-advice-summary"></p>
+          <div id="exit-job-advice-chips" class="exit-job-advice-chips"></div>
+          <ul id="exit-job-advice-list" class="exit-job-advice-list"></ul>
+        </aside>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" data-close-exit-job id="exit-job-close-btn">Закрыть</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="create-client-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="create-client-modal-title">
+    <div class="modal-backdrop" data-close-create-client></div>
+    <div class="modal-card create-client-card">
+      <header class="modal-header">
+        <h3 id="create-client-modal-title">Новый клиент</h3>
+        <button type="button" class="modal-close" data-close-create-client aria-label="Закрыть">×</button>
+      </header>
+      <div class="create-client-body">
+        <p class="hint create-client-hint" id="create-client-hint">Типы и порты — из Настройки → Протоколы VPN · Клиенты.</p>
+        <fieldset class="create-client-tunnel" id="create-client-tunnel">
+          <legend>Тип туннеля</legend>
+        </fieldset>
+        <label class="create-client-label" for="create-client-name">Имя клиента</label>
+        <input type="text" id="create-client-name" class="create-client-input" placeholder="Например: Ivan" autocomplete="off" maxlength="64">
+        <p id="create-client-error" class="error create-client-error hidden" role="alert"></p>
+      </div>
+      <footer class="modal-footer create-client-footer">
+        <button type="button" class="primary" id="create-client-submit">Создать</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="client-config-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="client-config-modal-title">
+    <div class="modal-backdrop" data-close-config-modal></div>
+    <div class="modal-card modal-card-wide client-config-card">
+      <header class="modal-header client-config-header">
+        <div class="client-config-header-text">
+          <h3 id="client-config-modal-title">Конфиг клиента</h3>
+          <p id="client-config-modal-subtitle" class="client-config-subtitle hidden"></p>
+        </div>
+        <button type="button" class="modal-close" data-close-config-modal aria-label="Закрыть">×</button>
+      </header>
+
+      <div class="client-config-body">
+        <div id="client-config-unavailable" class="client-config-unavailable hidden">
+          <div class="client-config-unavailable-icon" aria-hidden="true">⚠</div>
+          <div class="client-config-unavailable-text">
+            <strong>Ключ не сохранён в админке</strong>
+            <p class="hint">Клиент создан в приложении Amnezia. Перевыпустите конфиг — новый ключ при том же IP; старый peer на сервере заменится.</p>
+          </div>
+          
+        </div>
+
+        <div id="client-config-available" class="client-config-available hidden">
+          <div class="client-config-meta" id="client-config-meta">
+            <div class="client-config-meta-chip">
+              <span class="client-config-meta-label">VPN IP</span>
+              <span class="client-config-meta-value" id="client-config-meta-ip">—</span>
+            </div>
+            <button type="button" class="secondary" id="client-config-reissue">Перевыпустить</button>
+            <div class="client-config-meta-chip client-config-meta-chip-wide">
+              <span class="client-config-meta-label">Публичный ключ</span>
+              <span class="client-config-meta-value mono" id="client-config-meta-key">—</span>
+            </div>
+          </div>
+
+          <div class="client-config-segments" role="tablist" aria-label="Формат конфига">
+            <button type="button" class="client-config-segment active" id="client-config-format-vpn" data-format="vpn" role="tab" aria-selected="true">
+              <span class="client-config-segment-icon" aria-hidden="true">▣</span>
+              QR-код
+            </button>
+            <button type="button" class="client-config-segment" id="client-config-format-vpn-link" data-format="vpn-link" role="tab" aria-selected="false">
+              <span class="client-config-segment-icon" aria-hidden="true">⛓</span>
+              vpn://
+            </button>
+            <button type="button" class="client-config-segment" id="client-config-format-native" data-format="native" role="tab" aria-selected="false">
+              <span class="client-config-segment-icon" aria-hidden="true">⌁</span>
+              Файл .conf
+            </button>
+          </div>
+
+          <div id="client-config-pane-vpn" class="client-config-pane">
+            <div id="client-config-qr-wrap" class="client-config-qr-wrap hidden">
+              <div class="client-config-qr-toolbar">
+                <div class="client-config-qr-toolbar-actions">
+                  <div class="client-config-qr-nav hidden" id="client-config-qr-nav">
+                    <button type="button" class="client-config-qr-nav-btn" id="client-config-qr-prev" aria-label="Предыдущий QR">‹</button>
+                    <span id="client-config-qr-page"></span>
+                    <button type="button" class="client-config-qr-nav-btn" id="client-config-qr-next" aria-label="Следующий QR">›</button>
+                  </div>
+                </div>
+              </div>
+              <div class="client-config-qr-frame">
+                <div id="client-config-qr" class="client-config-qr" aria-label="QR-код для Amnezia"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="client-config-pane-native" class="client-config-pane hidden"></div>
+
+          <div id="client-config-code-panel" class="client-config-code-panel hidden">
+            <div class="client-config-code-head">
+              <span id="client-config-code-label">vpn:// ссылка</span>
+              <span class="client-config-code-meta" id="client-config-code-meta" title=""></span>
+            </div>
+            <textarea id="client-config-text" class="client-config-text" readonly spellcheck="false" aria-label="Текст конфигурации"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <footer class="modal-footer client-config-footer">
+        <div class="client-config-actions">
+          <button type="button" class="primary" id="client-config-copy">Копировать</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+
+  <div id="password-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+    <div class="modal-backdrop" data-close-password-modal></div>
+    <div class="modal-card" style="width:min(420px,96vw)">
+      <header class="modal-header">
+        <h3 id="password-modal-title">Сменить пароль</h3>
+        <button type="button" class="modal-close" data-close-password-modal aria-label="Закрыть">×</button>
+      </header>
+      <form id="password-form" class="settings-form" style="padding:0 1.15rem 1.15rem">
+        <label class="ui-field" for="pwd-current">
+          <span class="ui-field-label">Текущий пароль</span>
+          <input type="password" id="pwd-current" autocomplete="current-password" required>
+        </label>
+        <label class="ui-field" for="pwd-new">
+          <span class="ui-field-label">Новый пароль</span>
+          <input type="password" id="pwd-new" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label class="ui-field" for="pwd-confirm">
+          <span class="ui-field-label">Повторите новый</span>
+          <input type="password" id="pwd-confirm" autocomplete="new-password" minlength="8" required>
+        </label>
+        <div class="settings-form-footer">
+          <button type="submit" class="primary">Сменить пароль</button>
+          <span id="password-status" class="hint" role="status"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="clients-help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="clients-help-title">
+    <div class="modal-backdrop" data-close-clients-help></div>
+    <div class="modal-card modal-card-wide">
+      <header class="modal-header">
+        <h3 id="clients-help-title">Справка · Клиенты</h3>
+        <button type="button" class="modal-close" data-close-clients-help aria-label="Закрыть">×</button>
+      </header>
+      <div class="clients-help-body">
+        <section class="clients-help-section">
+          <h4>Карточка клиента</h4>
+          <p>Клик по строке таблицы открывает карточку. Здесь настраиваются алиас, <strong>выходная нода</strong>, маршруты, блокировки, лимит и конфиг.</p>
+          <ul>
+            <li><strong>Алиас</strong> — имя только в админке.</li>
+            <li><strong>Выход</strong> — нода для туннельного трафика (geo / domain / cidr). Пустое = глобальный default.</li>
+            <li><strong>Маршруты</strong> — персональные домены/CIDR и пресеты (YouTube, ChatGPT…).</li>
+            <li><strong>Блокировки / Сайты</strong> — nDPI и блоклист доменов.</li>
+            <li><strong>Лимит</strong> — скорость через <code>tc</code> на <code>awg0</code>.</li>
+            <li><strong>Конфиг</strong> — QR / vpn:// / .conf. Удаление — внизу карточки.</li>
+          </ul>
+        </section>
+        <section class="clients-help-section">
+          <h4>Таблица</h4>
+          <ul>
+            <li><strong>Клиент / Тип</strong> — AmneziaWG (:997) или WireGuard (:995).</li>
+            <li><strong>VPN IP / Реальный IP / Handshake</strong> — адрес в туннеле, endpoint, возраст handshake.</li>
+            <li><strong>Статус</strong> — выкл = нет интернета; применяется сразу, без «Сохранить».</li>
+          </ul>
+        </section>
+        <section class="clients-help-section">
+          <h4>Сохранение</h4>
+          <p>После правок алиасов, маршрутов, блокировок и выхода нажмите <strong>Сохранить и применить</strong> на панели клиентов.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+
+  <div id="geo-import-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="geo-import-title">
+    <div class="modal-backdrop" data-close-geo-import></div>
+    <div class="modal-card">
+      <header class="modal-header">
+        <h3 id="geo-import-title">Импорт гео-доменов</h3>
+        <button type="button" class="modal-close" data-close-geo-import aria-label="Закрыть">×</button>
+      </header>
+      <p class="hint" id="geo-import-summary" style="padding:0 1.15rem"></p>
+      <footer class="modal-footer geo-import-footer">
+        <button type="button" class="secondary" data-close-geo-import>Отмена</button>
+        <button type="button" class="secondary" id="geo-import-replace">Заменить список</button>
+        <button type="button" class="primary" id="geo-import-merge">Добавить к списку</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="geo-help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="geo-help-title">
+    <div class="modal-backdrop" data-close-geo-help></div>
+    <div class="modal-card modal-card-wide">
+      <header class="modal-header">
+        <h3 id="geo-help-title">Справка · Гео-блокировки</h3>
+        <button type="button" class="modal-close" data-close-geo-help aria-label="Закрыть">×</button>
+      </header>
+      <div class="clients-help-body">
+        <section class="clients-help-section">
+          <h4>Зачем список</h4>
+          <p>Сервисы, недоступные из РФ без VPN (ChatGPT, Claude, Cursor и др.). Трафик к ним идёт через выбранную <strong>выходную ноду</strong>.</p>
+        </section>
+        <section class="clients-help-section">
+          <h4>Синтаксис строк</h4>
+          <ul>
+            <li><code>chatgpt.com</code> — только этот хост (без поддоменов).</li>
+            <li><code>.cursor.sh</code> — домен и все поддомены (то же, что <code>||cursor.sh</code> в AdGuard).</li>
+            <li>Не используйте <code>*.cursor.sh</code> — apex-домен не попадёт в правило.</li>
+            <li>Один домен на строку. Пустые строки игнорируются.</li>
+          </ul>
+        </section>
+        <section class="clients-help-section">
+          <h4>Сохранение и JSON</h4>
+          <p>Кнопка <strong>Сохранить и применить</strong> пересобирает <code>geo-blocked.srs</code> и перезапускает sing-box. Выгрузка/загрузка — JSON вида <code>{"type":"geo-blocked-domains","domains":[...]}</code>. При импорте можно <strong>объединить</strong> или <strong>заменить</strong> список.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="block-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="block-modal-title">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card">
+      <header class="modal-header">
+        <h3 id="block-modal-title">Блокировки</h3>
+        <button type="button" class="modal-close" data-close-modal aria-label="Закрыть">×</button>
+      </header>
+      <p id="block-modal-subtitle" class="hint"></p>
+      <div class="block-presets" id="block-presets"></div>
+      <input type="search" id="block-modal-search" class="modal-search" placeholder="Поиск протокола nDPI…">
+      <label class="block-all-toggle" for="block-modal-all">
+        <input type="checkbox" class="ui-toggle" id="block-modal-all">
+        <span class="toggle-ui"></span>
+        <span>Заблокировать все</span>
+        <span class="hint block-all-hint">весь каталог nDPI</span>
+      </label>
+      <div class="block-protocol-grid" id="block-protocol-grid"></div>
+      <footer class="modal-footer">
+        <span id="block-modal-count" class="hint"></span>
+        <button type="button" class="primary" id="block-modal-apply">Готово</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="site-block-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="site-block-modal-title">
+    <div class="modal-backdrop" data-close-site-block-modal></div>
+    <div class="modal-card">
+      <header class="modal-header">
+        <h3 id="site-block-modal-title">Блокировка сайтов</h3>
+        <button type="button" class="modal-close" data-close-site-block-modal aria-label="Закрыть">×</button>
+      </header>
+      <p id="site-block-modal-subtitle" class="hint"></p>
+      <p class="hint site-block-syntax-hint">Как в гео: <code>example.com</code> — только этот хост; <code>.example.com</code> — домен и все поддомены.</p>
+      <div class="site-block-form">
+        <input type="text" id="site-block-input" class="modal-search" placeholder="example.com или .example.com" autocomplete="off" spellcheck="false">
+        <button type="button" id="site-block-add" class="primary">Добавить</button>
+      </div>
+      <ul id="site-block-list" class="site-block-list"></ul>
+      <footer class="modal-footer">
+        <span id="site-block-modal-count" class="hint"></span>
+        <button type="button" class="primary" id="site-block-modal-apply">Готово</button>
+      </footer>
+    </div>
+  </div>
+
+
+  <div id="client-detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="client-detail-title">
+    <div class="modal-backdrop" data-close-client-detail-modal></div>
+    <div class="modal-card client-detail-card">
+      <header class="modal-header">
+        <div class="modal-header-stack">
+          <h3 id="client-detail-title">Клиент</h3>
+          <p class="modal-header-meta" id="client-detail-meta"></p>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" class="clients-help-btn" id="clients-help-open" title="Справка по клиенту" aria-label="Справка по клиенту">
+            <svg class="help-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 10.5v6M12 7.5h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="modal-close" data-close-client-detail-modal aria-label="Закрыть">
+            <svg class="close-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="client-detail-body">
+        <section class="client-detail-section">
+          <div class="client-detail-grid">
+            <label class="ui-field"><span class="ui-field-label">Алиас</span>
+              <input type="text" id="client-detail-alias" placeholder="Необязательно" autocomplete="off"></label>
+            <label class="ui-field"><span class="ui-field-label">Выход</span>
+              <select id="client-detail-exit" class="ui-select"></select></label>
+          </div>
+          <label class="client-detail-all-traffic" for="client-detail-all-traffic">
+            <input type="checkbox" id="client-detail-all-traffic" class="ui-toggle">
+            <span class="toggle-ui" aria-hidden="true"></span>
+            <span class="client-detail-all-traffic-text">Весь трафик через выходную ноду</span>
+          </label>
+          {% if enable_lan_access %}
+          <label class="client-detail-all-traffic" for="client-detail-lan-access">
+            <input type="checkbox" id="client-detail-lan-access" class="ui-toggle">
+            <span class="toggle-ui" aria-hidden="true"></span>
+            <span class="client-detail-all-traffic-text">Доступ в домашнюю сеть (LAN)</span>
+          </label>
+          {% endif %}
+          <label class="client-detail-all-traffic" for="client-detail-admin-access">
+            <input type="checkbox" id="client-detail-admin-access" class="ui-toggle">
+            <span class="toggle-ui" aria-hidden="true"></span>
+            <span class="client-detail-all-traffic-text">Доступ к админке и AdGuard</span>
+          </label>
+        </section>
+        <section class="client-detail-section">
+          <h4 class="client-detail-section-title">Управление</h4>
+          <div class="client-detail-nav" id="client-detail-actions"></div>
+        </section>
+      </div>
+      <footer class="modal-footer client-detail-footer">
+        <div id="client-detail-danger" class="client-detail-danger"></div>
+        <button type="button" class="primary" id="client-detail-done">Готово</button>
+      </footer>
+    </div>
+  </div>
+
+
+  <div id="client-routes-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-client-routes-modal></div>
+    <div class="modal-card">
+      <header class="modal-header">
+        <div class="modal-header-stack">
+          <h3 id="client-routes-modal-title">Маршруты</h3>
+          <p class="modal-header-meta" id="client-routes-modal-subtitle"></p>
+        </div>
+        <button type="button" class="modal-close" data-close-client-routes-modal aria-label="Закрыть">×</button>
+      </header>
+      <div class="routes-form">
+        <div class="modal-form-row routes-form-row">
+          <select id="client-route-preset" class="ui-select"></select>
+          <select id="client-route-preset-route" class="ui-select"></select>
+          <button type="button" id="client-route-add-preset" class="primary">Пресет</button>
+        </div>
+        <div id="client-route-preset-preview" class="route-preset-preview"></div>
+        <div class="modal-form-row routes-form-row">
+          <input type="text" id="client-route-seed" class="modal-search" placeholder="сайт для анализа" autocomplete="off" spellcheck="false">
+          <select id="client-route-custom-route" class="ui-select"></select>
+          <button type="button" id="client-route-suggest-btn" class="primary">Найти</button>
+        </div>
+        <div id="client-route-seed-preview" class="route-preset-preview"></div>
+      </div>
+      <ul id="client-routes-list" class="site-block-list"></ul>
+      <footer class="modal-footer">
+        <span id="client-routes-modal-count" class="hint"></span>
+        <button type="button" class="primary" id="client-routes-modal-apply">Готово</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="route-suggest-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="route-suggest-title">
+    <div class="modal-backdrop" data-close-route-suggest-modal></div>
+    <div class="modal-card route-suggest-card">
+      <header class="modal-header">
+        <h3 id="route-suggest-title">Кандидаты маршрутов</h3>
+        <button type="button" class="modal-close" data-close-route-suggest-modal aria-label="Закрыть">×</button>
+      </header>
+      <div class="route-suggest-body">
+        <div id="route-suggest-alert" class="route-suggest-alert hidden" role="status"></div>
+        <div id="route-suggest-llm" class="route-suggest-llm hidden" role="status">
+          <div class="route-suggest-llm-label">Рекомендация LLM</div>
+          <p id="route-suggest-notes" class="route-suggest-notes"></p>
+          <p id="route-suggest-source" class="route-suggest-source hint"></p>
+        </div>
+        <label class="ui-field" for="route-suggest-route">
+          <span class="ui-field-label">Маршрут</span>
+          <select id="route-suggest-route" class="ui-select"></select>
+        </label>
+        <div class="route-suggest-section">
+          <div class="route-suggest-section-title">Домены</div>
+          <div id="route-suggest-domains" class="route-suggest-list"></div>
+        </div>
+        <div class="route-suggest-section">
+          <div class="route-suggest-section-title">CIDR</div>
+          <div id="route-suggest-cidrs" class="route-suggest-list"></div>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="primary" id="route-suggest-confirm">В черновик</button>
+      </footer>
+    </div>
+  </div>
+  <div id="protocol-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="protocol-modal-title">
+    <div class="modal-backdrop" data-close-protocol-modal></div>
+    <div class="modal-card">
+      <header class="modal-header">
+        <h3 id="protocol-modal-title">Протокол</h3>
+        <button type="button" class="modal-close" data-close-protocol-modal aria-label="Закрыть">×</button>
+      </header>
+      <form id="protocol-modal-form" class="settings-form" style="padding:0 1.15rem 0.5rem">
+        <input type="hidden" id="protocol-modal-id" value="">
+        <div id="protocol-modal-fields"></div>
+        <p class="hint" id="protocol-modal-hint"></p>
+        <ul id="protocol-modal-steps" class="protocol-apply-steps hidden" aria-live="polite"></ul>
+        <div class="settings-form-footer">
+          <button type="submit" class="primary" id="protocol-modal-save">Сохранить</button>
+          <span id="protocol-modal-status" class="hint" role="status"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/core.js?v=20261129proto6"></script>
+  <script src="/static/data_ui.js?v=20261129proto6"></script>
+  <script src="/static/clients_ui.js"></script>
+  <script src="/static/geo_panel.js?v=20261128ui3"></script>
+  <script src="/static/client_routes_panel.js?v=20261129llm1"></script>
+  <script src="/static/client_detail.js?v=20261128ui3"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/protocols_ui.js"></script>
+  <script src="/static/exit_provision_ui.js?v=20261129proto6"></script>
+</body>
+</html>

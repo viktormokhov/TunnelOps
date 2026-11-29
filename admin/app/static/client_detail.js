@@ -1,0 +1,416 @@
+/* Client detail modal + LLM settings + fancy selects */
+
+const CD_ICO = {
+  routes:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.25"/><circle cx="6" cy="18" r="2.25"/><circle cx="18" cy="12" r="2.25"/><path d="M8.3 7.3 15.4 11.1M8.3 16.7 15.4 12.9"/></svg>',
+  block:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M7.2 7.2 16.8 16.8"/></svg>',
+  sites:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14.5a4 4 0 0 1 0-5.7l1.8-1.8a4 4 0 0 1 5.7 5.7l-.9.9"/><path d="M14.5 9.5a4 4 0 0 1 0 5.7l-1.8 1.8a4 4 0 1 1-5.7-5.7l.9-.9"/></svg>',
+  rate:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 13V9.5M12 4.5v1.2M9.5 5.3l.7 1.1M14.5 5.3l-.7 1.1"/></svg>',
+  top:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V11M10.5 19V7M16 19v-5M21 19H3"/></svg>',
+  dest:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4a14 14 0 0 1 0 16M12 4a14 14 0 0 0 0 16"/></svg>',
+  cfg:
+    '<svg class="cd-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 9h6M9 12.5h6M9 16h4"/></svg>',
+};
+
+function cdNavItem({ id, icon, label, hint, badge, badgeClass, extraClass }) {
+  const badgeHtml =
+    badge == null
+      ? ""
+      : `<span class="cd-nav-badge${badgeClass ? ` ${badgeClass}` : ""}">${badge}</span>`;
+  return `<button type="button" class="cd-nav-item${extraClass ? ` ${extraClass}` : ""}" id="${id}">
+    <span class="cd-nav-ico" aria-hidden="true">${icon}</span>
+    <span class="cd-nav-main">
+      <span class="cd-nav-label">${label}</span>
+      ${hint ? `<span class="cd-nav-hint">${hint}</span>` : ""}
+    </span>
+    ${badgeHtml}
+  </button>`;
+}
+
+function cdGroup(title, items) {
+  return `<div class="cd-nav-group">
+    <h4 class="client-detail-section-title">${title}</h4>
+    <div class="client-detail-nav">${items.filter(Boolean).join("")}</div>
+  </div>`;
+}
+
+function closeAllFancySelects(except) {
+  document.querySelectorAll(".fancy-select.is-open").forEach((el) => {
+    if (except && el === except) return;
+    el.classList.remove("is-open");
+    el.querySelector(".fancy-select-menu")?.classList.add("hidden");
+  });
+}
+
+function mountFancySelect(selectEl) {
+  if (!selectEl || selectEl.dataset.fancy === "1") return;
+  selectEl.dataset.fancy = "1";
+  selectEl.classList.add("ui-select-native");
+  const wrap = document.createElement("div");
+  wrap.className = "fancy-select";
+  selectEl.parentNode.insertBefore(wrap, selectEl);
+  wrap.appendChild(selectEl);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "fancy-select-trigger";
+  btn.setAttribute("aria-haspopup", "listbox");
+
+  const menu = document.createElement("div");
+  menu.className = "fancy-select-menu hidden";
+  menu.setAttribute("role", "listbox");
+
+  wrap.appendChild(btn);
+  wrap.appendChild(menu);
+
+  const sync = () => {
+    const opt = selectEl.selectedOptions[0];
+    btn.innerHTML = `<span class="fancy-select-label">${escHtml(opt?.textContent || "—")}</span><span class="fancy-select-caret" aria-hidden="true">▾</span>`;
+    menu.innerHTML = [...selectEl.options]
+      .map(
+        (o, i) =>
+          `<button type="button" role="option" class="fancy-select-option${o.selected ? " is-selected" : ""}" data-idx="${i}" ${o.disabled ? "disabled" : ""}>${escHtml(o.textContent)}</button>`
+      )
+      .join("");
+  };
+
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const open = wrap.classList.contains("is-open");
+    closeAllFancySelects();
+    if (!open) {
+      sync();
+      wrap.classList.add("is-open");
+      menu.classList.remove("hidden");
+    }
+  });
+
+  menu.addEventListener("click", (e) => {
+    const optBtn = e.target.closest(".fancy-select-option");
+    if (!optBtn || optBtn.disabled) return;
+    const idx = Number(optBtn.dataset.idx);
+    selectEl.selectedIndex = idx;
+    selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    sync();
+    closeAllFancySelects();
+  });
+
+  selectEl.addEventListener("change", sync);
+  sync();
+}
+
+function mountFancySelects(root = document) {
+  root.querySelectorAll("select.ui-select").forEach(mountFancySelect);
+}
+
+function openClientDetailModal(vpnIp, name, opts = {}) {
+  const title = $("#client-detail-title");
+  const meta = $("#client-detail-meta");
+  const alias = $("#client-detail-alias");
+  const exitSel = $("#client-detail-exit");
+  const actions = $("#client-detail-actions");
+  const danger = $("#client-detail-danger");
+  if (!title || !actions) return;
+  const display = name || vpnIp;
+  title.textContent = display;
+  if (meta) {
+    const policy = clientsSettings.access_policy || {};
+    const lan = clientsSettings.lan_access || {};
+    const lanFeature = !!(clientsSettings?.features?.lan_access);
+    const allow = new Set(policy.lan_allow || lan.allow || []);
+    const admins = new Set(policy.admin_ips || []);
+    const cidr = policy.lan_cidr || lan.cidr || "";
+    const badges = [];
+    if (lanFeature && vpnIp && allow.has(vpnIp)) {
+      const tip = cidr ? `Доступ в домашнюю сеть ${cidr}` : "Доступ в домашнюю сеть";
+      badges.push(
+        `<div class="cd-meta-line" title="${escHtml(tip)}">` +
+        `<span class="cd-lan-badge">LAN</span>` +
+        `<span class="cd-lan-desc">${escHtml(tip)}</span></div>`
+      );
+    }
+    if (vpnIp && admins.has(vpnIp)) {
+      badges.push(
+        `<div class="cd-meta-line" title="Доступ к админке и AdGuard">` +
+        `<span class="cd-lan-badge">admin</span>` +
+        `<span class="cd-lan-desc">Админка / AdGuard</span></div>`
+      );
+    }
+    if (badges.length) {
+      meta.innerHTML =
+        `<div class="cd-meta-stack"><div class="cd-meta-ip">${escHtml(vpnIp || "")}</div>${badges.join("")}</div>`;
+    } else {
+      meta.textContent = vpnIp || "";
+    }
+  }
+  if (alias) {
+    alias.value = (clientsSettings.clients || []).find((c) => c.vpn_ip === vpnIp)?.alias || "";
+    alias.dataset.vpn = vpnIp;
+  }
+  if (exitSel) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = renderClientExitSelect(vpnIp);
+    const src = tmp.querySelector("select");
+    exitSel.innerHTML = src ? src.innerHTML : '<option value="">—</option>';
+    exitSel.value = clientExitsState.get(vpnIp) || src?.value || "";
+    exitSel.onchange = () => {
+      clientExitsState.set(vpnIp, exitSel.value);
+      renderClientsTable();
+    };
+    if (exitSel.closest(".fancy-select")) {
+      exitSel.dispatchEvent(new Event("change", { bubbles: true }));
+    } else {
+      mountFancySelect(exitSel);
+    }
+  }
+  const allTraffic = $("#client-detail-all-traffic");
+  if (allTraffic) {
+    allTraffic.checked = !!(typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(vpnIp));
+    allTraffic.onchange = () => {
+      if (typeof clientAllTrafficState === "undefined") return;
+      if (allTraffic.checked) clientAllTrafficState.add(vpnIp);
+      else clientAllTrafficState.delete(vpnIp);
+      renderClientsTable();
+    };
+  }
+  const policy = clientsSettings.access_policy || {};
+  const lanFeature = !!(clientsSettings?.features?.lan_access);
+  const lanAllow = new Set((policy.lan_allow || (clientsSettings.lan_access || {}).allow) || []);
+  const adminIps = new Set(policy.admin_ips || []);
+  const lanToggle = $("#client-detail-lan-access");
+  if (lanToggle) {
+    const lanWrap = lanToggle.closest("label");
+    if (lanWrap) lanWrap.classList.toggle("hidden", !lanFeature);
+    lanToggle.checked = lanFeature && lanAllow.has(vpnIp);
+    lanToggle.onchange = async () => {
+      if (!lanFeature) return;
+      const enabled = !!lanToggle.checked;
+      const data = await api(`/api/clients/${encodeURIComponent(vpnIp)}/lan-access`, {
+        method: "POST",
+        body: JSON.stringify({ enabled }),
+      });
+      if (!data) {
+        lanToggle.checked = !enabled;
+        return;
+      }
+      if (data.policy) clientsSettings.access_policy = data.policy;
+      if (data.lan_access) clientsSettings.lan_access = data.lan_access;
+      else if (data.policy) {
+        clientsSettings.lan_access = { cidr: data.policy.lan_cidr, allow: data.policy.lan_allow };
+      }
+      openClientDetailModal(vpnIp, name, opts);
+      renderClientsTable();
+      toast(enabled ? "LAN доступ включён" : "LAN доступ выключен", "ok");
+    };
+  }
+  const adminToggle = $("#client-detail-admin-access");
+  if (adminToggle) {
+    adminToggle.checked = adminIps.has(vpnIp);
+    adminToggle.onchange = async () => {
+      const enabled = !!adminToggle.checked;
+      const data = await api(`/api/clients/${encodeURIComponent(vpnIp)}/admin-access`, {
+        method: "POST",
+        body: JSON.stringify({ enabled }),
+      });
+      if (!data) {
+        adminToggle.checked = !enabled;
+        return;
+      }
+      if (data.policy) clientsSettings.access_policy = data.policy;
+      openClientDetailModal(vpnIp, name, opts);
+      renderClientsTable();
+      toast(enabled ? "Админ-доступ включён" : "Админ-доступ выключен", "ok");
+    };
+  }
+
+  const blockCount = (clientBlocksState.get(vpnIp) || new Set()).size;
+  const siteCount = (clientSiteBlocksState.get(vpnIp) || []).length;
+  const routesCount = (window.clientRoutesState?.get(vpnIp) || []).length;
+  const clientId = opts.clientId || "";
+  const reserved = !!opts.reserved;
+  const rate = rateLimitSummary(vpnIp);
+
+  actions.innerHTML = [
+    cdGroup("Политика", [
+      cdNavItem({
+        id: "cd-routes",
+        icon: CD_ICO.routes,
+        label: "Маршруты",
+        hint: "Домены и пресеты",
+        badge: String(routesCount),
+        badgeClass: routesCount ? "has-value" : "",
+      }),
+      cdNavItem({
+        id: "cd-block",
+        icon: CD_ICO.block,
+        label: "Блокировки",
+        hint: "Протоколы nDPI",
+        badge: String(blockCount),
+        badgeClass: blockCount ? "has-value is-warn" : "",
+      }),
+      cdNavItem({
+        id: "cd-sites",
+        icon: CD_ICO.sites,
+        label: "Сайты",
+        hint: "Блоклист доменов",
+        badge: String(siteCount),
+        badgeClass: siteCount ? "has-value is-warn" : "",
+      }),
+      cdNavItem({
+        id: "cd-rate",
+        icon: CD_ICO.rate,
+        label: "Лимит",
+        hint: rate.limited ? `${rate.text} Mbit/s` : "Без ограничения",
+        badge: rate.text,
+        badgeClass: rate.limited ? "has-value is-accent" : "",
+        extraClass: `rate-limit-open-btn${rate.limited ? " is-limited" : ""}`,
+      }),
+    ]),
+    cdGroup("Обзор", [
+      cdNavItem({
+        id: "cd-top",
+        icon: CD_ICO.top,
+        label: "Топ сайтов",
+        hint: "По трафику",
+      }),
+      cdNavItem({
+        id: "cd-dest",
+        icon: CD_ICO.dest,
+        label: "Адреса",
+        hint: "История dest",
+      }),
+    ]),
+    clientId
+      ? cdGroup("Доступ", [
+          cdNavItem({
+            id: "cd-cfg",
+            icon: CD_ICO.cfg,
+            label: "Конфиг",
+            hint: "Ссылка и QR",
+          }),
+        ])
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+
+  if (danger) {
+    danger.innerHTML =
+      clientId && !reserved
+        ? `<button type="button" class="cd-danger-btn" id="cd-del">Удалить клиента</button>`
+        : "";
+  }
+
+  const rateBtn = $("#cd-rate");
+  if (rateBtn) {
+    rateBtn.dataset.vpn = vpnIp;
+    rateBtn.dataset.name = display;
+  }
+
+  $("#cd-routes")?.addEventListener("click", () => openClientRoutesModal(vpnIp, display));
+  $("#cd-block")?.addEventListener("click", () => openBlockModal(vpnIp, display));
+  $("#cd-sites")?.addEventListener("click", () => openSiteBlockModal(vpnIp, display));
+  $("#cd-rate")?.addEventListener("click", () => openRateLimitModal(vpnIp, display));
+  $("#cd-top")?.addEventListener("click", () => openSitesModal(vpnIp, display));
+  $("#cd-dest")?.addEventListener("click", () => openDestModal(vpnIp, display));
+  $("#cd-cfg")?.addEventListener("click", () => openClientConfigModal(clientId, display));
+  $("#cd-del")?.addEventListener("click", (e) => deleteAmneziaClient(e.currentTarget, clientId, display));
+  $("#client-detail-modal")?.classList.remove("hidden");
+}
+
+function closeClientDetailModal() {
+  closeAllFancySelects();
+  $("#client-detail-modal")?.classList.add("hidden");
+}
+
+async function loadLlmSettings() {
+  try {
+    const data = await api("/api/settings/llm");
+    if ($("#llm-api-base")) $("#llm-api-base").value = data.api_base || "";
+    if ($("#llm-model")) $("#llm-model").value = data.model || "";
+    if ($("#llm-key-hint")) {
+      $("#llm-key-hint").textContent = data.api_key_configured
+        ? "Ключ задан (зашифрован)."
+        : "Ключ не задан.";
+    }
+  } catch (err) {
+    if ($("#llm-settings-status")) $("#llm-settings-status").textContent = err.message || String(err);
+  }
+}
+
+
+async function testLlmSettings() {
+  const btn = $("#llm-settings-test");
+  const status = $("#llm-settings-status");
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = "Проверяю LLM…";
+  try {
+    await saveLlmSettings();
+    const data = await api("/api/settings/llm/test", { method: "POST", body: "{}" });
+    if (!data) return;
+    if (status) {
+      status.textContent = data.ok
+        ? ("OK · " + String(data.sample || "").replace(/\s+/g, " ").slice(0, 80))
+        : ("Ошибка · " + (data.error || "unknown"));
+    }
+  } catch (err) {
+    if (status) status.textContent = err?.message || String(err);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function saveLlmSettings(ev) {
+  ev?.preventDefault?.();
+  const st = $("#llm-settings-status");
+  const keyInput = $("#llm-api-key");
+  const body = {
+    api_base: $("#llm-api-base")?.value || "",
+    model: $("#llm-model")?.value || "",
+  };
+  if (keyInput && keyInput.value.trim()) body.api_key = keyInput.value.trim();
+  try {
+    if (st) st.textContent = "Сохранение…";
+    const data = await api("/api/settings/llm", { method: "PUT", body: JSON.stringify(body) });
+    if (keyInput) keyInput.value = "";
+    if (st) st.textContent = "Сохранено";
+    if ($("#llm-key-hint")) {
+      $("#llm-key-hint").textContent = data.api_key_configured
+        ? "Ключ задан (зашифрован)."
+        : "Ключ не задан.";
+    }
+  } catch (err) {
+    if (st) st.textContent = err.message || String(err);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $$("[data-close-client-detail-modal]").forEach((el) =>
+    el.addEventListener("click", () => closeClientDetailModal())
+  );
+  $("#client-detail-done")?.addEventListener("click", () => {
+    const alias = $("#client-detail-alias");
+    if (alias?.dataset.vpn) {
+      const inp = document.querySelector(`.client-alias-input[data-vpn="${CSS.escape(alias.dataset.vpn)}"]`);
+      if (inp) inp.value = alias.value;
+      const row = (clientsSettings.clients || []).find((c) => c.vpn_ip === alias.dataset.vpn);
+      if (row) row.alias = alias.value;
+    }
+    closeClientDetailModal();
+  });
+  $("#llm-settings-form")?.addEventListener("submit", saveLlmSettings);
+  $("#llm-settings-test")?.addEventListener("click", testLlmSettings);
+  if ($("#llm-settings-form")) loadLlmSettings();
+  mountFancySelects(document);
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".fancy-select")) closeAllFancySelects();
+  });
+});
+
+window.mountFancySelect = mountFancySelect;
+window.mountFancySelects = mountFancySelects;

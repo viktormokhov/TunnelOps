@@ -1,0 +1,1325 @@
+// Split from app.js monolith — classic globals, load order matters.
+function renderClientExitSelect(vpnIp) {
+  const choices = clientsSettings.route_choices || routingSettings.route_choices || [];
+  const current = clientExitsState.get(vpnIp) || "";
+  const defaultId = clientsSettings.default_exit || routingSettings.default_exit || "";
+  const defaultLabel = routeLabel(defaultId) || defaultId || "default";
+  const opts = [`<option value="">По умолчанию · ${escHtml(defaultLabel)}</option>`]
+    .concat(choices.map((c) =>
+      `<option value="${c.id}" ${current === c.id ? "selected" : ""}>${escHtml(c.label)}</option>`
+    ));
+  return `<select class="client-exit-select" data-vpn="${escHtml(vpnIp)}" title="Текущая: ${escHtml(current ? routeLabel(current) : defaultLabel)}">${opts.join("")}</select>`;
+}
+
+function clientMatchesFilters(row) {
+  if (clientsColFilters.amnezia.size) {
+    const name = row.amnezia_name || row.display_name || "";
+    if (!clientsColFilters.amnezia.has(name)) return false;
+  }
+  if (clientsColFilters.vpn_ip.size && !clientsColFilters.vpn_ip.has(row.vpn_ip || "")) return false;
+  if (clientsColFilters.real_ip.size && !clientsColFilters.real_ip.has(row.real_ip || "")) return false;
+  if (clientsColFilters.exit.size) {
+    const exit = clientExitsState.get(row.vpn_ip) || "";
+    if (!clientsColFilters.exit.has(exit)) return false;
+  }
+  return true;
+}
+
+const RATE_PRESETS = [10, 50, 100, 500];
+const RATE_STEP = 10;
+
+function syncRateLimitState(vpnIp, field, raw) {
+  const current = clientRateLimitsState.get(vpnIp) || { download_mbit: "", upload_mbit: "" };
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) {
+    current[field] = "";
+  } else {
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num <= 0) return;
+    current[field] = Math.min(10000, Math.round(num));
+  }
+  if (!current.download_mbit && !current.upload_mbit) {
+    clientRateLimitsState.delete(vpnIp);
+  } else {
+    clientRateLimitsState.set(vpnIp, current);
+  }
+  updateRateLimitUi(vpnIp);
+}
+
+function adjustRateLimit(vpnIp, field, delta) {
+  const current = clientRateLimitsState.get(vpnIp) || { download_mbit: "", upload_mbit: "" };
+  const base = current[field] === "" || current[field] == null ? 0 : Number(current[field]);
+  const next = Math.min(10000, Math.max(1, (base || 0) + delta));
+  current[field] = next;
+  clientRateLimitsState.set(vpnIp, current);
+  updateRateLimitUi(vpnIp);
+}
+
+function setRateLimitValue(vpnIp, field, value) {
+  syncRateLimitState(vpnIp, field, value);
+}
+
+function clearRateLimits(vpnIp) {
+  clientRateLimitsState.delete(vpnIp);
+  updateRateLimitUi(vpnIp);
+}
+
+function rateLimitSummary(vpnIp) {
+  const limits = clientRateLimitsState.get(vpnIp) || {};
+  const dl = limits.download_mbit;
+  const ul = limits.upload_mbit;
+  if (!dl && !ul) return { text: "∞", limited: false };
+  const parts = [];
+  if (dl) parts.push(`↓${dl}`);
+  if (ul) parts.push(`↑${ul}`);
+  return { text: parts.join(" "), limited: true };
+}
+
+function updateRateLimitBadge(vpnIp) {
+  const btn = document.querySelector(`.rate-limit-open-btn[data-vpn="${CSS.escape(vpnIp)}"]`);
+  if (!btn) return;
+  const { text, limited } = rateLimitSummary(vpnIp);
+  btn.classList.toggle("is-limited", limited);
+  const badge = btn.querySelector(".cd-nav-badge");
+  const hint = btn.querySelector(".cd-nav-hint");
+  if (badge) {
+    badge.textContent = text;
+    badge.classList.toggle("has-value", limited);
+    badge.classList.toggle("is-accent", limited);
+  } else {
+    btn.textContent = `⏱ ${text}`;
+  }
+  if (hint) hint.textContent = limited ? `${text} Mbit/s` : "Без ограничения";
+}
+
+function updateRateLimitWidget(vpnIp) {
+  const widget = document.querySelector(`.rate-limit-widget[data-vpn="${CSS.escape(vpnIp)}"]`);
+  if (!widget) return;
+  const limits = clientRateLimitsState.get(vpnIp) || {};
+  for (const field of ["download_mbit", "upload_mbit"]) {
+    const row = widget.querySelector(`.rate-limit-row[data-field="${field}"]`);
+    const input = widget.querySelector(`.rate-value-input[data-field="${field}"]`);
+    const val = limits[field] ?? "";
+    if (input) input.value = val === "" ? "" : String(val);
+    if (row) row.classList.toggle("is-active", val !== "" && val != null);
+  }
+  widget.classList.toggle("is-limited", Boolean(limits.download_mbit || limits.upload_mbit));
+}
+
+function updateRateLimitUi(vpnIp) {
+  updateRateLimitWidget(vpnIp);
+  updateRateLimitBadge(vpnIp);
+}
+
+function openRateLimitModal(vpnIp, name) {
+  rateLimitModalVpn = vpnIp;
+  $("#rate-limit-modal-title").textContent = "Лимит скорости";
+  $("#rate-limit-modal-subtitle").textContent = `${name} · ${vpnIp}`;
+  const body = $("#rate-limit-modal-body");
+  body.innerHTML = `<p class="hint rate-limit-modal-hint">Mbit/s через <code>tc</code> на <code>awg0</code>. Пустое поле = без лимита.</p>${renderRateLimitWidget(vpnIp)}`;
+  bindRateLimitControls(body);
+  $("#rate-limit-modal").classList.remove("hidden");
+}
+
+function closeRateLimitModal() {
+  $("#rate-limit-modal")?.classList.add("hidden");
+  rateLimitModalVpn = null;
+}
+
+function applyRateLimitModal() {
+  if (rateLimitModalVpn) updateRateLimitBadge(rateLimitModalVpn);
+  closeRateLimitModal();
+}
+
+function renderRateLimitRow(vpnIp, field, dir, title, limits) {
+  const val = limits[field] ?? "";
+  const active = val !== "" && val != null ? " is-active" : "";
+  const presets = RATE_PRESETS.map(
+    (p) => `<button type="button" class="rate-preset-chip" data-vpn="${escHtml(vpnIp)}" data-field="${field}" data-value="${p}">${p}</button>`
+  ).join("");
+  return `<div class="rate-limit-row${active}" data-field="${field}">
+    <span class="rate-dir rate-dir-${dir}" title="${escHtml(title)}">${dir === "down" ? "↓" : "↑"}</span>
+    <div class="rate-stepper">
+      <button type="button" class="rate-step-btn" data-vpn="${escHtml(vpnIp)}" data-field="${field}" data-delta="-${RATE_STEP}" aria-label="Уменьшить">−</button>
+      <input type="number" class="rate-value-input rate-down-input" data-vpn="${escHtml(vpnIp)}" data-field="${field}" min="1" max="10000" step="1" placeholder="∞" value="${val === "" ? "" : escHtml(String(val))}">
+      <button type="button" class="rate-step-btn" data-vpn="${escHtml(vpnIp)}" data-field="${field}" data-delta="${RATE_STEP}" aria-label="Увеличить">+</button>
+    </div>
+    <span class="rate-unit">Mbit/s</span>
+    <div class="rate-inline-presets">${presets}</div>
+  </div>`;
+}
+
+function renderRateLimitWidget(vpnIp) {
+  const limits = clientRateLimitsState.get(vpnIp) || {};
+  const limited = limits.download_mbit || limits.upload_mbit ? " is-limited" : "";
+  return `<div class="rate-limit-widget${limited}" data-vpn="${escHtml(vpnIp)}">
+    ${renderRateLimitRow(vpnIp, "download_mbit", "down", "Скачивание (сервер → клиент)", limits)}
+    ${renderRateLimitRow(vpnIp, "upload_mbit", "up", "Отдача (клиент → сервер)", limits)}
+    <button type="button" class="rate-clear-btn" data-vpn="${escHtml(vpnIp)}" title="Убрать лимиты">Сбросить</button>
+  </div>`;
+}
+
+function bindRateLimitControls(root) {
+  root.querySelectorAll(".rate-step-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      adjustRateLimit(btn.dataset.vpn, btn.dataset.field, Number(btn.dataset.delta));
+    });
+  });
+  root.querySelectorAll(".rate-value-input").forEach((input) => {
+    input.addEventListener("change", () => syncRateLimitState(input.dataset.vpn, input.dataset.field, input.value));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        adjustRateLimit(input.dataset.vpn, input.dataset.field, RATE_STEP);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        adjustRateLimit(input.dataset.vpn, input.dataset.field, -RATE_STEP);
+      }
+    });
+  });
+  root.querySelectorAll(".rate-preset-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setRateLimitValue(btn.dataset.vpn, btn.dataset.field, btn.dataset.value);
+    });
+  });
+  root.querySelectorAll(".rate-clear-btn").forEach((btn) => {
+    btn.addEventListener("click", () => clearRateLimits(btn.dataset.vpn));
+  });
+}
+
+window.renderClientsTable = function renderClientsTable() {
+  renderClientsHead();
+  renderClientsBody();
+}
+
+function clientPolicyFlagsHtml(vpnIp) {
+  if (!vpnIp) return "";
+  const flags = [];
+  const blocks = clientBlocksState.get(vpnIp) || new Set();
+  if (blocks.size) {
+    const list = [...blocks].join(", ");
+    flags.push(`<span class="client-flag client-flag-ndpi" title="nDPI: ${escHtml(list)}">nDPI ${blocks.size}</span>`);
+  }
+  const sites = clientSiteBlocksState.get(vpnIp) || [];
+  if (sites.length) {
+    flags.push(`<span class="client-flag client-flag-sites" title="Сайты: ${escHtml(sites.join(", "))}">sites ${sites.length}</span>`);
+  }
+  const exitId = clientExitsState.get(vpnIp) || "";
+  if (exitId) {
+    const color = typeof exitColor === "function" ? (exitColor(exitId) || "") : "";
+    const label = typeof routeLabel === "function" ? routeLabel(exitId) : exitId;
+    const style = color ? ` style="--flag-color:${escHtml(color)}"` : "";
+    const allTraffic = typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(vpnIp);
+    flags.push(
+      `<span class="client-flag client-flag-exit${allTraffic ? " is-all" : ""}"${style} title="Exit: ${escHtml(label)}${allTraffic ? " · весь трафик" : ""}">${escHtml(label)}${allTraffic ? " · all" : ""}</span>`
+    );
+  } else if (typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(vpnIp)) {
+    flags.push(`<span class="client-flag client-flag-exit is-all" title="Весь трафик через default exit">all traffic</span>`);
+  }
+  const { text: rateText, limited } = rateLimitSummary(vpnIp);
+  if (limited) {
+    flags.push(`<span class="client-flag client-flag-rate" title="Лимит Mbit/s">${escHtml(rateText)}</span>`);
+  }
+  const routes = (window.clientRoutesState && window.clientRoutesState.get(vpnIp)) || [];
+  if (routes.length) {
+    flags.push(`<span class="client-flag client-flag-routes" title="Персональные маршруты: ${routes.length}">routes ${routes.length}</span>`);
+  }
+  const policy = (typeof clientsSettings !== "undefined" && clientsSettings.access_policy) || {};
+  const lanFeature = !!(clientsSettings?.features?.lan_access);
+  const lanAllow = new Set(policy.lan_allow || (clientsSettings.lan_access || {}).allow || []);
+  if (lanFeature && lanAllow.has(vpnIp)) {
+    flags.push(`<span class="client-flag client-flag-lan" title="Доступ в домашнюю сеть">LAN</span>`);
+  }
+  const adminIps = new Set(policy.admin_ips || []);
+  if (adminIps.has(vpnIp)) {
+    flags.push(`<span class="client-flag client-flag-admin" title="Доступ к админке / AdGuard">admin</span>`);
+  }
+  if (!flags.length) return "";
+  return `<span class="client-flags">${flags.join("")}</span>`;
+}
+
+function renderClientsBody() {
+  const tbody = $("#clients-body");
+  const rows = (clientsSettings.clients || []).filter(clientMatchesFilters);
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="muted">Клиенты не найдены</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((row) => {
+    const enabled = row.vpn_ip ? clientEnabledState.get(row.vpn_ip) !== false : true;
+    const rowClass = enabled ? "" : "is-disabled";
+    const isWg = row.tunnel_type === "wireguard";
+    const amPort = clientProtocolCfg("amnezia").listen_port || "—";
+    const wgPort = clientProtocolCfg("wireguard").listen_port || "—";
+    const typePill = isWg
+      ? `<span class="health-pill health-pill-sm tunnel-wg" title="WireGuard :${escHtml(String(wgPort))}">WG</span>`
+      : `<span class="health-pill health-pill-sm tunnel-awg" title="AmneziaWG :${escHtml(String(amPort))}">Amnezia</span>`;
+    const flags = clientPolicyFlagsHtml(row.vpn_ip);
+    const amnezia = row.amnezia_name
+      ? `<span class="client-name-cell"><span class="client-name">${escHtml(row.amnezia_name)}</span>${flags}</span>`
+      : `<span class="client-name-cell"><span class="muted">—</span>${flags}</span>`;
+    const real = renderClientRealIpCell(row);
+    const handshake = renderHandshakeCell(row.handshake_age_sec, row.latest_handshake_unix);
+    const statusCell = row.vpn_ip
+      ? `<label class="client-enabled-toggle" title="${enabled ? "Клиент включён" : "Клиент отключён — нет интернета"}">
+          <input type="checkbox" class="ui-toggle client-enabled-check" data-vpn="${escHtml(row.vpn_ip)}" ${enabled ? "checked" : ""}>
+          <span class="toggle-ui"></span>
+        </label>`
+      : '<span class="muted">—</span>';
+    const displayName = escHtml(row.display_name || row.amnezia_name || row.vpn_ip || "");
+    return `<tr class="${rowClass} client-row-clickable" data-vpn="${escHtml(row.vpn_ip || "")}" data-name="${displayName}" data-client-id="${escHtml(row.client_id || "")}" data-reserved="${row.reserved ? "1" : ""}">
+      <td data-label="Клиент">${amnezia}</td>
+      <td data-label="Тип">${typePill}</td>
+      <td data-label="Handshake">${handshake}</td>
+      <td data-label="VPN IP"><code class="client-vpn-ip">${row.vpn_ip || "—"}</code></td>
+      <td data-label="Реальный IP">${real}</td>
+      <td data-label="Статус">${statusCell}</td>
+    </tr>`;
+  }).join("");
+
+  $$(".client-alias-input", tbody).forEach((input) => {
+    input.addEventListener("click", (e) => e.stopPropagation());
+  });
+  $$(".client-enabled-toggle", tbody).forEach((label) => {
+    label.addEventListener("click", (e) => e.stopPropagation());
+  });
+  $$(".client-enabled-check", tbody).forEach((input) => {
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("change", (e) => {
+      e.stopPropagation();
+      const vpnIp = input.dataset.vpn;
+      const enabled = input.checked;
+      toggleClientEnabled(vpnIp, enabled, input);
+    });
+  });
+  $$("tr.client-row-clickable", tbody).forEach((tr) => {
+    tr.addEventListener("click", () => {
+      if (!tr.dataset.vpn) return;
+      openClientDetailModal(tr.dataset.vpn, tr.dataset.name, {
+        clientId: tr.dataset.clientId || "",
+        reserved: tr.dataset.reserved === "1",
+      });
+    });
+  });
+}
+
+async function toggleClientEnabled(vpnIp, enabled, input) {
+  if (!vpnIp) return;
+  const label = input?.closest(".client-enabled-toggle");
+  const row = input?.closest("tr");
+  const status = $("#clients-status");
+  if (label) label.classList.add("is-saving");
+  if (status) status.textContent = enabled ? "Включаю…" : "Отключаю…";
+  try {
+    const data = await api(`/api/clients/${encodeURIComponent(vpnIp)}/enabled`, {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    if (!data) {
+      if (input) input.checked = !enabled;
+      if (status) status.textContent = "Ошибка";
+      return;
+    }
+    clientEnabledState.set(vpnIp, enabled);
+    clientsSettings.disabled = data.disabled || [];
+    if (data.clients) clientsSettings.clients = data.clients;
+    if (row) row.classList.toggle("is-disabled", !enabled);
+    if (label) label.title = enabled ? "Клиент включён" : "Клиент отключён — нет интернета";
+    if (status) status.textContent = enabled ? "Включён" : "Отключён";
+  } catch (err) {
+    if (input) input.checked = !enabled;
+    if (status) status.textContent = "Ошибка";
+    showError(`Не удалось ${enabled ? "включить" : "отключить"} клиента: ${err.message || err}`);
+  } finally {
+    if (label) label.classList.remove("is-saving");
+  }
+}
+
+function closeSitesModal() {
+  $("#sites-modal")?.classList.add("hidden");
+  sitesModalVpn = null;
+}
+
+async function loadSitesModalData() {
+  if (!sitesModalVpn) return;
+  const hint = $("#sites-modal-hint");
+  const body = $("#sites-modal-body");
+  if (hint) hint.textContent = "Загрузка…";
+  if (body) body.innerHTML = '<tr><td colspan="3" class="muted">…</td></tr>';
+  const params = new URLSearchParams({
+    period: sitesModalPeriod,
+    vpn_ip: sitesModalVpn,
+    limit: "10",
+  });
+  const data = await api(`/api/clients/site-stats?${params}`);
+  if (!data) return;
+  const client = (data.clients || [])[0];
+  const sites = client?.sites || [];
+  if (hint) {
+    const periodLabel = { day: "день", week: "неделя", month: "месяц" }[data.period] || data.period;
+    hint.textContent = sites.length
+      ? `Период: ${periodLabel} · сумма ↓+↑ по соединениям sing-box (может быть ниже общего трафика WG)`
+      : `Нет данных за ${periodLabel}. Откройте вкладку снова через минуту — идёт сбор статистики.`;
+  }
+  if (!body) return;
+  if (!sites.length) {
+    body.innerHTML = '<tr><td colspan="3" class="muted">Нет записей</td></tr>';
+    return;
+  }
+  body.innerHTML = sites.map((row, idx) => `<tr>
+    <td>${idx + 1}</td>
+    <td>${escHtml(row.site)}</td>
+    <td>${formatBytes(row.bytes || 0)}</td>
+  </tr>`).join("");
+}
+
+function openSitesModal(vpnIp, name) {
+  sitesModalVpn = vpnIp;
+  sitesModalPeriod = "day";
+  $("#sites-modal-title").textContent = "Топ сайтов";
+  $$("#sites-period-tabs .period-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.period === "day");
+  });
+  $("#sites-modal").classList.remove("hidden");
+  loadSitesModalData();
+}
+
+function closeDestModal() {
+  $("#dest-modal")?.classList.add("hidden");
+  destModalVpn = null;
+  destModalAddresses = [];
+  destModalPage = 0;
+}
+
+function renderDestModalPage() {
+  const body = $("#dest-modal-body");
+  const prev = $("#dest-modal-prev");
+  const next = $("#dest-modal-next");
+  const info = $("#dest-modal-page-info");
+  const pager = $("#dest-modal-pager");
+  const total = destModalAddresses.length;
+  const pages = Math.max(1, Math.ceil(total / DEST_MODAL_PAGE_SIZE));
+  if (destModalPage >= pages) destModalPage = pages - 1;
+  if (destModalPage < 0) destModalPage = 0;
+  if (pager) pager.classList.toggle("hidden", total <= DEST_MODAL_PAGE_SIZE);
+  if (!body) return;
+  if (!total) {
+    body.innerHTML = '<tr><td colspan="6" class="muted">Нет записей</td></tr>';
+    if (prev) prev.disabled = true;
+    if (next) next.disabled = true;
+    if (info) info.textContent = "";
+    return;
+  }
+  const start = destModalPage * DEST_MODAL_PAGE_SIZE;
+  const slice = destModalAddresses.slice(start, start + DEST_MODAL_PAGE_SIZE);
+  body.innerHTML = slice.map((row, idx) => `<tr>
+      <td>${start + idx + 1}</td>
+      <td><code>${escHtml(row.address || "—")}</code></td>
+      <td>${escHtml(row.provider || "—")}</td>
+      <td>${renderCountryCell(row)}</td>
+      <td>${escHtml(row.first_seen || "—")}</td>
+      <td>${escHtml(row.last_seen || "—")}</td>
+    </tr>`).join("");
+  if (prev) prev.disabled = destModalPage <= 0;
+  if (next) next.disabled = destModalPage >= pages - 1;
+  if (info) {
+    info.textContent = `${start + 1}–${start + slice.length} из ${total}`;
+  }
+}
+
+async function loadDestModalData() {
+  if (!destModalVpn) return;
+  const hint = $("#dest-modal-hint");
+  const body = $("#dest-modal-body");
+  if (hint) hint.textContent = "Загрузка…";
+  if (body) body.innerHTML = '<tr><td colspan="6" class="muted">…</td></tr>';
+  const params = new URLSearchParams({
+    vpn_ip: destModalVpn,
+    limit: "100",
+  });
+  const data = await api(`/api/clients/dest-history?${params}`);
+  if (!data) return;
+  const client = (data.clients || [])[0];
+  destModalAddresses = client?.addresses || client?.destinations || [];
+  destModalPage = 0;
+  if (hint) {
+    hint.textContent = destModalAddresses.length
+      ? "Уникальные внешние IP, с которых подключался клиент (провайдер и страна по IP)"
+      : "Пока нет сохранённых внешних адресов. Они появятся после подключения клиента к VPN.";
+  }
+  renderDestModalPage();
+}
+
+function openDestModal(vpnIp, name) {
+  destModalVpn = vpnIp;
+  destModalAddresses = [];
+  destModalPage = 0;
+  $("#dest-modal-title").textContent = "Внешние адреса";
+  $("#dest-modal").classList.remove("hidden");
+  loadDestModalData();
+}
+
+const CLEAR_SCOPE_LABELS = {
+  sites: "топ сайтов",
+  dest: "внешние адреса",
+  traffic: "счётчики трафика за периоды",
+  all: "всю статистику",
+};
+
+async function clearClientStats(vpnIp, { scope = "all", reloadSites = false, reloadDest = false, button } = {}) {
+  if (!vpnIp) return;
+  const what = CLEAR_SCOPE_LABELS[scope] || scope;
+  if (!confirm(`Очистить ${what} для клиента ${vpnIp}?`)) {
+    return;
+  }
+  await withButtonSaving(button, async () => {
+    const data = await api(`/api/clients/${encodeURIComponent(vpnIp)}/clear-stats`, {
+      method: "POST",
+      body: JSON.stringify({ scope }),
+    });
+    if (!data) return;
+    if (reloadSites) await loadSitesModalData();
+    if (reloadDest) await loadDestModalData();
+    if (scope === "traffic" || scope === "all") {
+      await loadTraffic();
+      renderClientsTable();
+    }
+    const hintId = reloadSites ? "sites-modal-hint" : reloadDest ? "dest-modal-hint" : null;
+    if (hintId) {
+      const hint = $(`#${hintId}`);
+      if (hint) hint.textContent = "Очищено";
+    }
+  });
+}
+
+function collectAliasesFromTable() {
+  return $$(".client-alias-input")
+    .map((input) => ({
+      vpn_ip: input.dataset.vpn,
+      alias: input.value.trim(),
+    }))
+    .filter((row) => row.vpn_ip && row.alias);
+}
+
+function collectBlocksPayload() {
+  return [...clientBlocksState.entries()]
+    .map(([vpn_ip, protos]) => ({
+      vpn_ip,
+      protocols: [...protos].sort(),
+    }))
+    .filter((row) => row.protocols.length)
+    .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
+}
+
+function collectSiteBlocksPayload() {
+  return [...clientSiteBlocksState.entries()]
+    .map(([vpn_ip, domains]) => ({
+      vpn_ip,
+      domains: [...domains].sort(),
+    }))
+    .filter((row) => row.domains.length)
+    .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
+}
+
+function collectClientExitsPayload() {
+  const ips = new Set([...clientExitsState.keys(), ...clientAllTrafficState]);
+  return [...ips]
+    .map((vpn_ip) => {
+      const exit = clientExitsState.get(vpn_ip) || "";
+      const all_traffic = clientAllTrafficState.has(vpn_ip);
+      if (!exit && !all_traffic) return null;
+      const row = { vpn_ip, exit };
+      if (all_traffic) row.all_traffic = true;
+      return row;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
+}
+
+function collectRateLimitsPayload() {
+  return [...clientRateLimitsState.entries()]
+    .map(([vpn_ip, lim]) => {
+      const row = { vpn_ip };
+      if (lim.download_mbit) row.download_mbit = lim.download_mbit;
+      if (lim.upload_mbit) row.upload_mbit = lim.upload_mbit;
+      return row;
+    })
+    .filter((row) => row.download_mbit || row.upload_mbit)
+    .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
+}
+
+function renderBlockModalGrid(filter = "") {
+  const grid = $("#block-protocol-grid");
+  const q = filter.trim().toLowerCase();
+  const catalog = clientsSettings.ndpi_catalog || [];
+  const filtered = catalog.filter((p) =>
+    !q || p.id.includes(q) || p.label.toLowerCase().includes(q)
+  );
+  if (!filtered.length) {
+    grid.innerHTML = '<p class="muted">Протоколы не найдены</p>';
+    return;
+  }
+  grid.innerHTML = filtered.map((proto) => {
+    const checked = blockModalSelection.has(proto.id) ? "checked" : "";
+    return `<label class="proto-toggle">
+      <input type="checkbox" class="ui-toggle proto-check" data-proto="${escHtml(proto.id)}" ${checked}>
+      <span class="toggle-ui"></span>
+      <span class="proto-label" title="${escHtml(proto.id)}">${escHtml(proto.label)}</span>
+    </label>`;
+  }).join("");
+  $$(".proto-check", grid).forEach((input) => {
+    input.addEventListener("change", () => {
+      const id = input.dataset.proto;
+      if (input.checked) blockModalSelection.add(id);
+      else blockModalSelection.delete(id);
+      updateBlockModalCount();
+      updateBlockModalAllCheckbox();
+    });
+  });
+  updateBlockModalCount();
+  updateBlockModalAllCheckbox();
+}
+
+function renderBlockPresets() {
+  const box = $("#block-presets");
+  const catalog = clientsSettings.block_catalog || [];
+  if (!catalog.length) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = `<span class="preset-label">Быстрые наборы:</span>` + catalog.map((cat) =>
+    `<button type="button" class="preset-chip" data-category="${escHtml(cat.id)}" title="${escHtml(cat.hint || "")}">${escHtml(cat.label)}</button>`
+  ).join("");
+  $$(".preset-chip", box).forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const proto = CATEGORY_TO_NDPI[btn.dataset.category];
+      if (proto) {
+        blockModalSelection.add(proto);
+        renderBlockModalGrid($("#block-modal-search").value);
+      }
+    });
+  });
+}
+
+function updateBlockModalCount() {
+  $("#block-modal-count").textContent = `Выбрано: ${blockModalSelection.size}`;
+}
+
+function updateBlockModalAllCheckbox() {
+  const input = $("#block-modal-all");
+  if (!input) return;
+  const catalog = clientsSettings.ndpi_catalog || [];
+  const total = catalog.length;
+  const selected = catalog.filter((p) => blockModalSelection.has(p.id)).length;
+  input.checked = total > 0 && selected === total;
+  input.indeterminate = selected > 0 && selected < total;
+}
+
+function toggleBlockModalAll(checked) {
+  const catalog = clientsSettings.ndpi_catalog || [];
+  if (checked) {
+    for (const proto of catalog) blockModalSelection.add(proto.id);
+  } else {
+    blockModalSelection.clear();
+  }
+  renderBlockModalGrid($("#block-modal-search")?.value || "");
+}
+
+function openBlockModal(vpnIp, name) {
+  blockModalVpn = vpnIp;
+  blockModalSelection = new Set(clientBlocksState.get(vpnIp) || []);
+  $("#block-modal-title").textContent = "Блокировки";
+  $("#block-modal-subtitle").textContent = `${name} · ${vpnIp}`;
+  $("#block-modal-search").value = "";
+  renderBlockPresets();
+  renderBlockModalGrid();
+  $("#block-modal").classList.remove("hidden");
+}
+
+function closeBlockModal() {
+  $("#block-modal").classList.add("hidden");
+  blockModalVpn = null;
+}
+
+function applyBlockModal() {
+  if (blockModalVpn) {
+    clientBlocksState.set(blockModalVpn, new Set(blockModalSelection));
+    renderClientsTable();
+  }
+  closeBlockModal();
+}
+
+function normalizeSiteDomainInput(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s || s.startsWith("#") || /\s|\/|:/.test(s)) return null;
+  const suffix = s.startsWith(".");
+  const host = s.replace(/^\.+/, "");
+  if (!host || !/^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/.test(host)) {
+    return null;
+  }
+  return suffix ? `.${host}` : host;
+}
+
+function renderSiteBlockList() {
+  const list = $("#site-block-list");
+  const count = $("#site-block-modal-count");
+  if (!list) return;
+  if (!siteBlockModalList.length) {
+    list.innerHTML = '<li class="muted">Список пуст</li>';
+  } else {
+    list.innerHTML = siteBlockModalList.map((dom, idx) =>
+      `<li class="site-block-item">
+        <code title="${dom.startsWith(".") ? "домен + поддомены" : "только этот хост"}">${escHtml(dom)}</code>
+        <button type="button" class="site-block-remove" data-idx="${idx}" title="Удалить">🗑️</button>
+      </li>`
+    ).join("");
+    $$(".site-block-remove", list).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        siteBlockModalList = siteBlockModalList.filter((_, i) => i !== idx);
+        renderSiteBlockList();
+      });
+    });
+  }
+  if (count) count.textContent = `Доменов: ${siteBlockModalList.length}`;
+}
+
+function addSiteBlockDomain() {
+  const input = $("#site-block-input");
+  const dom = normalizeSiteDomainInput(input?.value || "");
+  if (!dom) {
+    showError("Некорректный домен. Пример: example.com или .example.com");
+    return;
+  }
+  if (siteBlockModalList.includes(dom)) {
+    input.value = "";
+    return;
+  }
+  siteBlockModalList = [...siteBlockModalList, dom].sort();
+  if (input) input.value = "";
+  renderSiteBlockList();
+}
+
+function openSiteBlockModal(vpnIp, name) {
+  siteBlockModalVpn = vpnIp;
+  siteBlockModalList = [...(clientSiteBlocksState.get(vpnIp) || [])].sort();
+  $("#site-block-modal-title").textContent = "Блокировка сайтов";
+  $("#site-block-modal-subtitle").textContent = `${name} · ${vpnIp}`;
+  const input = $("#site-block-input");
+  if (input) input.value = "";
+  renderSiteBlockList();
+  $("#site-block-modal").classList.remove("hidden");
+}
+
+function closeSiteBlockModal() {
+  $("#site-block-modal")?.classList.add("hidden");
+  siteBlockModalVpn = null;
+  siteBlockModalList = [];
+}
+
+function applySiteBlockModal() {
+  if (siteBlockModalVpn) {
+    clientSiteBlocksState.set(siteBlockModalVpn, [...siteBlockModalList]);
+    renderClientsTable();
+  }
+  closeSiteBlockModal();
+}
+
+let clientConfigQrChunkIndex = 0;
+
+function getClientConfigQrCodes(data) {
+  if (Array.isArray(data?.qr_codes) && data.qr_codes.length) {
+    return data.qr_codes;
+  }
+  if (data?.qr_png) {
+    return [{ index: 0, total: 1, png: data.qr_png }];
+  }
+  return [];
+}
+
+function renderClientConfigQr(data) {
+  const wrap = $("#client-config-qr-wrap");
+  const qr = $("#client-config-qr");
+  const nav = $("#client-config-qr-nav");
+  const page = $("#client-config-qr-page");
+  const codes = getClientConfigQrCodes(data);
+  if (!codes.length) {
+    wrap?.classList.add("hidden");
+    nav?.classList.add("hidden");
+    if (qr) qr.innerHTML = "";
+    return;
+  }
+  if (clientConfigQrChunkIndex >= codes.length) {
+    clientConfigQrChunkIndex = 0;
+  }
+  const current = codes[clientConfigQrChunkIndex] || codes[0];
+  const total = current.total || codes.length;
+  wrap?.classList.remove("hidden");
+  wrap?.classList.remove("is-qr-collapsed");
+  if (qr) {
+    qr.innerHTML = `<img src="data:image/png;base64,${current.png}" alt="QR Amnezia ${current.index + 1}/${total}" width="320" height="320" decoding="async">`;
+    qr.classList.remove("is-collapsed");
+  }
+  if (total > 1) {
+    nav?.classList.remove("hidden");
+    if (page) page.textContent = `QR ${current.index + 1} из ${total}`;
+    $("#client-config-qr-prev")?.toggleAttribute("disabled", current.index <= 0);
+    $("#client-config-qr-next")?.toggleAttribute("disabled", current.index >= total - 1);
+  } else {
+    nav?.classList.add("hidden");
+  }
+}
+
+function updateClientConfigMeta(data) {
+  const ipEl = $("#client-config-meta-ip");
+  const keyEl = $("#client-config-meta-key");
+  if (ipEl) ipEl.textContent = data?.vpn_ip || "—";
+  if (keyEl) {
+    const key = data?.client_id || clientConfigModalId || "";
+    keyEl.textContent = key || "—";
+    keyEl.title = key || "";
+  }
+}
+
+function formatBytesShort(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v} B`;
+  if (v < 1024 ** 2) return `${(v / 1024).toFixed(v < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(v / 1024 ** 2).toFixed(2)} MB`;
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text || ""));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function updateConfigMeta(text) {
+  const codeMeta = $("#client-config-code-meta");
+  if (!codeMeta) return;
+  if (!text) {
+    codeMeta.textContent = "";
+    codeMeta.removeAttribute("title");
+    return;
+  }
+  const size = formatBytesShort(new TextEncoder().encode(text).length);
+  codeMeta.textContent = `${size} · …`;
+  try {
+    const hash = await sha256Hex(text);
+    const short = `${hash.slice(0, 8)}…${hash.slice(-8)}`;
+    codeMeta.textContent = `${size} · sha256 ${short}`;
+    codeMeta.title = `SHA-256: ${hash}`;
+  } catch {
+    codeMeta.textContent = size;
+    codeMeta.removeAttribute("title");
+  }
+}
+
+function autoResizeConfigTextarea(textarea) {
+  if (!textarea || textarea.classList.contains("hidden")) return;
+  textarea.style.height = "auto";
+  const minPx = textarea.classList.contains("is-vpn-link") ? 140 : 360;
+  textarea.style.height = `${Math.max(minPx, textarea.scrollHeight + 4)}px`;
+}
+
+function applyClientConfigFormat() {
+  const data = clientConfigModalData;
+  const textarea = $("#client-config-text");
+  if (!data || !textarea) return;
+  const isWg = data.tunnel_type === "wireguard";
+  let format = clientConfigFormat;
+  if (isWg) format = "native";
+  if (format === "vpn" && !data.vpn_link) format = data.native_config ? "native" : "vpn";
+  if (format === "vpn-link" && !data.vpn_link) format = "vpn";
+  clientConfigFormat = format;
+
+  const useNative = format === "native";
+  const useLink = format === "vpn-link";
+  const useQr = format === "vpn";
+  const text = useNative
+    ? (data.native_config || data.vpn_link)
+    : (data.vpn_link || data.native_config);
+  textarea.value = text || "";
+  requestAnimationFrame(() => autoResizeConfigTextarea(textarea));
+
+  $("#client-config-format-vpn")?.classList.toggle("active", useQr);
+  $("#client-config-format-vpn-link")?.classList.toggle("active", useLink);
+  $("#client-config-format-native")?.classList.toggle("active", useNative);
+  $("#client-config-format-vpn")?.setAttribute("aria-selected", String(useQr));
+  $("#client-config-format-vpn-link")?.setAttribute("aria-selected", String(useLink));
+  $("#client-config-format-native")?.setAttribute("aria-selected", String(useNative));
+  $("#client-config-format-vpn")?.classList.toggle("hidden", isWg || !data.vpn_link);
+  $("#client-config-format-vpn-link")?.classList.toggle("hidden", isWg || !data.vpn_link);
+  $("#client-config-pane-vpn")?.classList.toggle("hidden", !useQr);
+  $("#client-config-pane-native")?.classList.toggle("hidden", !useNative);
+  const codePanel = $("#client-config-code-panel");
+  const codeLabel = $("#client-config-code-label");
+  if (codeLabel) {
+    codeLabel.textContent = useNative
+      ? (isWg ? "Конфигурация WireGuard (.conf)" : "Файл .conf")
+      : "vpn:// ссылка";
+  }
+  updateConfigMeta(useQr ? "" : (text || ""));
+  codePanel?.classList.toggle("hidden", useQr);
+  codePanel?.classList.toggle("is-vpn-link", useLink);
+  codePanel?.classList.toggle("is-native-conf", useNative);
+  textarea.classList.toggle("hidden", useQr);
+  textarea.classList.toggle("is-vpn-link", useLink);
+  textarea.classList.toggle("is-native-conf", useNative);
+  if (useQr) {
+    renderClientConfigQr(data);
+  } else {
+    $("#client-config-qr-wrap")?.classList.add("hidden");
+  }
+  const copyBtn = $("#client-config-copy");
+  if (copyBtn) {
+    copyBtn.textContent = useLink ? "Копировать vpn://" : useNative ? "Копировать .conf" : "Копировать";
+    copyBtn.classList.toggle("hidden", useQr);
+  }
+}
+
+function setClientConfigFormat(format) {
+  if (format === "native") clientConfigFormat = "native";
+  else if (format === "vpn-link") clientConfigFormat = "vpn-link";
+  else clientConfigFormat = "vpn";
+  applyClientConfigFormat();
+}
+
+function showClientConfigInModal(data) {
+  const unavailable = $("#client-config-unavailable");
+  const available = $("#client-config-available");
+  const textarea = $("#client-config-text");
+  const copyBtn = $("#client-config-copy");
+  if (!data) {
+    clientConfigModalData = null;
+    renderClientConfigQr(null);
+    available?.classList.add("hidden");
+    unavailable?.classList.remove("hidden");
+    textarea?.classList.add("hidden");
+    if (textarea) textarea.value = "";
+    if (copyBtn) copyBtn.disabled = true;
+    return;
+  }
+  const configText = data.vpn_link || data.native_config;
+  clientConfigModalData = data;
+  if (configText) {
+    unavailable?.classList.add("hidden");
+    available?.classList.remove("hidden");
+    textarea?.classList.remove("hidden");
+    if (copyBtn) copyBtn.disabled = false;
+    clientConfigQrChunkIndex = 0;
+    clientConfigFormat = data.vpn_link ? "vpn" : "native";
+    updateClientConfigMeta(data);
+    applyClientConfigFormat();
+    return;
+  }
+  renderClientConfigQr(null);
+  available?.classList.add("hidden");
+  textarea?.classList.add("hidden");
+  if (textarea) textarea.value = "";
+  if (copyBtn) copyBtn.disabled = true;
+  unavailable?.classList.remove("hidden");
+}
+
+function closeClientConfigModal() {
+  $("#client-config-modal")?.classList.add("hidden");
+  clientConfigModalId = null;
+  clientConfigModalName = "";
+  clientConfigModalData = null;
+  renderClientConfigQr(null);
+}
+
+function clientProtocolCfg(key) {
+  const protos = (typeof protocolsState !== "undefined" && protocolsState)
+    || clientsSettings?.protocols
+    || {};
+  return protos[key] || {};
+}
+
+function syncCreateClientTunnelOptions() {
+  const fieldset = $("#create-client-tunnel");
+  const hint = $("#create-client-hint");
+  const submit = $("#create-client-submit");
+  if (!fieldset) return [];
+  const opts = [];
+  const am = clientProtocolCfg("amnezia");
+  const wg = clientProtocolCfg("wireguard");
+  if (am.enabled) {
+    const port = am.listen_port || "—";
+    opts.push({ value: "amnezia", label: `AmneziaWG · порт ${port}` });
+  }
+  if (wg.enabled) {
+    const port = wg.listen_port || "—";
+    opts.push({ value: "wireguard", label: `WireGuard · порт ${port}` });
+  }
+  if (!opts.length) {
+    fieldset.innerHTML = `<legend>Тип туннеля</legend><p class="hint">Нет включённых протоколов. Включите AmneziaWG в Настройки → Протоколы.</p>`;
+    if (hint) hint.textContent = "Сначала включите протокол для клиентов.";
+    if (submit) submit.disabled = true;
+    return [];
+  }
+  fieldset.innerHTML = `<legend>Тип туннеля</legend>${opts.map((o, i) => `
+    <label class="create-client-tunnel-option">
+      <input type="radio" name="create-client-tunnel" value="${escHtml(o.value)}"${i === 0 ? " checked" : ""}>
+      <span>${escHtml(o.label)}</span>
+    </label>`).join("")}`;
+  if (hint) {
+    hint.textContent = "Порты и endpoint — из Настройки → Протоколы VPN · Клиенты.";
+  }
+  if (submit) submit.disabled = false;
+  return opts;
+}
+
+async function refreshProtocolsForClientsUi() {
+  try {
+    if (typeof loadProtocolsState === "function") {
+      await loadProtocolsState();
+    } else {
+      const data = await api("/api/settings/protocols");
+      if (data && data.protocols) {
+        if (typeof protocolsState !== "undefined") protocolsState = data.protocols;
+      }
+    }
+  } catch (_) {
+    /* keep whatever is in memory */
+  }
+  if (typeof protocolsState !== "undefined" && protocolsState && typeof clientsSettings !== "undefined") {
+    clientsSettings.protocols = protocolsState;
+  }
+}
+
+async function openCreateClientModal() {
+  const input = $("#create-client-name");
+  const err = $("#create-client-error");
+  if (err) {
+    err.textContent = "";
+    err.classList.add("hidden");
+  }
+  await refreshProtocolsForClientsUi();
+  const opts = syncCreateClientTunnelOptions();
+  $("#create-client-modal")?.classList.remove("hidden");
+  if (!opts.length) return;
+  if (input) {
+    input.value = "";
+    input.focus();
+  }
+}
+
+function closeCreateClientModal() {
+  $("#create-client-modal")?.classList.add("hidden");
+}
+
+function showCreatedClientConfig(data, name) {
+  clientConfigModalId = data.client_id;
+  clientConfigModalName = data.client_name || name || "";
+  $("#client-config-modal-title").textContent = clientConfigModalName || "Конфиг клиента";
+  $("#client-config-modal-subtitle").textContent = "";
+  showClientConfigInModal(data);
+  $("#client-config-modal")?.classList.remove("hidden");
+}
+
+async function createAmneziaClient() {
+  const input = $("#create-client-name");
+  const err = $("#create-client-error");
+  const name = input?.value?.trim();
+  if (err) {
+    err.textContent = "";
+    err.classList.add("hidden");
+  }
+  if (!name) {
+    input?.focus();
+    if (err) {
+      err.textContent = "Укажите имя клиента";
+      err.classList.remove("hidden");
+    }
+    return;
+  }
+  const tunnelType =
+    document.querySelector('input[name="create-client-tunnel"]:checked')?.value || "amnezia";
+  const protos = (typeof protocolsState !== "undefined" && protocolsState)
+    || clientsSettings?.protocols
+    || {};
+  const needKey = tunnelType === "wireguard" ? "wireguard" : "amnezia";
+  if (!(protos[needKey] || {}).enabled) {
+    const msg = needKey === "wireguard"
+      ? "Сначала включите WireGuard в Настройки → Протоколы"
+      : "Сначала включите AmneziaWG в Настройки → Протоколы";
+    if (err) {
+      err.textContent = msg;
+      err.classList.remove("hidden");
+    } else {
+      alert(msg);
+    }
+    return;
+  }
+  const btn = $("#create-client-submit");
+  await withButtonSaving(btn, async () => {
+    try {
+      const data = await api("/api/amnezia/clients", {
+        method: "POST",
+        body: JSON.stringify({ name, tunnel_type: tunnelType }),
+      });
+      if (!data?.ok) {
+        const msg = data?.message || data?.error || "Не удалось создать клиента";
+        if (err) {
+          err.textContent = msg;
+          err.classList.remove("hidden");
+        } else {
+          alert(msg);
+        }
+        return;
+      }
+      closeCreateClientModal();
+      const row = {
+        client_id: data.client_id || "",
+        amnezia_name: data.client_name || name,
+        display_name: data.client_name || name,
+        vpn_ip: data.vpn_ip || "",
+        alias: "",
+        enabled: true,
+        tunnel_type: data.tunnel_type || tunnelType,
+        blocked_protocols: [],
+        blocked_sites: [],
+        client_routes: [],
+        client_exit: "",
+        client_exit_all_traffic: false,
+      };
+      const prev = Array.isArray(clientsSettings.clients) ? clientsSettings.clients : [];
+      clientsSettings.clients = [
+        row,
+        ...prev.filter((r) => r.client_id !== row.client_id && r.vpn_ip !== row.vpn_ip),
+      ];
+      syncClientStateFromSettings();
+      renderClientsTable();
+      showCreatedClientConfig(data, name);
+      const kind = data.tunnel_type === "wireguard" ? "WireGuard" : "Amnezia";
+      setPanelStatus("clients", `Создан ${kind}: ${data.client_name} → ${data.vpn_ip}`);
+      loadClientsSettings().catch(() => {});
+    } catch (e) {
+      const msg = String(e?.message || e || "Ошибка создания клиента");
+      if (err) {
+        err.textContent = msg;
+        err.classList.remove("hidden");
+      } else {
+        alert(msg);
+      }
+    }
+  });
+}
+
+function resetClientConfigModalLoading() {
+  clientConfigModalData = null;
+  renderClientConfigQr(null);
+  $("#client-config-unavailable")?.classList.add("hidden");
+  $("#client-config-available")?.classList.add("hidden");
+  const textarea = $("#client-config-text");
+  if (textarea) {
+    textarea.classList.add("hidden");
+    textarea.value = "";
+  }
+  const copyBtn = $("#client-config-copy");
+  if (copyBtn) copyBtn.disabled = true;
+}
+
+async function openClientConfigModal(clientId, name) {
+  clientConfigModalId = clientId;
+  clientConfigModalName = name || "";
+  $("#client-config-modal-title").textContent = name || "Конфиг клиента";
+  $("#client-config-modal-subtitle").textContent = "Загрузка конфигурации…";
+  resetClientConfigModalLoading();
+  $("#client-config-modal").classList.remove("hidden");
+  try {
+    const data = await api("/api/amnezia/clients/config", {
+      method: "POST",
+      body: JSON.stringify({ client_id: clientId }),
+    });
+    if (data?.ok === false && data.error === "no_stored_key") {
+      $("#client-config-modal-subtitle").textContent = "";
+      showClientConfigInModal(null);
+      return;
+    }
+    $("#client-config-modal-subtitle").textContent = "";
+    showClientConfigInModal(data);
+  } catch (err) {
+    closeClientConfigModal();
+    alert(`Ошибка загрузки конфига: ${err.message}`);
+  }
+}
+
+async function copyClientConfig() {
+  const text = $("#client-config-text")?.value?.trim();
+  if (!text) return;
+  const copyBtn = $("#client-config-copy");
+  const prevLabel = copyBtn?.textContent || "Копировать";
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    $("#client-config-text")?.select();
+    document.execCommand("copy");
+  }
+  if (copyBtn) {
+    copyBtn.textContent = "Скопировано";
+    copyBtn.classList.add("client-config-copy-done");
+    setTimeout(() => {
+      copyBtn.textContent = prevLabel;
+      copyBtn.classList.remove("client-config-copy-done");
+    }, 1800);
+  }
+}
+
+async function reissueClientConfig() {
+  if (!clientConfigModalId) return;
+  const name = clientConfigModalName || "клиент";
+  if (!confirm(`Перевыпустить конфиг для «${name}»? IP и имя останутся, ключ обновится; старый peer на сервере будет заменён.`)) {
+    return;
+  }
+  const btn = $("#client-config-reissue");
+  await withButtonSaving(btn, async () => {
+    const data = await api("/api/amnezia/clients/reissue", {
+      method: "POST",
+      body: JSON.stringify({ client_id: clientConfigModalId }),
+    });
+    clientConfigModalId = data.client_id;
+    showClientConfigInModal(data);
+    await loadClientsSettings();
+    setPanelStatus("clients", `Конфиг перевыпущен: ${data.client_name} → ${data.vpn_ip}`);
+  });
+}
+
+async function deleteAmneziaClient(button, clientId, name) {
+  if (!clientId) return;
+  const label = name || clientId.slice(0, 12);
+  if (!window.confirm(`Удалить клиента «${label}» с сервера Amnezia?\nVPN-доступ будет отключён.`)) return;
+  await withButtonSaving(button, async () => {
+    try {
+      const data = await api("/api/amnezia/clients/delete", {
+        method: "POST",
+        body: JSON.stringify({ client_id: clientId }),
+      });
+      if (!data?.ok) {
+        throw new Error(data?.error || data?.message || "удаление не подтверждено");
+      }
+      const vpnIp = (data.vpn_ip || "").trim();
+      clientsSettings.clients = (clientsSettings.clients || []).filter((row) => {
+        if (row.client_id && row.client_id === clientId) return false;
+        if (vpnIp && row.vpn_ip === vpnIp) return false;
+        return true;
+      });
+      if (vpnIp && window.clientRoutesState) window.clientRoutesState.delete(vpnIp);
+      syncClientStateFromSettings();
+      renderClientsTable();
+      if (typeof closeClientDetailModal === "function") closeClientDetailModal();
+      if (typeof closeClientConfigModal === "function") closeClientConfigModal();
+      setPanelStatus("clients", `Удалён: ${label}${vpnIp ? ` (${vpnIp})` : ""}`, { ok: true });
+      loadClientsSettings().catch(() => {});
+    } catch (err) {
+      setButtonSaving(button, false);
+      alert(`Не удалось удалить клиента: ${err.message}`);
+    }
+  });
+}
+
+async function loadClientsSettings({ button } = {}) {
+  const run = async () => {
+    const data = await api("/api/clients");
+    if (!data) return;
+    clientsSettings = data;
+    syncClientStateFromSettings();
+    renderClientsTable();
+    if (typeof fillAccessPolicyForm === "function") {
+      fillAccessPolicyForm(data.access_policy || {
+        lan_cidr: (data.lan_access || {}).cidr,
+        lan_allow: (data.lan_access || {}).allow,
+        peer_isolation: true,
+        admin_ips: [],
+      });
+    }
+  };
+  if (button) {
+    await withButtonSaving(button, run);
+    return;
+  }
+  await run();
+}
+
+async function saveClientsSettings() {
+  const button = $("#save-clients");
+  const status = $("#clients-status");
+  await withButtonSaving(button, async () => {
+    status.textContent = "Сохраняю…";
+    const aliases = collectAliasesFromTable();
+    const blocks = collectBlocksPayload();
+    const site_blocks = collectSiteBlocksPayload();
+    const client_exits = collectClientExitsPayload();
+    const client_routes = [];
+    for (const [vpn_ip, rows] of (window.clientRoutesState || new Map()).entries()) {
+      for (const row of rows || []) {
+        client_routes.push({ ...row, vpn_ip });
+      }
+    }
+    const rate_limits = collectRateLimitsPayload();
+    const data = await api("/api/clients", {
+      method: "PUT",
+      body: JSON.stringify({ aliases, blocks, site_blocks, client_exits, client_routes, rate_limits }),
+    });
+    if (!data) return;
+    clientsSettings.clients = data.clients || clientsSettings.clients;
+    clientsSettings.aliases = data.aliases || aliases;
+    clientsSettings.blocks = data.blocks || blocks;
+    clientsSettings.site_blocks = data.site_blocks || site_blocks;
+    clientsSettings.client_exits = data.client_exits || client_exits;
+    clientsSettings.client_routes = data.client_routes || client_routes;
+    clientsSettings.rate_limits = data.rate_limits || rate_limits;
+    syncClientStateFromSettings();
+    const steps = (data.steps || []).join("; ");
+    status.textContent = steps || (data.ok ? "Сохранено" : "Ошибка");
+    renderClientsTable();
+    loadRouting({ live: false });
+  });
+}
+
+async function loadRoutingSettings(opts = {}) {
+  const qs = opts.light ? "?light=1" : "";
+  const data = await api(`/api/routing/settings${qs}`);
+  if (!data) return;
+  const tunnelByIface = Object.fromEntries(
+    (data.exits || [])
+      .filter((ex) => ex.interface && ex.tunnel_status)
+      .map((ex) => [ex.interface, ex.tunnel_status])
+  );
+  routingSettings = data;
+  routingSettings.custom_exits = data.custom_exits || [];
+  routingSettings.exit_colors = data.exit_colors || {};
+  routingSettings.ip_cidr_routes = data.ip_cidr_routes || [];
+  rebuildRoutingExitsFromState(tunnelByIface);
+  renderExitServersTable();
+  renderDefaultExitOptions();
+  renderDomainRouteSelect();
+  renderDomainRoutesTable();
+  renderIpCidrExitOptions();
+  renderIpCidrRoutesTable();
+  resetIpCidrRouteForm();
+  if (typeof syncExitGatedNav === "function") syncExitGatedNav();
+}
+
+async function saveRoutingSettings({ button, status } = {}) {
+  const btn = button || $("#save-routing");
+  const st = status || $("#routing-status");
+  await withButtonSaving(btn, async () => {
+    const checked = $('input[name="default-exit"]:checked');
+    const defaultExit = (checked && checked.value) || routingSettings.default_exit || fallbackExitId();
+    const body = {
+      default_exit: defaultExit,
+      exit_colors: routingSettings.exit_colors || {},
+      domain_routes: routingSettings.domain_routes,
+      ip_cidr_routes: routingSettings.ip_cidr_routes || [],
+      custom_exits: routingSettings.custom_exits || [],
+    };
+    if (st) st.textContent = "Применяю…";
+    const data = await api("/api/routing/settings", { method: "PUT", body: JSON.stringify(body) });
+    if (!data) return;
+    if (st) st.textContent = (data.steps || []).join("; ") || "Сохранено";
+    await loadRoutingSettings();
+    loadStats();
+    loadRouting({ resetOffset: true, refreshFacets: true, live: true });
+  });
+}

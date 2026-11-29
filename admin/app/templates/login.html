@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TunnelOps — вход</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/base.css?v=20261129css2">
+  <link rel="stylesheet" href="/static/css/login.css?v=20261129css2">
+</head>
+<body class="login-page">
+  <div class="login-bg" aria-hidden="true"></div>
+  <main class="login-shell">
+    <section class="login-card">
+      <header class="login-card-header">
+        <div class="login-logo" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="24" cy="24" r="22" stroke="currentColor" stroke-width="2" opacity="0.35"/>
+            <path d="M10 24h28M24 10v28" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+            <circle cx="24" cy="24" r="6" fill="currentColor"/>
+          </svg>
+        </div>
+        <h1>TunnelOps</h1>
+      </header>
+      <form class="login-form" method="post" action="/login">
+        {% if error %}
+        <div class="login-error" role="alert">
+          <span class="login-error-icon" aria-hidden="true">!</span>
+          <span>{{ error }}</span>
+        </div>
+        {% endif %}
+        <label class="login-field">
+          <input type="password" name="password" required autofocus autocomplete="current-password" aria-label="Пароль" placeholder="Пароль">
+        </label>
+        <button type="submit" class="login-submit">Войти</button>
+      </form>
+    </section>
+    <p class="login-footer">Доступ только по VPN</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "amnezia": {
+    "enabled": false,
+    "listen_port": 997,
+    "endpoint_host": "",
+    "dns_primary": "",
+    "dns_secondary": ""
+  },
+  "wireguard": {
+    "enabled": false,
+    "listen_port": 51820,
+    "endpoint_host": "",
+    "dns_primary": "",
+    "dns_secondary": ""
+  },
+  "vless_reality": {
+    "enabled": false,
+    "listen_port": 443,
+    "server_name": "www.cloudflare.com",
+    "dest": "www.cloudflare.com:443",
+    "short_id": ""
+  }
+}
