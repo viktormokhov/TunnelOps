@@ -11,6 +11,8 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
+from app.i18n import t
+
 DEFAULT_SERVER_NAME = "www.cloudflare.com"
 DEFAULT_FLOW = "xtls-rprx-vision"
 ENDPOINT_RE = re.compile(
@@ -73,7 +75,7 @@ def normalize_dest(dest: str, server_name: str) -> str:
     if ":" not in raw:
         return f"{raw}:443"
     if not ENDPOINT_RE.match(raw):
-        raise ValueError(f"invalid Reality dest {raw!r}")
+        raise ValueError(t("err.reality_dest", dest=raw))
     return raw
 
 
@@ -88,7 +90,7 @@ def normalize_server_name(value: str | None) -> str:
     if not name:
         return DEFAULT_SERVER_NAME
     if not HOST_RE.match(name):
-        raise ValueError(f"invalid Reality server_name {name!r}")
+        raise ValueError(t("err.reality_sni", name=name))
     return name
 
 
@@ -184,7 +186,7 @@ def merge_vless_tunnel(
 
 def split_endpoint(endpoint: str) -> tuple[str, int]:
     if not ENDPOINT_RE.match(endpoint):
-        raise ValueError(f"invalid endpoint {endpoint!r}")
+        raise ValueError(t("err.endpoint", endpoint=endpoint))
     host, _, port_s = endpoint.rpartition(":")
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]

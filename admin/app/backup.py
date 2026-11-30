@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config.settings import settings
+from app.i18n import t
 from app.config import paths
 
 BACKUP_FORMAT = "tunnelops-backup"
@@ -107,15 +108,15 @@ def build_backup(*, include_amnezia: bool = True) -> dict[str, Any]:
 
 def _validate_backup(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
-        raise ValueError("backup must be a JSON object")
+        raise ValueError(t("err.backup_object"))
     if data.get("format") != BACKUP_FORMAT:
         raise ValueError("unsupported backup format")
     version = data.get("version")
     if version != BACKUP_VERSION:
-        raise ValueError(f"unsupported backup version: {version}")
+        raise ValueError(t("err.backup_version", version=version))
     files = data.get("files")
     if not isinstance(files, dict) or not files:
-        raise ValueError("backup files are empty")
+        raise ValueError(t("err.backup_empty"))
     required = {f"admin/{name}" for name in ("routing.json", "clients.json")}
     if not required.issubset(files.keys()):
         raise ValueError("backup is missing routing.json or clients.json")
@@ -133,7 +134,7 @@ def restore_files(data: dict[str, Any]) -> dict[str, Any]:
 
     for key, content in files.items():
         if not isinstance(content, str):
-            raise ValueError(f"invalid content for {key}")
+            raise ValueError(t("err.backup_content", key=key))
         if key.startswith("admin/"):
             name = key[len("admin/") :]
             if name not in ADMIN_FILES:

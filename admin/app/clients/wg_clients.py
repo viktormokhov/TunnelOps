@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app.i18n import t
 from app.clients import client_keys as ck
 from app.clients import clients_config as cc
 from app.config.settings import settings
@@ -263,7 +264,7 @@ def _remove_peer(conf: str, public_key: str) -> tuple[str, str]:
     key = public_key.strip()
     parts = conf.split("[Peer]")
     if len(parts) < 2:
-        raise ValueError("peer not found")
+        raise ValueError(t("err.peer_not_found"))
     kept = [parts[0].rstrip()]
     removed_ip = ""
     for block in parts[1:]:
@@ -275,7 +276,7 @@ def _remove_peer(conf: str, public_key: str) -> tuple[str, str]:
             continue
         kept.append("[Peer]" + block.rstrip())
     if not removed_ip:
-        raise ValueError("client not found on server")
+        raise ValueError(t("err.client_not_on_server"))
     return "\n\n".join(p for p in kept if p.strip()) + "\n", removed_ip
 
 
@@ -371,7 +372,7 @@ def get_client_config(client_id: str) -> dict[str, Any]:
         if m:
             vpn_ip = m.group(1)
     if not IP_RE.match(vpn_ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     ib = _inbound()
     native_config = _render_client_config(
         client_ip=vpn_ip,
@@ -397,7 +398,7 @@ def get_client_config(client_id: str) -> dict[str, Any]:
 def delete_client(client_id: str) -> dict[str, Any]:
     client_id = (client_id or "").strip()
     if not client_id:
-        raise ValueError("client_id is required")
+        raise ValueError(t("err.client_id_required"))
     vpn_ip = ""
     for item in load_table():
         if str(item.get("client_id", "")).strip() == client_id:
@@ -416,7 +417,7 @@ def delete_client(client_id: str) -> dict[str, Any]:
         pass
     table_removed = _remove_table_row(client_id)
     if not peer_removed and not table_removed and not ck.get_key(admin_dir(), client_id):
-        raise ValueError("client not found")
+        raise ValueError(t("err.client_not_found"))
     ck.delete_key(admin_dir(), client_id)
     return {
         "ok": True,
@@ -431,7 +432,7 @@ def delete_client(client_id: str) -> dict[str, Any]:
 def create_client(name: str, *, allocated_ips: set[str] | None = None) -> dict[str, Any]:
     name = (name or "").strip()
     if not name:
-        raise ValueError("client name is required")
+        raise ValueError(t("err.client_name_required"))
 
     for item in list(load_table()):
         if str(item.get("name", "")).strip() == name:
@@ -484,7 +485,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
     del allocated_ips
     client_id = (client_id or "").strip()
     if not client_id:
-        raise ValueError("client_id is required")
+        raise ValueError(t("err.client_id_required"))
 
     name = ""
     vpn_ip = ""
@@ -494,7 +495,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
             vpn_ip = str(item.get("vpn_ip", "")).strip()
             break
     if not name:
-        raise ValueError("client not found")
+        raise ValueError(t("err.client_not_found"))
 
     conf = _read_conf()
     if not IP_RE.match(vpn_ip or ""):
@@ -506,7 +507,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
         if m:
             vpn_ip = m.group(1)
     if not IP_RE.match(vpn_ip or ""):
-        raise ValueError("cannot resolve vpn_ip for reissue")
+        raise ValueError(t("err.reissue_vpn_ip"))
 
     client_private = _genkey()
     client_public = _pubkey(client_private)

@@ -2,13 +2,13 @@
 import re
 from typing import Any
 
+from app.i18n import t
 from app.traffic import ndpi_protocols as np
 
 BLOCK_CATEGORIES: dict[str, dict[str, Any]] = {
     "bittorrent": {
         "id": "bittorrent",
         "label": "BitTorrent / P2P",
-        "hint": "Торренты, DHT, μTP (порты + nDPI)",
         "ndpi_proto": "bittorrent",
         "rules": [
             {"network": ["tcp", "udp"], "port_range": ["6881:6999", "51413", "6969", "8999", "36523"]},
@@ -17,7 +17,6 @@ BLOCK_CATEGORIES: dict[str, dict[str, Any]] = {
     "edonkey": {
         "id": "edonkey",
         "label": "eDonkey / eMule",
-        "hint": "eDonkey, eMule, Kademlia",
         "ndpi_proto": "edonkey",
         "rules": [
             {"network": ["tcp", "udp"], "port_range": ["4662", "4672", "4665"]},
@@ -26,7 +25,6 @@ BLOCK_CATEGORIES: dict[str, dict[str, Any]] = {
     "direct_connect": {
         "id": "direct_connect",
         "label": "DC++",
-        "hint": "Direct Connect",
         "ndpi_proto": "directconnect",
         "rules": [
             {"network": ["tcp", "udp"], "port_range": ["411:412", "1411", "2411"]},
@@ -35,7 +33,6 @@ BLOCK_CATEGORIES: dict[str, dict[str, Any]] = {
     "quic": {
         "id": "quic",
         "label": "QUIC",
-        "hint": "HTTP/3, QUIC (после sniff sing-box)",
         "ndpi_proto": "quic",
         "rules": [
             {"protocol": ["quic"]},
@@ -44,7 +41,6 @@ BLOCK_CATEGORIES: dict[str, dict[str, Any]] = {
     "tor": {
         "id": "tor",
         "label": "Tor",
-        "hint": "Tor relay/bridge порты",
         "ndpi_proto": "tor",
         "rules": [
             {"network": ["tcp"], "port_range": ["9001", "9030", "9050:9051", "9150", "9190", "9261"]},
@@ -60,7 +56,7 @@ _NDPI_TO_CATEGORY = {
 def block_catalog() -> list[dict[str, str]]:
     """Quick preset chips in the block modal."""
     return [
-        {"id": item["id"], "label": item["label"], "hint": item.get("hint", "")}
+        {"id": item["id"], "label": item["label"], "hint": t(f"block.hint.{item['id']}")}
         for item in BLOCK_CATEGORIES.values()
     ]
 

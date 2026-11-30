@@ -1,6 +1,8 @@
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import markupsafe
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,6 +14,7 @@ from app import auth
 from app import services
 from app.config.settings import settings
 from app.config.paths import GEO_HEADER, LIST_HEADERS
+from app.i18n import dict_for, get_lang, lang_from_cookie_header, reset_lang, set_lang, t
 
 APP_DIR = Path(__file__).parent
 
@@ -38,10 +41,46 @@ class NoCacheStaticFiles(StaticFiles):
         return response
 
 
+class LangMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        cookie = ""
+        for key, value in scope.get("headers") or []:
+            if key.lower() == b"cookie":
+                cookie = value.decode("latin-1")
+                break
+        token = set_lang(lang_from_cookie_header(cookie))
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            reset_lang(token)
+
+
+def _tojson(value):
+    raw = json.dumps(value, ensure_ascii=False)
+    raw = raw.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return markupsafe.Markup(raw)
+
+
+def _i18n_ctx(extra=None):
+    lang = get_lang()
+    ctx = {"lang": lang, "i18n": dict_for(lang)}
+    if extra:
+        ctx.update(extra)
+    return ctx
+
+
 app = FastAPI(title="TunnelOps", lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret)
+app.add_middleware(LangMiddleware)
 app.mount("/static", NoCacheStaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+templates.env.filters["tojson"] = _tojson
 
 
 def require_auth(request: Request):
@@ -51,7 +90,7 @@ def require_auth(request: Request):
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
-    return templates.TemplateResponse(request=request, name="login.html", context={"error": None})
+    return templates.TemplateResponse(request=request, name="login.html", context=_i18n_ctx({"error": None}))
 
 
 @app.post("/login")
@@ -60,7 +99,7 @@ async def login(request: Request, password: str = Form(...)):
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": "Неверный пароль"},
+            context=_i18n_ctx({"error": t("login.bad_password")}),
             status_code=401,
         )
     request.session["auth"] = True
@@ -83,13 +122,13 @@ async def index(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={
+        context=_i18n_ctx({
             "stats": services.stats(),
             "dns_primary": ib["dns_primary"],
             "enable_lan_access": bool(settings.enable_lan_access),
             "dns_secondary": ib["dns_secondary"],
             "adguard_ui_url": settings.adguard_ui_url,
-        },
+        }),
     )
 
 
@@ -110,10 +149,10 @@ async def api_route_test(
     _: None = Depends(require_auth),
 ):
     if not domain.strip():
-        raise HTTPException(400, "domain is required")
+        raise HTTPException(400, t("err.domain_required"))
     result = services.test_route(domain, vpn_ip)
     if not result.get("ok"):
-        raise HTTPException(400, result.get("error", "route test failed"))
+        raise HTTPException(400, result.get("error") or t("err.route_test_failed"))
     return result
 
 
@@ -141,7 +180,7 @@ async def put_list(name: str, body: dict, _: None = Depends(require_auth)):
         raise HTTPException(404)
     items = body.get("items", [])
     if not isinstance(items, list):
-        raise HTTPException(400, "items must be a list")
+        raise HTTPException(400, t("err.items_list"))
     services.write_lines(services.GEO_FILE, items, LIST_HEADERS.get(name, GEO_HEADER))
     return {
         "ok": True,
@@ -258,14 +297,14 @@ async def get_protocol_job(job_id: str, _: None = Depends(require_auth)):
     try:
         return services.get_protocol_job(job_id)
     except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="job not found") from None
+        raise HTTPException(status_code=404, detail=t("err.job_not_found")) from None
 
 
 @app.post("/api/amnezia/clients")
 async def create_amnezia_client(body: dict, _: None = Depends(require_auth)):
     name = str(body.get("name", "")).strip()
     if not name:
-        raise HTTPException(400, "name is required")
+        raise HTTPException(400, t("err.name_required"))
     tunnel_type = str(body.get("tunnel_type", body.get("type", "amnezia"))).strip()
     try:
         return services.create_vpn_client(name, tunnel_type=tunnel_type)
@@ -291,7 +330,7 @@ def _amnezia_config_response(client_id: str):
             return {
                 "ok": False,
                 "error": "no_stored_key",
-                "message": "Приватный ключ не сохранён. Перевыпустите конфиг в админке.",
+                "message": t("err.key_missing"),
             }
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
@@ -304,7 +343,7 @@ def _amnezia_config_response(client_id: str):
 async def get_amnezia_client_config_post(body: dict, _: None = Depends(require_auth)):
     client_id = _amnezia_client_id(body)
     if not client_id:
-        raise HTTPException(400, "client_id is required")
+        raise HTTPException(400, t("err.client_id_required"))
     return _amnezia_config_response(client_id)
 
 
@@ -312,7 +351,7 @@ async def get_amnezia_client_config_post(body: dict, _: None = Depends(require_a
 async def reissue_amnezia_client_post(body: dict, _: None = Depends(require_auth)):
     client_id = _amnezia_client_id(body)
     if not client_id:
-        raise HTTPException(400, "client_id is required")
+        raise HTTPException(400, t("err.client_id_required"))
     try:
         return services.reissue_amnezia_client(client_id)
     except ValueError as exc:
@@ -325,7 +364,7 @@ async def reissue_amnezia_client_post(body: dict, _: None = Depends(require_auth
 async def delete_amnezia_client_post(body: dict, _: None = Depends(require_auth)):
     client_id = _amnezia_client_id(body)
     if not client_id:
-        raise HTTPException(400, "client_id is required")
+        raise HTTPException(400, t("err.client_id_required"))
     try:
         return services.delete_amnezia_client(client_id)
     except ValueError as exc:
@@ -338,7 +377,7 @@ async def delete_amnezia_client_post(body: dict, _: None = Depends(require_auth)
 async def get_amnezia_client_config(client_id: str, _: None = Depends(require_auth)):
     client_id = (client_id or "").strip()
     if not client_id:
-        raise HTTPException(400, "client_id is required")
+        raise HTTPException(400, t("err.client_id_required"))
     return _amnezia_config_response(client_id)
 
 
@@ -346,7 +385,7 @@ async def get_amnezia_client_config(client_id: str, _: None = Depends(require_au
 async def reissue_amnezia_client(client_id: str, _: None = Depends(require_auth)):
     client_id = (client_id or "").strip()
     if not client_id:
-        raise HTTPException(400, "client_id is required")
+        raise HTTPException(400, t("err.client_id_required"))
     try:
         return services.reissue_amnezia_client(client_id)
     except ValueError as exc:
@@ -359,7 +398,7 @@ async def reissue_amnezia_client(client_id: str, _: None = Depends(require_auth)
 async def delete_amnezia_client(client_id: str, _: None = Depends(require_auth)):
     client_id = (client_id or "").strip()
     if not client_id:
-        raise HTTPException(400, "client_id is required")
+        raise HTTPException(400, t("err.client_id_required"))
     try:
         return services.delete_amnezia_client(client_id)
     except ValueError as exc:
@@ -445,7 +484,10 @@ async def geo_probe(body: dict, _: None = Depends(require_auth)):
 async def geo_add(body: dict, _: None = Depends(require_auth)):
     result = services.add_geo_domain(str((body or {}).get("domain") or ""), apply=bool((body or {}).get("apply", True)))
     if not result.get("ok"):
-        raise HTTPException(400, result.get("error") or "bad_domain")
+        err = result.get("error") or "bad_domain"
+        if err == "bad_domain":
+            err = t("err.bad_domain")
+        raise HTTPException(400, err)
     return result
 
 
@@ -511,7 +553,7 @@ async def api_exits_provision(body: dict, _: None = Depends(require_auth)):
 async def api_exits_job(job_id: str, _: None = Depends(require_auth)):
     job = services.get_exit_job(job_id)
     if not job:
-        raise HTTPException(404, "job_not_found")
+        raise HTTPException(404, t("err.job_not_found"))
     return job
 
 

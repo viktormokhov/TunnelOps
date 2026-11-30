@@ -111,7 +111,7 @@ def _run_host_script_lines(
 ) -> list[str]:
     script = f"{HOST_SCRIPTS}/{script_name}"
     if not _host_dir_exists(HOST_SCRIPTS):
-        msg = f"{script_name}: FAIL (нет {HOST_SCRIPTS} на хосте — запустите compose-bootstrap.sh)"
+        msg = f"{script_name}: FAIL (no {HOST_SCRIPTS} on the host — run compose-bootstrap.sh)"
         if on_line:
             on_line(msg)
         return [msg]

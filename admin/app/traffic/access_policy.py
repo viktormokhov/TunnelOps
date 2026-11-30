@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config.settings import settings
+from app.i18n import t
 
 POLICY_FILE = "access_policy.json"
 
@@ -122,7 +123,7 @@ def write_policy(admin_dir: Path, body: dict[str, Any]) -> dict[str, Any]:
 def set_lan_for_client(admin_dir: Path, vpn_ip: str, enabled: bool) -> dict[str, Any]:
     ip = _valid_ip(vpn_ip)
     if not ip:
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     policy = read_policy(admin_dir)
     allow = set(policy["lan_allow"])
     if enabled:
@@ -136,7 +137,7 @@ def set_lan_for_client(admin_dir: Path, vpn_ip: str, enabled: bool) -> dict[str,
 def set_admin_for_client(admin_dir: Path, vpn_ip: str, enabled: bool) -> dict[str, Any]:
     ip = _valid_ip(vpn_ip)
     if not ip:
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     policy = read_policy(admin_dir)
     admins = set(policy["admin_ips"])
     if enabled:

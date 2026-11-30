@@ -4,6 +4,7 @@ import re
 import subprocess
 
 from app.config.settings import settings
+from app.i18n import t
 from app.protocols import protocols_config as pcfg
 from app.traffic import access_policy as ap
 
@@ -85,7 +86,7 @@ def _apply_access_policy(policy: dict | None = None) -> str:
         pass
     container = host_netns_container()
     if not _docker_running(container):
-        return f"access-policy: skip (нет контейнера {container})"
+        return f"access-policy: skip (no container {container})"
     try:
         r = subprocess.run(
             ["docker", "exec", "-i", container, "sh"],
@@ -159,9 +160,9 @@ def save_protocols(body: dict) -> dict:
     wg_on = bool((preview.get("wireguard") or {}).get("enabled"))
     awg_on = bool((preview.get("amnezia") or {}).get("enabled"))
     if wg_on and not awg_on:
-        raise ValueError("Включите AmneziaWG перед WireGuard (plain WG использует контейнер AWG)")
+        raise ValueError(t("proto.enable_awg_first"))
     protocols = pcfg.write_protocols(_common.ADMIN_DIR, patch)
-    steps = ["Конфиг protocols.json сохранён"]
+    steps = [t("proto.saved")]
     amnezia_touched = "amnezia" in patch or before.get("amnezia") != protocols.get("amnezia")
     job_id = None
     if amnezia_touched:
@@ -171,9 +172,9 @@ def save_protocols(body: dict) -> dict:
         amnezia = protocols.get("amnezia") or {}
         action = "enable" if amnezia.get("enabled") else "disable"
         if amnezia.get("enabled"):
-            steps.append("Включение AmneziaWG: образ → контейнер → UDP/ufw…")
+            steps.append(t("proto.enabling_awg"))
         else:
-            steps.append("Выключение AmneziaWG: остановка контейнера…")
+            steps.append(t("proto.disabling_awg"))
         job = pj.create_job(_common.ADMIN_DIR, protocol="amnezia", action=action)
         job_id = job["id"]
         for line in steps:

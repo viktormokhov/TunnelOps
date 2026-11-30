@@ -334,16 +334,19 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     min-height: 2.5rem;
     font-size: 16px;
   }
-  .clients-table td[data-label="Выход"] {
+  .clients-table td[data-label="Выход"],
+  .clients-table td[data-label="Exit"] {
     flex-wrap: wrap;
     align-items: flex-start;
   }
-  .clients-table td[data-label="Выход"]::before {
+  .clients-table td[data-label="Выход"]::before,
+  .clients-table td[data-label="Exit"]::before {
     width: 100%;
     max-width: none;
     margin-bottom: 0.25rem;
   }
-  .clients-table td[data-label="Выход"] > * {
+  .clients-table td[data-label="Выход"] > *,
+  .clients-table td[data-label="Exit"] > * {
     width: 100%;
     text-align: left;
   }

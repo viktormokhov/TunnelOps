@@ -7,6 +7,7 @@ from typing import Any
 
 from pathlib import Path
 
+from app.i18n import t
 from app.clients import client_keys as ck
 from app.clients import clients_config as cc
 from app.clients.amnezia_vpn_link_codec import encode_vpn_link
@@ -264,7 +265,7 @@ def _remove_peers_by_ip(conf: str, vpn_ip: str) -> tuple[str, list[str]]:
     """Drop every peer bound to vpn_ip/32. Returns updated conf and removed public keys."""
     ip = (vpn_ip or "").strip()
     if not IP_RE.match(ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     parts = conf.split("[Peer]")
     if len(parts) < 2:
         return conf, []
@@ -306,7 +307,7 @@ def _peer_vpn_ip(conf: str, public_key: str) -> str:
         match = re.search(r"AllowedIPs\s*=\s*(\d+\.\d+\.\d+\.\d+)/32", block)
         if match:
             return match.group(1)
-    raise ValueError("peer not found on server")
+    raise ValueError(t("err.peer_not_on_server"))
 
 
 def client_name_by_id(public_key: str) -> str:
@@ -318,7 +319,7 @@ def client_name_by_id(public_key: str) -> str:
         name = str(user.get("clientName", "")).strip()
         if name:
             return name
-    raise ValueError("client not found in clientsTable")
+    raise ValueError(t("err.client_not_in_table"))
 
 
 def _subnet_from_client_ip(client_ip: str) -> str:
@@ -494,12 +495,12 @@ def build_vpn_link(
 def build_native_config(client_id: str, *, client_private_key: str, vpn_ip: str | None = None) -> str:
     client_id = (client_id or "").strip()
     if not client_id:
-        raise ValueError("client_id is required")
+        raise ValueError(t("err.client_id_required"))
 
     conf = _read_file(AWG_CONF)
     client_ip = (vpn_ip or "").strip() or _peer_vpn_ip(conf, client_id)
     if not IP_RE.match(client_ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
 
     iface = _parse_interface(conf)
     server_public = _read_file(f"{AWG_DIR}/wireguard_server_public_key.key").strip()
@@ -568,7 +569,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
     del allocated_ips  # kept for API compatibility; IP is preserved
     client_id = (client_id or "").strip()
     if not client_id:
-        raise ValueError("client_id is required")
+        raise ValueError(t("err.client_id_required"))
 
     name = client_name_by_id(client_id)
     conf = _read_file(AWG_CONF)
@@ -577,7 +578,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
     except ValueError:
         vpn_ip = _vpn_ip_from_table(client_id)
     if not IP_RE.match(vpn_ip or ""):
-        raise ValueError("cannot resolve vpn_ip for reissue")
+        raise ValueError(t("err.reissue_vpn_ip"))
 
     iface = _parse_interface(conf)
     client_private = _awg_genkey()
@@ -718,10 +719,10 @@ def _render_client_config(
 def _remove_peer(conf: str, public_key: str) -> tuple[str, str]:
     key = public_key.strip()
     if not key:
-        raise ValueError("client_id is required")
+        raise ValueError(t("err.client_id_required"))
     parts = conf.split("[Peer]")
     if len(parts) < 2:
-        raise ValueError("peer not found")
+        raise ValueError(t("err.peer_not_found"))
     kept = [parts[0].rstrip()]
     removed_ip = ""
     for block in parts[1:]:
@@ -733,7 +734,7 @@ def _remove_peer(conf: str, public_key: str) -> tuple[str, str]:
             continue
         kept.append("[Peer]" + block.rstrip())
     if not removed_ip:
-        raise ValueError("client not found on server")
+        raise ValueError(t("err.client_not_on_server"))
     return "\n\n".join(p for p in kept if p.strip()) + "\n", removed_ip
 
 
@@ -763,7 +764,7 @@ def _vpn_ip_from_table(client_id: str) -> str:
 def delete_client(client_id: str) -> dict[str, Any]:
     client_id = (client_id or "").strip()
     if not client_id:
-        raise ValueError("client_id is required")
+        raise ValueError(t("err.client_id_required"))
 
     vpn_ip = _vpn_ip_from_table(client_id)
     conf = _read_file(AWG_CONF)
@@ -782,7 +783,7 @@ def delete_client(client_id: str) -> dict[str, Any]:
 
     table_removed = _remove_clients_table_row(client_id)
     if not peer_removed and not table_removed and not ck.get_key(admin_dir(), client_id):
-        raise ValueError("client not found")
+        raise ValueError(t("err.client_not_found"))
 
     ck.delete_key(admin_dir(), client_id)
     known_ids = _known_client_ids()
@@ -806,7 +807,7 @@ def delete_client(client_id: str) -> dict[str, Any]:
 def create_client(name: str, *, allocated_ips: set[str] | None = None) -> dict[str, Any]:
     name = (name or "").strip()
     if not name:
-        raise ValueError("client name is required")
+        raise ValueError(t("err.client_name_required"))
 
     ib = _inbound()
     dns_primary = ib["dns_primary"]

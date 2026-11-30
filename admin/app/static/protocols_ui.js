@@ -8,12 +8,12 @@ let protocolJobTimer = null;
 const PROTOCOL_META = {
   amnezia: {
     title: "AmneziaWG 3.x",
-    desc: "Клиенты · AmneziaWG",
+    desc: t("clients.tab_awg"),
     inbound: true,
   },
   wireguard: {
     title: "WireGuard",
-    desc: "Клиенты · plain WG",
+    desc: t("clients.tab_wg"),
     inbound: true,
   },
 };
@@ -35,8 +35,8 @@ async function loadProtocolsState() {
 
 function protocolBadge(enabled) {
   return enabled
-    ? '<span class="proto-badge is-on">вкл</span>'
-    : '<span class="proto-badge is-off">выкл</span>';
+    ? t("proto.badge_on")
+    : t("proto.badge_off");
 }
 
 function renderProtocolsList() {
@@ -95,9 +95,10 @@ function renderProtocolSteps(lines, { failed = false, running = false } = {}) {
   steps.innerHTML = items
     .map((line, i) => {
       const bad = /FAIL|ERROR:/i.test(line);
+      const shown = (typeof formatApplySteps === "function" ? formatApplySteps([line]) : "") || line;
       const last = i === items.length - 1;
       const cls = bad ? "is-err" : last && running ? "is-run" : "is-ok";
-      return `<li class="protocol-apply-step ${cls}"><span class="protocol-apply-mark" aria-hidden="true"></span><span class="protocol-apply-text">${escHtml(line)}</span></li>`;
+      return `<li class="protocol-apply-step ${cls}"><span class="protocol-apply-mark" aria-hidden="true"></span><span class="protocol-apply-text">${escHtml(shown)}</span></li>`;
     })
     .join("");
   // Keep latest line visible while docker build scrolls.
@@ -123,25 +124,16 @@ function openProtocolModal(id) {
   const enableLocked = wgNeedsAwg && !cfg.enabled;
   const enabledToggle = `
       <label class="client-detail-all-traffic" for="protocol-enabled">
-        <input type="checkbox" id="protocol-enabled" class="ui-toggle" ${cfg.enabled && !enableLocked ? "checked" : ""}${enableLocked ? " disabled" : ""}>
-        <span class="toggle-ui" aria-hidden="true"></span>
-        <span class="client-detail-all-traffic-text">Включить для клиентов</span>
-      </label>
-      ${wgNeedsAwg ? '<p class="hint" style="margin:0.15rem 0 0.5rem">Сначала включите AmneziaWG — plain WG сейчас использует его контейнер.</p>' : ""}`;
+        <input type="checkbox" id="protocol-enabled" class="ui-toggle" ${cfg.enabled && !enableLocked ? "checked" : ""}${enableLocked ? " disabled" : ""}${t("s.86014f43f8")}${wgNeedsAwg ? t("s.1b466c1dec") : ""}`;
   const endpointVal = (cfg.endpoint_host || suggestedEndpointHost || "").trim();
   fields.innerHTML = `${enabledToggle}
       <label class="ui-field"><span class="ui-field-label">Listen port (UDP)</span>
-        <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || ""))}"></label>
-      <label class="ui-field"><span class="ui-field-label">Адрес сервера для клиентов</span>
-        <input type="text" id="protocol-endpoint-host" value="${escHtml(endpointVal)}" placeholder="IP или домен, куда стучится клиент" autocomplete="off"></label>
-      <p class="hint" style="margin:0.15rem 0 0.5rem">Пишется в конфиг клиента как <code>Endpoint</code>. Не влияет на доступ к админке.</p>
-      <label class="ui-field"><span class="ui-field-label">DNS primary</span>
-        <input type="text" id="protocol-dns-primary" value="${escHtml(cfg.dns_primary || "")}" autocomplete="off"></label>
+        <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || ""))}${t("s.ea94e99a65")}${escHtml(endpointVal)}${t("s.eae0f27f9c")}${escHtml(cfg.dns_primary || "")}" autocomplete="off"></label>
       <label class="ui-field"><span class="ui-field-label">DNS secondary</span>
         <input type="text" id="protocol-dns-secondary" value="${escHtml(cfg.dns_secondary || "")}" autocomplete="off"></label>`;
   hint.textContent = wgNeedsAwg
-    ? "WireGuard без AmneziaWG включить нельзя."
-    : "Сохранение с «вкл»: сборка образа (если нет), контейнер, UDP-порт, ufw — шаги ниже вживую.";
+    ? t("clients.wg_needs_awg")
+    : t("proto.save_on_hint");
   $("#protocol-modal-status").textContent = "";
   modal.classList.remove("hidden");
 }
@@ -158,7 +150,7 @@ async function pollProtocolJob(jobId, { status, saveBtn } = {}) {
   let fetchFails = 0;
   const tick = async () => {
     if (Date.now() - startedAt > POLL_DEADLINE_MS) {
-      const msg = "Таймаут apply (админка не получила ответ). Проверьте контейнер и попробуйте ещё раз.";
+      const msg = t("apply.timeout");
       if (status) status.textContent = msg;
       renderProtocolSteps([msg], { failed: true });
       if (saveBtn) saveBtn.disabled = false;
@@ -170,12 +162,12 @@ async function pollProtocolJob(jobId, { status, saveBtn } = {}) {
       fetchFails = 0;
     } catch (err) {
       fetchFails += 1;
-      const raw = err && err.message ? String(err.message) : "Ошибка job";
+      const raw = err && err.message ? String(err.message) : t("job.error");
       const msg =
         /failed to fetch|networkerror|load failed/i.test(raw) && fetchFails < 8
           ? null
           : /failed to fetch|networkerror|load failed/i.test(raw)
-            ? "Связь с админкой пропала во время apply (часто после recreate vpn-core). Обновите страницу и проверьте протокол."
+            ? t("apply.lost_conn")
             : raw;
       if (!msg) {
         protocolJobTimer = setTimeout(tick, 1000);
@@ -193,22 +185,22 @@ async function pollProtocolJob(jobId, { status, saveBtn } = {}) {
     const lines = Array.isArray(job.lines) ? job.lines : [];
     const running = job.status === "running" || job.status === "pending";
     const failed = job.status === "error";
-    renderProtocolSteps(lines.length ? lines : ["Жду вывод apply…"], {
+    renderProtocolSteps(lines.length ? lines : [t("apply.waiting")], {
       failed,
       running,
     });
     if (running) {
-      if (status) status.textContent = "Применяю…";
+      if (status) status.textContent = t("common.applying");
       protocolJobTimer = setTimeout(tick, 700);
       return;
     }
     if (saveBtn) saveBtn.disabled = false;
-    if (status) status.textContent = failed ? "Есть ошибки" : "Готово";
+    if (status) status.textContent = failed ? t("common.has_errors") : t("common.done");
     if (typeof toast === "function") {
-      toast(failed ? "Протокол: ошибка apply" : "Протокол применён", failed ? "err" : "ok");
+      toast(failed ? t("proto.apply_failed") : t("proto.applied"), failed ? "err" : "ok");
     }
     const hint = $("#protocols-status");
-    if (hint) hint.textContent = failed ? "Ошибка apply" : "Сохранено";
+    if (hint) hint.textContent = failed ? t("apply.err_short") : t("common.saved");
     await loadProtocolsState();
     renderProtocolsList();
     if (typeof syncExitProtocolOptions === "function") syncExitProtocolOptions();
@@ -229,7 +221,7 @@ async function saveProtocolModal(ev) {
   const enabled = !!$("#protocol-enabled")?.checked;
   const awgOn = !!(protocolsState && protocolsState.amnezia && protocolsState.amnezia.enabled);
   if (id === "wireguard" && enabled && !awgOn) {
-    if (status) status.textContent = "Сначала включите AmneziaWG";
+    if (status) status.textContent = t("clients.enable_awg_first");
     return;
   }
   const patch = { [id]: { enabled } };
@@ -238,25 +230,27 @@ async function saveProtocolModal(ev) {
   patch[id].dns_primary = ($("#protocol-dns-primary")?.value || "").trim();
   patch[id].dns_secondary = ($("#protocol-dns-secondary")?.value || "").trim();
   if (enabled && !patch[id].endpoint_host) {
-    if (status) status.textContent = "Укажите адрес сервера для клиентов (IP или домен)";
+    if (status) status.textContent = t("clients.need_endpoint");
     return;
   }
   const wasOn = !!(protocolsState && protocolsState[id] && protocolsState[id].enabled);
   if (wasOn && !enabled) {
     const title = (PROTOCOL_META[id] && PROTOCOL_META[id].title) || id;
     const ok = confirm(
-      `Выключить ${title}?\n\n` +
-        "• Клиенты этого протокола потеряют VPN\n" +
-        "• Контейнер/порт inbound остановятся\n" +
-        "• Админка с WAN (SERVER_IP:8088) останется\n" +
-        "• Доступ по VPN VIP с телефона пропадёт, если больше нет активного inbound\n\n" +
-        "Продолжить?"
+      `${t("s.8952d5366d")}${title}?
+
+` +
+        t("s.ae5e6ff561") +
+        t("s.52ba412df4") +
+        t("s.5cbe91e63c") +
+        t("s.184a12a2f0") +
+        t("common.continue_q")
     );
     if (!ok) return;
   }
-  if (status) status.textContent = "Применяю…";
+  if (status) status.textContent = t("common.applying");
   if (saveBtn) saveBtn.disabled = true;
-  renderProtocolSteps(["Сохранение…"], { running: true });
+  renderProtocolSteps([t("common.saving_alt")], { running: true });
   let data;
   try {
     data = await api("/api/settings/protocols", {
@@ -264,13 +258,13 @@ async function saveProtocolModal(ev) {
       body: JSON.stringify(patch),
     });
   } catch (err) {
-    if (status) status.textContent = err.message || "Ошибка";
-    renderProtocolSteps([err.message || "Ошибка"], { failed: true });
+    if (status) status.textContent = err.message || t("common.error");
+    renderProtocolSteps([err.message || t("common.error")], { failed: true });
     if (saveBtn) saveBtn.disabled = false;
     return;
   }
   if (!data || !data.protocols) {
-    if (status) status.textContent = "Ошибка";
+    if (status) status.textContent = t("common.error");
     if (saveBtn) saveBtn.disabled = false;
     return;
   }
@@ -281,21 +275,21 @@ async function saveProtocolModal(ev) {
   if (typeof syncClientGatedNav === "function") syncClientGatedNav();
 
   if (data.job_id) {
-    renderProtocolSteps(data.steps || ["Сохранено, apply…"], { running: true });
+    renderProtocolSteps(data.steps || [t("common.saved_applying")], { running: true });
     await pollProtocolJob(data.job_id, { status, saveBtn });
     return;
   }
 
   const stepLines = Array.isArray(data.steps) ? data.steps.filter(Boolean) : [];
   const failed = data.ok === false || stepLines.some((s) => /FAIL/i.test(String(s)));
-  renderProtocolSteps(stepLines.length ? stepLines : [failed ? "Ошибка" : "Готово"], { failed });
-  if (status) status.textContent = failed ? "Есть ошибки" : "Готово";
+  renderProtocolSteps(stepLines.length ? stepLines : [failed ? t("common.error") : t("common.done")], { failed });
+  if (status) status.textContent = failed ? t("common.has_errors") : t("common.done");
   if (saveBtn) saveBtn.disabled = false;
   if (typeof toast === "function") {
-    toast(failed ? "Протокол: ошибка apply" : "Протокол применён", failed ? "err" : "ok");
+    toast(failed ? t("proto.apply_failed") : t("proto.applied"), failed ? "err" : "ok");
   }
   const hint = $("#protocols-status");
-  if (hint) hint.textContent = failed ? "Ошибка apply" : "Сохранено";
+  if (hint) hint.textContent = failed ? t("apply.err_short") : t("common.saved");
   if (!failed) {
     setTimeout(() => closeProtocolModal(), 900);
   }

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.config.settings import settings
+from app.i18n import t
 
 CREDENTIALS_FILE_NAME = "credentials.json"
 
@@ -33,11 +34,11 @@ def change_password(current: str, new_password: str) -> dict:
     current = (current or "").strip()
     new_password = (new_password or "").strip()
     if not verify_password(current):
-        return {"ok": False, "error": "Неверный текущий пароль"}
+        return {"ok": False, "error": t("account.bad_current")}
     if len(new_password) < 8:
-        return {"ok": False, "error": "Новый пароль — минимум 8 символов"}
+        return {"ok": False, "error": t("account.password_min")}
     if new_password == current:
-        return {"ok": False, "error": "Новый пароль должен отличаться от текущего"}
+        return {"ok": False, "error": t("account.password_same")}
 
     path = credentials_file()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,4 +55,4 @@ def change_password(current: str, new_password: str) -> dict:
         encoding="utf-8",
     )
     path.chmod(0o600)
-    return {"ok": True, "message": "Пароль изменён"}
+    return {"ok": True, "message": t("account.password_changed")}

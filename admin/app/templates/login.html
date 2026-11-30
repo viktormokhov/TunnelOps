@@ -1,21 +1,28 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ lang|default('ru') }}"{% if lang == 'en' %} class="i18n-boot"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TunnelOps — вход</title>
+  <title data-i18n="login.title">TunnelOps — вход</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/base.css?v=20261129css2">
-  <link rel="stylesheet" href="/static/css/login.css?v=20261129css2">
+  <link rel="stylesheet" href="/static/css/base.css?v=20261130i18n">
+  <link rel="stylesheet" href="/static/css/login.css?v=20261130i18n">
+  <noscript><style>html.i18n-boot body{visibility:visible}</style></noscript>
+  <script>window.__I18N_LANG={{ lang|default('ru')|tojson }};window.__I18N={{ i18n|default({})|tojson }};</script>
+  <script src="/static/i18n.js?v=20261130i18n"></script>
 </head>
 <body class="login-page">
   <div class="login-bg" aria-hidden="true"></div>
   <main class="login-shell">
     <section class="login-card">
       <header class="login-card-header">
+        <div class="lang-switch login-lang" role="group" data-i18n-aria="lang.switch" aria-label="Язык">
+          <button type="button" class="lang-switch-btn" data-set-lang="ru">RU</button>
+          <button type="button" class="lang-switch-btn" data-set-lang="en">EN</button>
+        </div>
         <div class="login-logo" aria-hidden="true">
           <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
             <circle cx="24" cy="24" r="22" stroke="currentColor" stroke-width="2" opacity="0.35"/>
@@ -33,12 +40,12 @@
         </div>
         {% endif %}
         <label class="login-field">
-          <input type="password" name="password" required autofocus autocomplete="current-password" aria-label="Пароль" placeholder="Пароль">
+          <input type="password" name="password" required autofocus autocomplete="current-password" data-i18n-aria="login.password" data-i18n-placeholder="login.password" aria-label="Пароль" placeholder="Пароль">
         </label>
-        <button type="submit" class="login-submit">Войти</button>
+        <button type="submit" class="login-submit" data-i18n="login.submit">Войти</button>
       </form>
     </section>
-    <p class="login-footer">Доступ только по VPN</p>
+    <p class="login-footer" data-i18n="login.footer">Доступ только по VPN</p>
   </main>
 </body>
 </html>

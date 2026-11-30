@@ -45,15 +45,15 @@
     const d = domains || [];
     const c = cidrs || [];
     if (!d.length && !c.length) {
-      return `<span class="hint">Нет доменов и CIDR</span>`;
+      return t("routes.none_both");
     }
     const domHtml = d.length
-      ? `<div class="route-preview-block"><span class="route-preview-label">Домены (${d.length})</span><div class="route-preview-chips">${d
+      ? `${t("s.c78b271fb8")}${d.length})</span><div class="route-preview-chips">${d
           .map((x) => `<code class="route-preview-chip">${escHtml(x)}</code>`)
           .join("")}</div></div>`
       : "";
     const cidrHtml = c.length
-      ? `<div class="route-preview-block"><span class="route-preview-label">CIDR / подсети (${c.length})</span><div class="route-preview-chips">${c
+      ? `${t("s.a8bca02f51")}${c.length})</span><div class="route-preview-chips">${c
           .map((x) => `<code class="route-preview-chip">${escHtml(x)}</code>`)
           .join("")}</div></div>`
       : "";
@@ -66,7 +66,7 @@
     const id = $("#client-route-preset")?.value || "";
     const meta = presets.find((p) => p.id === id);
     if (!meta) {
-      box.innerHTML = `<span class="hint">Выберите пресет — покажем домены и CIDR</span>`;
+      box.innerHTML = t("s.2e9aa71b8d");
       return;
     }
     box.innerHTML = formatPreview(meta.domains, meta.cidrs);
@@ -77,7 +77,7 @@
     const count = $("#client-routes-modal-count");
     if (!list) return;
     if (!draft.length) {
-      list.innerHTML = `<li class="hint">Нет правил</li>`;
+      list.innerHTML = t("routes.no_rules_li");
     } else {
       list.innerHTML = draft
         .map((row, idx) => {
@@ -96,11 +96,11 @@
               <div class="route-rule-title">
                 <strong>${escHtml(row.label || row.preset || "?")}</strong>
                 <span class="hint">→ ${escHtml(routeName)}</span>
-                <span class="hint">· ${n} дом. / ${m} cidr</span>
+                <span class="hint">· ${n}${t("apply.dom_slash")}${m} cidr</span>
               </div>
               <div class="route-preview-chips">${details}${more}</div>
             </div>
-            <button type="button" class="site-block-remove" data-idx="${idx}" title="Удалить" aria-label="Удалить">${TRASH_SVG}</button>
+            <button type="button" class="site-block-remove" data-idx="${idx}${t("s.f0d046161a")}${TRASH_SVG}</button>
           </li>`;
         })
         .join("");
@@ -111,14 +111,14 @@
         });
       });
     }
-    if (count) count.textContent = `Правил: ${draft.length}`;
+    if (count) count.textContent = `${t("routes.rules_prefix")}${draft.length}`;
   }
 
   function fillPresetSelect() {
     const sel = $("#client-route-preset");
     if (!sel) return;
     sel.innerHTML =
-      `<option value="">Пресет…</option>` +
+      t("common.preset_opt") +
       presets.map((p) => `<option value="${escHtml(p.id)}">${escHtml(p.label)}</option>`).join("");
   }
 
@@ -155,12 +155,12 @@
     fillRouteSelects();
     remountSelects();
     updatePresetPreview();
-    $("#client-routes-modal-title").textContent = `Маршруты · ${name || vpnIp}`;
+    $("#client-routes-modal-title").textContent = `${t("nav.routes_mid")}${name || vpnIp}`;
     $("#client-routes-modal-subtitle").textContent = vpnIp || "";
     const seed = $("#client-route-seed");
     if (seed) seed.value = "";
     const seedPreview = $("#client-route-seed-preview");
-    if (seedPreview) seedPreview.innerHTML = `<span class="hint">После «Найти» покажем домены и CIDR</span>`;
+    if (seedPreview) seedPreview.innerHTML = t("s.9d89d814c2");
     renderList();
     $("#client-routes-modal")?.classList.remove("hidden");
   };
@@ -213,13 +213,13 @@
       dBox.innerHTML =
         (suggestDraft.domains || [])
           .map((d, i) => checkRow("domain", d, i))
-          .join("") || `<span class="hint">Нет доменов</span>`;
+          .join("") || t("domains.none");
     }
     if (cBox) {
       cBox.innerHTML =
         (suggestDraft.cidrs || [])
           .map((d, i) => checkRow("cidr", d, i))
-          .join("") || `<span class="hint">Нет CIDR</span>`;
+          .join("") || t("ip.none");
     }
     if (alertEl) {
       const warns = (suggestDraft.warnings || []).filter(Boolean);
@@ -233,13 +233,13 @@
     }
     const llmBox = document.getElementById("route-suggest-llm");
     const srcEl = document.getElementById("route-suggest-source");
-    const srcMap = { gather: "DNS и история", "gather+llm": "DNS + LLM" };
+    const srcMap = { gather: t("s.c78561d25c"), "gather+llm": "DNS + LLM" };
     const src = srcMap[suggestDraft.source] || suggestDraft.source || "";
     let noteText = (suggestDraft.notes || "").trim();
-    if (!noteText && suggestDraft.source === "gather+llm") noteText = "LLM отфильтровал кандидаты без текстового комментария.";
-    if (!noteText && suggestDraft.source === "gather") noteText = "LLM недоступен или не ответил — показаны только DNS/история.";
+    if (!noteText && suggestDraft.source === "gather+llm") noteText = t("s.4b692f8817");
+    if (!noteText && suggestDraft.source === "gather") noteText = t("s.4af73ff1d1");
     if (notes) notes.textContent = noteText;
-    if (srcEl) srcEl.textContent = src ? ("Источник: " + src) : "";
+    if (srcEl) srcEl.textContent = src ? (t("common.source") + src) : "";
     if (llmBox) llmBox.classList.toggle("hidden", !(noteText || src));
     const seedPreview = $("#client-route-seed-preview");
     if (seedPreview) {
@@ -297,7 +297,7 @@
       if (el.checked) cidrs.push(suggestDraft.cidrs[Number(el.dataset.idx)]);
     });
     if (!domains.length && !cidrs.length) {
-      alert("Выберите хотя бы один домен или CIDR");
+      alert(t("routes.need_one"));
       return;
     }
     const label = suggestDraft.seed;

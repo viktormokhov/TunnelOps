@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.clients import clients_config as cc
+from app.i18n import t
 from app.traffic import site_traffic as st
 from app.config.settings import settings
 
@@ -36,7 +37,7 @@ def tracked_interfaces(admin_dir: Path) -> dict[str, str]:
             if not iface:
                 continue
             label = str(ex.get("label") or ex.get("id") or iface).strip()
-            out[iface] = f"Выход {label}"
+            out[iface] = t("traffic.exit_iface", label=label)
     except Exception:
         pass
     return out
@@ -434,7 +435,7 @@ def collect_traffic_stats(admin_dir: Path) -> dict[str, Any]:
             "awg0_tx": awg0.get("tx", 0),
             "clients_rx_sum": client_sum_rx,
             "clients_tx_sum": client_sum_tx,
-            "note": "Сумма по клиентам — peer rx/tx (awg0 + wg-plain); интерфейсы — весь VPN.",
+            "note": t("traffic.clients_note"),
         },
     }
 

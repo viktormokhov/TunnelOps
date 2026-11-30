@@ -29,7 +29,7 @@ def _apply_traffic_rates(rate_limits: list[dict]) -> str:
     _write_traffic_rates(rate_limits)
     container = host_netns_container()
     if not _docker_running(container):
-        return f"traffic-rates: skip (нет контейнера {container})"
+        return f"traffic-rates: skip (no container {container})"
     try:
         r = subprocess.run(
             ["docker", "exec", "-i", container, "sh"],
@@ -53,7 +53,7 @@ def _apply_disabled_iptables(disabled: list[str]) -> str:
     chain = "TO_CLIENT_DISABLED"
     container = host_netns_container()
     if not _docker_running(container):
-        return f"iptables disabled: skip (нет контейнера {container})"
+        return f"iptables disabled: skip (no container {container})"
     script = (
         f"iptables -N {chain} 2>/dev/null || iptables -F {chain}; "
         f"iptables -D FORWARD -j {chain} 2>/dev/null || true; "

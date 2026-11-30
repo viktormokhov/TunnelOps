@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from app.i18n import t
 from app.routing import routing_config as rc
 
 MATCHER_KEYS = frozenset({
@@ -190,7 +191,7 @@ def resolve_domain_route(
 ) -> dict[str, Any]:
     host = normalize_host(domain)
     if not host:
-        raise ValueError("domain is required")
+        raise ValueError(t("err.domain_required"))
 
     vpn_ip = (vpn_ip or "").strip() or None
     routing = rc.read_routing(admin_dir)
@@ -210,7 +211,7 @@ def resolve_domain_route(
                 "vpn_ip": vpn_ip,
                 "action": "reject",
                 "route": "reject",
-                "route_label": "Отклонено",
+                "route_label": t("route.rejected"),
                 "outbound": None,
                 "reason": reason,
                 "rule_index": index,

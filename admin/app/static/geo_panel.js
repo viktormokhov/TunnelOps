@@ -20,16 +20,16 @@
     try {
       data = JSON.parse(raw);
     } catch (err) {
-      throw new Error(`Некорректный JSON: ${err.message || err}`);
+      throw new Error(`${t("err.bad_json_prefix")}${err.message || err}`);
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      throw new Error("JSON должен быть объектом");
+      throw new Error(t("err.json_object"));
     }
     if (data.type !== GEO_JSON_TYPE) {
-      throw new Error(`type должен быть "${GEO_JSON_TYPE}"`);
+      throw new Error(`${t("err.type_must")}${GEO_JSON_TYPE}"`);
     }
     if (!Array.isArray(data.domains)) {
-      throw new Error("domains должен быть массивом");
+      throw new Error(t("err.domains_array"));
     }
     return [...new Set(data.domains.map(normalizeGeoDomainUi).filter(Boolean))].sort();
   }
@@ -41,13 +41,7 @@
   }
 
   function geoCountLabel(n) {
-    const abs = Math.abs(n) % 100;
-    const last = abs % 10;
-    let word = "доменов";
-    if (abs > 10 && abs < 20) word = "доменов";
-    else if (last === 1) word = "домен";
-    else if (last >= 2 && last <= 4) word = "домена";
-    return `${n} ${word}`;
+    return t("plural.domains", { n: n });
   }
 
   function highlightGeoMatch(text, query) {
@@ -72,23 +66,22 @@
     const filtered = q ? geoDomains.filter((d) => d.includes(q)) : geoDomains.slice();
     if (count) {
       count.textContent = q
-        ? `${filtered.length} из ${geoDomains.length}`
+        ? `${filtered.length}${t("common.of")}${geoDomains.length}`
         : String(geoDomains.length);
       count.title = q
-        ? `Показано ${filtered.length} из ${geoCountLabel(geoDomains.length)}`
+        ? `${t("common.shown")}${filtered.length}${t("common.of")}${geoCountLabel(geoDomains.length)}`
         : geoCountLabel(geoDomains.length);
     }
     list.innerHTML = filtered
       .map(
         (domain) => `<li class="geo-domain-item">
         <code>${highlightGeoMatch(domain, q)}</code>
-        <button type="button" class="geo-domain-remove" data-domain="${escHtml(domain)}" title="Удалить ${escHtml(domain)}">Удалить</button>
-      </li>`,
+        <button type="button" class="geo-domain-remove" data-domain="${escHtml(domain)}${t("s.60868c2ec0")}${escHtml(domain)}${t("s.f73f146e6d")}`,
       )
       .join("");
     empty?.classList.toggle("hidden", filtered.length > 0);
     if (empty && filtered.length === 0) {
-      empty.textContent = geoDomains.length === 0 ? "Список пуст" : "Ничего не найдено";
+      empty.textContent = geoDomains.length === 0 ? t("common.list_empty") : t("common.nothing_found");
     }
     list.classList.toggle("hidden", filtered.length === 0);
     $$(".geo-domain-remove", list).forEach((btn) => {
@@ -96,7 +89,7 @@
         const domain = btn.dataset.domain || "";
         geoDomains = geoDomains.filter((d) => d !== domain);
         renderGeoList();
-        setPanelStatus("geo", "Есть несохранённые изменения");
+        setPanelStatus("geo", t("s.fd697cbde2"));
       });
     });
   }
@@ -105,18 +98,18 @@
     const input = $("#geo-add-input");
     const domain = normalizeGeoDomainUi(input?.value || "");
     if (!domain) {
-      setPanelStatus("geo", "Введите домен");
+      setPanelStatus("geo", t("routes.enter_domain"));
       return;
     }
     if (geoDomains.includes(domain)) {
-      setPanelStatus("geo", "Уже в списке");
+      setPanelStatus("geo", t("geo.already"));
       input.value = "";
       return;
     }
     geoDomains = mergeGeoDomains(geoDomains, [domain]);
     if (input) input.value = "";
     renderGeoList();
-    setPanelStatus("geo", "Есть несохранённые изменения");
+    setPanelStatus("geo", t("s.fd697cbde2"));
   }
 
   async function loadGeoList() {
@@ -138,7 +131,7 @@
       } else if (data.message) {
         setPanelStatus("geo", data.message);
       } else {
-        setPanelStatus("geo", `Сохранено (${data.count})`);
+        setPanelStatus("geo", `${t("common.saved_open")}${data.count})`);
       }
       await loadGeoList();
       loadStats();
@@ -155,14 +148,14 @@
     a.download = "geo-blocked-domains.json";
     a.click();
     URL.revokeObjectURL(url);
-    setPanelStatus("geo", `Выгружено: ${geoCountLabel(geoDomains.length)}`);
+    setPanelStatus("geo", `${t("common.exported")}${geoCountLabel(geoDomains.length)}`);
   }
 
   function openGeoImportModal(incoming) {
     geoImportPending = incoming;
     const summary = $("#geo-import-summary");
     if (summary) {
-      summary.textContent = `В файле ${geoCountLabel(incoming.length)}. Добавить к текущему списку (${geoDomains.length}) или заменить его целиком?`;
+      summary.textContent = t("geo.import_ask", { label: geoCountLabel(incoming.length), cur: geoDomains.length });
     }
     $("#geo-import-modal")?.classList.remove("hidden");
   }
@@ -179,7 +172,7 @@
     renderGeoList();
     setPanelStatus(
       "geo",
-      replace ? "Список заменён из файла (не сохранено)" : "Домены из файла добавлены (не сохранено)",
+      replace ? t("geo.replaced_unsaved") : t("domains.imported_unsaved"),
     );
   }
 

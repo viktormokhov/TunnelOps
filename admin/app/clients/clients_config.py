@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from app.i18n import t
 from app.traffic import traffic_policy as tp
 from app.clients import client_routes as cr
 from app.config.settings import settings
@@ -369,7 +370,7 @@ def reserve_vpn_ip(
 
     vpn_ip = (vpn_ip or "").strip()
     if not IP_RE.match(vpn_ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     data = _read_clients_raw(admin_dir)
     reserved = _normalize_reserved_ips(data.get("reserved_ips", []))
     if any(row["vpn_ip"] == vpn_ip for row in reserved):
@@ -648,7 +649,7 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "amnezia_name": "",
                 "vpn_ip": vpn_ip,
                 "alias": aliases.get(vpn_ip, ""),
-                "display_name": aliases.get(vpn_ip) or f"резерв · {vpn_ip}",
+                "display_name": aliases.get(vpn_ip) or t("clients.reserve", vpn_ip=vpn_ip),
                 "real_ip": wg_map.get(vpn_ip, ""),
                 "blocked_protocols": block_map.get(vpn_ip, []),
                 "blocked_sites": site_map.get(vpn_ip, []),

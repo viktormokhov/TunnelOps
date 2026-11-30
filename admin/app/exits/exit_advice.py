@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.i18n import get_lang, t
 from app.routing.route_suggest import call_llm
 
 FACTS_CMD = r"""set +e
@@ -46,18 +47,18 @@ echo "=== sysctl ==="
 sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.ipv6.conf.all.disable_ipv6 2>/dev/null
 """
 
-FALLBACK_ITEMS = [
-    {"id": "fail2ban", "category": "ids", "title": "Включить fail2ban для SSH", "detail": "Пакет/сервис отсутствует или неактивен — jail sshd обязателен.", "priority": "high"},
-    {"id": "ssh-auth", "category": "ssh", "title": "Убрать root-логин и пароли SSH", "detail": "Только ключи; PermitRootLogin/PasswordAuthentication off.", "priority": "high"},
-    {"id": "ufw", "category": "firewall", "title": "Включить default-deny firewall", "detail": "UFW/iptables: deny incoming, allow SSH и UDP exit.", "priority": "high"},
-    {"id": "docker-publish", "category": "docker", "title": "Ограничить публикацию UDP exit", "detail": "Не оставляйте UDP на 0.0.0.0 без cloud/DOCKER-USER фильтра.", "priority": "high"},
-    {"id": "docker-iptables", "category": "docker", "title": "Проверить DOCKER-USER и NAT", "detail": "Лишние published ports и ACCEPT в INPUT часто обходят UFW.", "priority": "medium"},
-    {"id": "updates", "category": "updates", "title": "Автообновления безопасности", "detail": "Включите unattended-upgrades.", "priority": "medium"},
-    {"id": "ports", "category": "network", "title": "Минимум слушающих портов", "detail": "Снаружи только SSH и UDP AmneziaWG.", "priority": "medium"},
-    {"id": "sysctl", "category": "kernel", "title": "Проверить ip_forward/rp_filter", "detail": "Для exit нужен forwarding; rp_filter не должен ломать return path.", "priority": "medium"},
-    {"id": "reboot", "category": "updates", "title": "Проверить reboot-required", "detail": "Если ядро обновлено — запланируйте reboot.", "priority": "low"},
-    {"id": "audit", "category": "audit", "title": "Журналы auth/authpriv", "detail": "Убедитесь, что journald/rsyslog хранит SSH-ошибки дольше суток.", "priority": "low"},
-]
+_FALLBACK_META = (
+    ("fail2ban", "ids", "high"),
+    ("ssh-auth", "ssh", "high"),
+    ("ufw", "firewall", "high"),
+    ("docker-publish", "docker", "high"),
+    ("docker-iptables", "docker", "medium"),
+    ("updates", "updates", "medium"),
+    ("ports", "network", "medium"),
+    ("sysctl", "kernel", "medium"),
+    ("reboot", "updates", "low"),
+    ("audit", "audit", "low"),
+)
 
 
 def _exec_raw(client, command: str, timeout: int = 90) -> str:
@@ -134,13 +135,19 @@ def _parse_payload(raw: str) -> tuple[str, list[dict[str, str]]]:
 
 def _fallback(port: int | None) -> dict[str, Any]:
     items = []
-    for it in FALLBACK_ITEMS:
-        row = dict(it)
-        if port and row["id"] in {"ufw", "docker-publish", "ports"}:
-            row["detail"] = row["detail"].replace("UDP exit", f"UDP {port}").replace("UDP AmneziaWG", f"UDP {port}")
-        items.append(row)
+    for item_id, category, priority in _FALLBACK_META:
+        detail = t(f"advice.{item_id}.detail")
+        if port and item_id in {"ufw", "docker-publish", "ports"}:
+            detail = detail.replace("UDP exit", f"UDP {port}").replace("UDP AmneziaWG", f"UDP {port}")
+        items.append({
+            "id": item_id,
+            "category": category,
+            "title": t(f"advice.{item_id}.title"),
+            "detail": detail,
+            "priority": priority,
+        })
     return {
-        "summary": "Базовый чеклист hardening для Ubuntu AmneziaWG exit.",
+        "summary": t("advice.summary"),
         "items": items,
         "source": "fallback",
         "facts_digest": [],
@@ -173,16 +180,28 @@ def build_recommendations(
             "ssh", "firewall", "ids", "updates", "docker", "network", "kernel", "audit",
         ],
     }
-    sys_prompt = (
-        "Return ONLY JSON object with keys: "
-        "summary (Russian, 2-3 sentences), "
-        "items (array of {id,category,title,detail,priority}). "
-        "priority: high|medium|low. "
-        "category one of: ssh,firewall,ids,updates,docker,network,kernel,audit. "
-        "Produce 8-12 concrete actionable items grounded ONLY in provided facts. "
-        "Mention exact ports/services from facts when relevant. "
-        "Prefer Russian titles/details. No shell script blocks. No invented packages."
-    )
+    if get_lang() == "en":
+        sys_prompt = (
+            "Return ONLY JSON object with keys: "
+            "summary (English, 2-3 sentences), "
+            "items (array of {id,category,title,detail,priority}). "
+            "priority: high|medium|low. "
+            "category one of: ssh,firewall,ids,updates,docker,network,kernel,audit. "
+            "Produce 8-12 concrete actionable items grounded ONLY in provided facts. "
+            "Mention exact ports/services from facts when relevant. "
+            "Write titles and details in English. No shell script blocks. No invented packages."
+        )
+    else:
+        sys_prompt = (
+            "Return ONLY JSON object with keys: "
+            "summary (Russian, 2-3 sentences), "
+            "items (array of {id,category,title,detail,priority}). "
+            "priority: high|medium|low. "
+            "category one of: ssh,firewall,ids,updates,docker,network,kernel,audit. "
+            "Produce 8-12 concrete actionable items grounded ONLY in provided facts. "
+            "Mention exact ports/services from facts when relevant. "
+            "Prefer Russian titles/details. No shell script blocks. No invented packages."
+        )
     text, err = call_llm(
         messages=[
             {"role": "system", "content": sys_prompt},

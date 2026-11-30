@@ -154,9 +154,9 @@ def _build_geo_srs(geo_domains: list[str]) -> str:
     if not geo_domains:
         # Empty AdGuard list → sing-box convert FATAL; keep prior stamp/srs if any.
         _mark("geo", payload)
-        return "geo-blocked.srs (0 дом.): skip (пусто)"
+        return "geo-blocked.srs (0 dom.): skip (empty)"
     if srs.exists() and _unchanged("geo", payload):
-        return f"geo-blocked.srs ({len(geo_domains)} дом.): cached"
+        return f"geo-blocked.srs ({len(geo_domains)} dom.): cached"
     geo_lst = Path(settings.sing_box_dir) / "geo-domains.lst"
     geo_lst.write_text(payload, encoding="utf-8")
     r = subprocess.run(
@@ -168,7 +168,7 @@ def _build_geo_srs(geo_domains: list[str]) -> str:
     )
     if r.returncode == 0:
         _mark("geo", payload)
-    return f"geo-blocked.srs ({len(geo_domains)} дом.): {'OK' if r.returncode == 0 else r.stderr[:120]}"
+    return f"geo-blocked.srs ({len(geo_domains)} dom.): {'OK' if r.returncode == 0 else r.stderr[:120]}"
 
 
 def _reload_singbox() -> list[str]:

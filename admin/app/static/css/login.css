@@ -41,6 +41,7 @@
 }
 
 .login-card-header {
+  position: relative;
   padding: 2rem 2rem 1.25rem;
   text-align: center;
   border-bottom: 1px solid var(--border);
@@ -213,4 +214,42 @@ button.danger-btn.is-saving::after {
   border-top-color: var(--danger);
 }
 .error { color: var(--danger); margin: 0; }
+
+html.i18n-boot body { visibility: hidden; }
+
+.lang-switch {
+  display: inline-flex;
+  gap: 0.12rem;
+  padding: 0.12rem;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid var(--border);
+}
+.lang-switch-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1;
+}
+.lang-switch-btn.is-active {
+  background: rgba(56, 189, 248, 0.2);
+  color: var(--text);
+}
+.login-lang {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+}
+.account-lang {
+  margin: 0.1rem 0.15rem 0.35rem;
+  align-self: flex-end;
+}
 

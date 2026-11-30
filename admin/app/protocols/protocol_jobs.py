@@ -1,5 +1,6 @@
 """Background protocol apply jobs (live log for UI)."""
 
+import contextvars
 import json
 import os
 import threading
@@ -94,4 +95,4 @@ def recover_stale_jobs(admin_dir: Path) -> int:
 
 
 def run_in_background(fn: Callable[[], None]) -> None:
-    threading.Thread(target=fn, daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(fn,), daemon=True).start()

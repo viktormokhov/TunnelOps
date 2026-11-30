@@ -1,14 +1,14 @@
 const TAB_TITLES = {
-  overview: "Обзор",
-  routing: "Логи",
-  traffic: "Трафик",
-  clients: "Клиенты",
-  exits: "Выходные ноды",
-  "ip-cidr": "Маршруты IP",
-  "domains": "Маршруты по доменам",
-  geo: "Гео-блокировки",
-  health: "Сервер",
-  settings: "Настройки",
+  overview: t("nav.overview"),
+  routing: t("nav.logs"),
+  traffic: t("nav.traffic"),
+  clients: t("nav.clients"),
+  exits: t("nav.exits"),
+  "ip-cidr": t("nav.ip"),
+  "domains": t("nav.domains"),
+  geo: t("nav.geo"),
+  health: t("nav.server"),
+  settings: t("nav.settings"),
 };
 
 function setTopbarPage(tabId) {
@@ -84,7 +84,7 @@ function syncExitGatedNav() {
     if (!EXIT_GATED_TABS.has(btn.dataset.tab)) return;
     btn.disabled = !ok;
     btn.classList.toggle("is-disabled", !ok);
-    btn.title = ok ? "" : "Сначала добавьте выходную ноду";
+    btn.title = ok ? "" : t("clients.need_exit");
     btn.setAttribute("aria-disabled", ok ? "false" : "true");
   });
   syncClientGatedNav();
@@ -96,7 +96,7 @@ function syncClientGatedNav() {
     if (!CLIENT_GATED_TABS.has(btn.dataset.tab)) return;
     btn.disabled = !ok;
     btn.classList.toggle("is-disabled", !ok);
-    btn.title = ok ? "" : "Сначала включите протокол в Настройки → Протоколы";
+    btn.title = ok ? "" : t("clients.enable_proto_settings");
     btn.setAttribute("aria-disabled", ok ? "false" : "true");
   });
 }
@@ -104,11 +104,11 @@ function syncClientGatedNav() {
 function switchTab(tabId) {
   if (!VALID_TABS.has(tabId)) tabId = "overview";
   if (EXIT_GATED_TABS.has(tabId) && !hasExitNodes()) {
-    if (typeof toast === "function") toast("Сначала добавьте выходную ноду", "err");
+    if (typeof toast === "function") toast(t("clients.need_exit"), "err");
     tabId = "exits";
   }
   if (CLIENT_GATED_TABS.has(tabId) && !hasEnabledClientProtocol()) {
-    if (typeof toast === "function") toast("Сначала включите протокол в Настройки → Протоколы", "err");
+    if (typeof toast === "function") toast(t("clients.enable_proto_settings"), "err");
     tabId = "settings";
   }
   $$(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
@@ -254,7 +254,7 @@ $("#exit-add-btn")?.addEventListener("click", () => {
   const outbound = (($("#exit-add-outbound")?.value || "").trim().toLowerCase() || `exit-${id}`);
   const iface = (($("#exit-add-interface")?.value || "").trim().toLowerCase() || `awg-exit-${id}`);
   if (!id || !/^exit-[a-z0-9_-]+$/.test(outbound)) {
-    showError("ID и outbound обязательны (outbound: exit-имя)");
+    showError(t("exit.need_outbound"));
     return;
   }
   clearError();
@@ -281,7 +281,7 @@ $("#exit-add-btn")?.addEventListener("click", () => {
 
 $("#exit-tunnel-gen-key").addEventListener("click", async () => {
   const hint = $("#exit-tunnel-pub-hint");
-  hint.textContent = "Генерация…";
+  hint.textContent = t("common.generating");
   try {
     const data = await api("/api/routing/tunnels/generate-key", { method: "POST", body: "{}" });
     if (!data) return;
@@ -317,7 +317,7 @@ function downloadDomainRoutesJson() {
   a.click();
   URL.revokeObjectURL(url);
   const st = $("#domains-status");
-  if (st) st.textContent = `Выгружено: ${rows.length}`;
+  if (st) st.textContent = `${t("common.exported")}${rows.length}`;
 }
 
 function normalizeDomainRouteRows(raw) {
@@ -346,17 +346,20 @@ async function importDomainRoutesFile(file) {
     data = JSON.parse(text);
   } catch {
     const st = $("#domains-status");
-    if (st) st.textContent = "Некорректный JSON";
+    if (st) st.textContent = t("err.bad_json");
     return;
   }
   const incoming = normalizeDomainRouteRows(data);
   if (!incoming.length) {
     const st = $("#domains-status");
-    if (st) st.textContent = "В файле нет маршрутов";
+    if (st) st.textContent = t("ip.file_empty");
     return;
   }
   const replace = confirm(
-    `В файле ${incoming.length}.\\nOK — заменить список целиком\\nОтмена — добавить к текущему (${(routingSettings.domain_routes || []).length})`,
+    t("domains.import_confirm", {
+      n: incoming.length,
+      cur: (routingSettings.domain_routes || []).length,
+    }),
   );
   if (replace) {
     routingSettings.domain_routes = incoming;
@@ -369,7 +372,7 @@ async function importDomainRoutesFile(file) {
   }
   renderDomainRoutesTable();
   const st = $("#domains-status");
-  if (st) st.textContent = replace ? "Список заменён из файла (не сохранено)" : "Маршруты из файла добавлены (не сохранено)";
+  if (st) st.textContent = replace ? t("geo.replaced_unsaved") : t("ip.imported_unsaved");
 }
 
 $("#domain-export")?.addEventListener("click", () => downloadDomainRoutesJson());
@@ -416,7 +419,7 @@ $("#ip-cidr-route-add").addEventListener("click", () => {
     if (existing >= 0) routingSettings.ip_cidr_routes[existing] = row;
     else routingSettings.ip_cidr_routes.push(row);
   }
-  routingSettings.ip_cidr_routes.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  routingSettings.ip_cidr_routes.sort((a, b) => a.name.localeCompare(b.name, uiSortLocale()));
   resetIpCidrRouteForm();
   renderIpCidrRoutesTable();
 });
@@ -622,11 +625,11 @@ if (passwordForm) passwordForm.addEventListener("submit", async (e) => {
   const status = $("#password-status");
   const button = passwordForm.querySelector('button[type="submit"]');
   if (newPwd !== confirm) {
-    status.textContent = "Пароли не совпадают";
+    status.textContent = t("account.password_mismatch");
     return;
   }
   await withButtonSaving(button, async () => {
-    status.textContent = "Сохраняю…";
+    status.textContent = t("common.saving");
     try {
       const data = await api("/api/settings/password", {
         method: "POST",
@@ -634,11 +637,11 @@ if (passwordForm) passwordForm.addEventListener("submit", async (e) => {
       });
       if (!data) return;
       if (data.ok) {
-        status.textContent = data.message || "Пароль изменён";
+        status.textContent = data.message || t("account.password_changed");
         e.target.reset();
         setTimeout(() => $("#password-modal")?.classList.add("hidden"), 700);
       } else {
-        status.textContent = data.error || "Ошибка";
+        status.textContent = data.error || t("common.error");
       }
     } catch (err) {
       status.textContent = String(err.message || err);
@@ -649,7 +652,7 @@ if (passwordForm) passwordForm.addEventListener("submit", async (e) => {
 async function runSettingsOp(path, statusEl, button) {
   await withButtonSaving(button, async () => {
     if (statusEl) {
-      statusEl.textContent = "Выполняю…";
+      statusEl.textContent = t("common.working");
       statusEl.classList.remove("is-ok", "is-err", "is-warn");
     }
     try {
@@ -659,7 +662,7 @@ async function runSettingsOp(path, statusEl, button) {
       const formatted = formatApplySteps(steps);
       if (statusEl) {
         statusEl.textContent = formatted
-          || (data.ok === false ? (data.stderr || data.stdout || "Ошибка").slice(0, 120) : "Готово");
+          || (data.ok === false ? (data.stderr || data.stdout || t("common.error")).slice(0, 120) : t("common.done"));
         statusEl.classList.toggle("is-ok", data.ok !== false);
         statusEl.classList.toggle("is-err", data.ok === false);
       }
@@ -688,7 +691,7 @@ function fillAccessPolicyForm(policy) {
     const parts = [];
     if (lanOn) parts.push(`LAN allow: ${lanN}`);
     parts.push(
-      `админы: ${admN}${admN ? "" : " (пусто = bootstrap, UI открыт всем в VPN)"}`,
+      t("settings.admins", { n: admN }) + (admN ? "" : t("settings.admins_empty")),
     );
     hint.textContent = parts.join(" · ");
   }
@@ -704,13 +707,13 @@ if (accessPolicyForm) {
     };
     const cidrEl = $("#access-lan-cidr");
     if (cidrEl) body.lan_cidr = (cidrEl.value || "").trim();
-    if (status) status.textContent = "Сохраняю…";
+    if (status) status.textContent = t("common.saving");
     const data = await api("/api/settings/access-policy", {
       method: "PUT",
       body: JSON.stringify(body),
     });
     if (!data) {
-      if (status) status.textContent = "Ошибка";
+      if (status) status.textContent = t("common.error");
       return;
     }
     if (data.policy) {
@@ -721,7 +724,7 @@ if (accessPolicyForm) {
       fillAccessPolicyForm(data.policy);
     }
     if (status) {
-      status.textContent = data.ok ? "Сохранено" : ((data.steps || []).join(" · ") || "Ошибка");
+      status.textContent = data.ok ? t("common.saved") : ((data.steps || []).join(" · ") || t("common.error"));
       status.classList.toggle("is-ok", !!data.ok);
       status.classList.toggle("is-err", !data.ok);
     }
@@ -738,7 +741,7 @@ if (settingsRestoreFile) {
   const label = $("#settings-restore-file-label");
   const syncRestoreFile = () => {
     const file = settingsRestoreFile.files && settingsRestoreFile.files[0];
-    if (label) label.textContent = file ? file.name : "Выбрать .json";
+    if (label) label.textContent = file ? file.name : t("backup.choose");
     if (label) label.classList.toggle("has-file", !!file);
     if (settingsRestore) settingsRestore.disabled = !file;
   };
@@ -749,7 +752,7 @@ if (settingsRestoreFile) {
 if (settingsBackup) {
   settingsBackup.addEventListener("click", () =>
     withButtonSaving(settingsBackup, async () => {
-      if (settingsBackupStatus) settingsBackupStatus.textContent = "Готовлю бэкап…";
+      if (settingsBackupStatus) settingsBackupStatus.textContent = t("backup.preparing");
       try {
         const r = await fetch("/api/settings/backup");
         if (r.status === 401) {
@@ -767,7 +770,7 @@ if (settingsBackup) {
         link.download = filename;
         link.click();
         URL.revokeObjectURL(url);
-        if (settingsBackupStatus) settingsBackupStatus.textContent = "Бэкап скачан";
+        if (settingsBackupStatus) settingsBackupStatus.textContent = t("backup.downloaded");
       } catch (err) {
         if (settingsBackupStatus) settingsBackupStatus.textContent = String(err.message || err);
       }
@@ -780,17 +783,17 @@ if (settingsRestore && settingsRestoreFile) {
     withButtonSaving(settingsRestore, async () => {
       const file = settingsRestoreFile.files && settingsRestoreFile.files[0];
       if (!file) {
-        if (settingsBackupStatus) settingsBackupStatus.textContent = "Выберите файл бэкапа";
+        if (settingsBackupStatus) settingsBackupStatus.textContent = t("backup.choose_file");
         return;
       }
       if (
         !window.confirm(
-          "Восстановление перезапишет клиентов, маршрутизацию, списки и туннели AWG. Продолжить?",
+          t("backup.confirm"),
         )
       ) {
         return;
       }
-      if (settingsBackupStatus) settingsBackupStatus.textContent = "Восстанавливаю…";
+      if (settingsBackupStatus) settingsBackupStatus.textContent = t("backup.restoring");
       try {
         const text = await file.text();
         const payload = JSON.parse(text);
@@ -802,8 +805,8 @@ if (settingsRestore && settingsRestoreFile) {
         const steps = data.steps || [];
         if (settingsBackupStatus) {
           settingsBackupStatus.textContent = steps.length
-            ? `Восстановлено: ${steps.slice(0, 4).join("; ")}${steps.length > 4 ? "…" : ""}`
-            : "Готово";
+            ? t("backup.restored", { steps: steps.slice(0, 4).join("; ") + (steps.length > 4 ? "…" : "") })
+            : t("common.done");
         }
         settingsRestoreFile.value = "";
         loadStats();
@@ -853,23 +856,23 @@ const tabLoaded = new Set();
 async function ensureTabData(tabId) {
   if (tabLoaded.has(tabId)) return;
   let ok = true;
-  if (tabId === "overview") ok = await safeLoad("Обзор", () => loadDashboard());
-  else if (tabId === "routing") ok = await safeLoad("Логи", () => loadRouting({ refreshFacets: true, live: true }));
-  else if (tabId === "traffic") ok = await safeLoad("Трафик", () => loadTraffic());
-  else if (tabId === "clients") ok = await safeLoad("Клиенты", () => loadClientsSettings());
+  if (tabId === "overview") ok = await safeLoad(t("nav.overview"), () => loadDashboard());
+  else if (tabId === "routing") ok = await safeLoad(t("nav.logs"), () => loadRouting({ refreshFacets: true, live: true }));
+  else if (tabId === "traffic") ok = await safeLoad(t("nav.traffic"), () => loadTraffic());
+  else if (tabId === "clients") ok = await safeLoad(t("nav.clients"), () => loadClientsSettings());
   else if (tabId === "domains") {
-    ok = await safeLoad("Маршруты по доменам", () => loadRoutingSettings({ light: true }));
+    ok = await safeLoad(t("nav.domains"), () => loadRoutingSettings({ light: true }));
     if (ok) tabLoaded.add("domains");
   } else if (tabId === "exits" || tabId === "ip-cidr") {
-    ok = await safeLoad("Маршруты", () => loadRoutingSettings());
+    ok = await safeLoad(t("nav.routes"), () => loadRoutingSettings());
     if (ok) {
       tabLoaded.add("exits");
       tabLoaded.add("ip-cidr");
       tabLoaded.add("domains");
     }
   }
-  else if (tabId === "geo") ok = await safeLoad("Гео", () => (typeof loadGeoList === "function" ? loadGeoList() : Promise.resolve()));
-  else if (tabId === "health") ok = await safeLoad("Сервер", () => loadSystemHealth());
+  else if (tabId === "geo") ok = await safeLoad(t("nav.geo_short"), () => (typeof loadGeoList === "function" ? loadGeoList() : Promise.resolve()));
+  else if (tabId === "health") ok = await safeLoad(t("nav.server"), () => loadSystemHealth());
   else if (tabId === "settings") ok = true;
   if (ok) tabLoaded.add(tabId);
 }
@@ -939,7 +942,7 @@ function renderIfaceLiveBars(rows) {
   const list = Array.isArray(rows) ? rows.slice() : [];
   list.sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")));
   if (!list.length) {
-    box.innerHTML = '<p class="hint">Нет данных по интерфейсам</p>';
+    box.innerHTML = t("traffic.no_iface");
     return;
   }
   const max = Math.max(1, ...list.map((r) => Number(r.total_bps) || 0));
@@ -984,8 +987,8 @@ async function refreshIfaceLive() {
     renderIfaceLiveBars(data.interfaces || []);
     const hint = $("#iface-live-updated");
     if (hint) {
-      const ts = data.updated_at ? new Date(data.updated_at).toLocaleTimeString("ru-RU") : "—";
-      hint.textContent = "сейчас · " + ts;
+      const ts = data.updated_at ? new Date(data.updated_at).toLocaleTimeString(uiLocale()) : "—";
+      hint.textContent = t("common.now_mid") + ts;
     }
   } catch (e) {}
 }

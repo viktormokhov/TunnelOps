@@ -22,6 +22,16 @@ async function api(path, opts = {}) {
   return r.json();
 }
 
+function localizeApplyRest(rest) {
+  const text = String(rest || "").trim();
+  const box = text.match(/^(?:skip|пропуск) \((?:нет контейнера|no container) (.+)\)$/i);
+  if (box) return t("apply.skip_container", { name: box[1] });
+  if (/^(?:skip \(пусто\)|skip \(empty\)|пропуск \(пусто\))$/i.test(text)) return t("apply.skip_empty");
+  if (/^(?:cached|из кэша)$/i.test(text)) return t("apply.cached");
+  if (/^OK$/i.test(text)) return "OK";
+  return text;
+}
+
 function formatApplySteps(steps) {
   if (!Array.isArray(steps) || !steps.length) return "";
   const lines = [];
@@ -29,9 +39,23 @@ function formatApplySteps(steps) {
     const step = String(raw || "").trim();
     if (!step) continue;
 
-    let m = step.match(/^geo-blocked\.srs\s*\((\d+)\s*дом\.\):\s*(.+)$/i);
+    let m = step.match(/^geo-blocked\.srs\s*\((\d+)\s*(?:дом\.|dom\.)\):\s*(.+)$/i);
     if (m) {
-      lines.push(`Гео: ${m[1]} дом. · ${m[2]}`);
+      lines.push(t("apply.geo_line", { n: m[1], rest: localizeApplyRest(m[2]) }));
+      continue;
+    }
+
+    m = step.match(/^(.+): FAIL \((?:нет|no) (.+) (?:на хосте — запустите|on the host — run) compose-bootstrap\.sh\)$/);
+    if (m) {
+      lines.push(t("apply.host_fail", { script: m[1], path: m[2] }));
+      continue;
+    }
+    if (step === "FAIL (interrupted — admin restarted)" || step === "FAIL (прервано — админка перезапущена)") {
+      lines.push(t("apply.interrupted_line"));
+      continue;
+    }
+    if (step === "interrupted (admin restarted)" || step === "прервано (админка перезапущена)") {
+      lines.push(t("apply.interrupted_error"));
       continue;
     }
 
@@ -43,36 +67,46 @@ function formatApplySteps(steps) {
         parts[chunk.slice(0, idx).trim().toLowerCase()] = chunk.slice(idx + 1).trim();
       }
       const bits = [];
-      if (parts.exits) bits.push(`ноды ${parts.exits}`);
-      if (parts.unhealthy && parts.unhealthy !== "none") bits.push(`нездоровы: ${parts.unhealthy}`);
-      if (parts.disabled && parts.disabled !== "0") bits.push(`откл. клиентов: ${parts.disabled}`);
-      if (parts["traffic blocks"] && parts["traffic blocks"] !== "0") bits.push(`блок. трафика: ${parts["traffic blocks"]}`);
-      if (parts["site blocks"] && parts["site blocks"] !== "0") bits.push(`блок. сайтов: ${parts["site blocks"]}`);
-      if (parts["client exits"] && parts["client exits"] !== "0") bits.push(`client exits: ${parts["client exits"]}`);
-      if (parts["rate limits"] && parts["rate limits"] !== "0") bits.push(`лимиты: ${parts["rate limits"]}`);
+      if (parts.exits) bits.push(t("apply.nodes", { n: parts.exits }));
+      if (parts.unhealthy && parts.unhealthy !== "none") bits.push(t("apply.unhealthy", { n: parts.unhealthy }));
+      if (parts.disabled && parts.disabled !== "0") bits.push(t("apply.clients_off", { n: parts.disabled }));
+      if (parts["traffic blocks"] && parts["traffic blocks"] !== "0") bits.push(t("apply.traffic_blocks", { n: parts["traffic blocks"] }));
+      if (parts["site blocks"] && parts["site blocks"] !== "0") bits.push(t("apply.site_blocks", { n: parts["site blocks"] }));
+      if (parts["client exits"] && parts["client exits"] !== "0") bits.push(t("apply.client_exits", { n: parts["client exits"] }));
+      if (parts["rate limits"] && parts["rate limits"] !== "0") bits.push(t("apply.rate_limits", { n: parts["rate limits"] }));
       lines.push(bits.length ? bits.join(" · ") : step);
       continue;
     }
 
-    m = step.match(/^sing-box check:\s*(.+)$/i);
-    if (m) { lines.push(`Проверка конфига: ${m[1]}`); continue; }
-    m = step.match(/^reload sing-box:\s*(.+)$/i);
-    if (m) { lines.push(`Перезагрузка: ${m[1]}`); continue; }
-    m = step.match(/^enter routing:\s*(.+)$/i);
-    if (m) { lines.push(`Маршрутизация: ${m[1]}`); continue; }
-    if (/^clash connections:/i.test(step)) { lines.push("Соединения Clash: сброшены"); continue; }
-    if (/^iptables disabled:\s*cached$/i.test(step)) { lines.push("iptables: без изменений"); continue; }
-    if (/^traffic-rates:\s*cached$/i.test(step)) { lines.push("Лимиты скорости: без изменений"); continue; }
+    m = step.match(/^(?:sing-box check|Проверка конфига):\s*(.+)$/i);
+    if (m) { lines.push(t("apply.check", { rest: m[1] })); continue; }
+    m = step.match(/^(?:reload sing-box|Перезагрузка):\s*(.+)$/i);
+    if (m) { lines.push(t("apply.reload", { rest: m[1] })); continue; }
+    m = step.match(/^(?:enter routing|Маршрутизация):\s*(.+)$/i);
+    if (m) { lines.push(t("apply.routing", { rest: m[1] })); continue; }
+    if (/^clash connections:/i.test(step) || step === t("apply.clash_text")) {
+      lines.push(t("apply.clash_reset"));
+      continue;
+    }
+    if (/^iptables disabled:\s*cached$/i.test(step) || step === t("apply.iptables_cached_text")) {
+      lines.push(t("apply.iptables_cached"));
+      continue;
+    }
+    if (/^traffic-rates:\s*cached$/i.test(step) || step === t("apply.rates_cached_text")) {
+      lines.push(t("apply.rates_cached"));
+      continue;
+    }
     m = step.match(/^iptables disabled:\s*(.+)$/i);
-    if (m) { lines.push(`iptables: ${m[1]}`); continue; }
+    if (m) { lines.push(t("apply.iptables", { rest: localizeApplyRest(m[1]) })); continue; }
     m = step.match(/^traffic-rates:\s*(.+)$/i);
-    if (m) { lines.push(`Лимиты скорости: ${m[1]}`); continue; }
+    if (m) { lines.push(t("apply.rates", { rest: localizeApplyRest(m[1]) })); continue; }
+    m = step.match(/^access-policy:\s*(.+)$/i);
+    if (m) { lines.push(t("apply.access", { rest: localizeApplyRest(m[1]) })); continue; }
 
     lines.push(step);
   }
   return lines.join("\n");
 }
-
 function setPanelStatus(panel, msg, { ok } = {}) {
   const el = $(`.panel-status[data-panel="${panel}"]`);
   if (!el) return;
@@ -250,7 +284,7 @@ function renderJournalDnsCell(rawDns, route) {
   if (/\.(ru|su|xn--p1ai)$/i.test(geo)) return plain;
 
   if (!geo) return plain;
-  const title = `Добавить ${geo} в гео-блокировки`;
+  const title = `${t("common.add_sp")}${geo}${t("geo.to_blocks")}`;
   return `<button type="button" class="dns-name dns-geo-add" data-geo-host="${escHtml(geo)}" data-dns-label="${escHtml(host)}" title="${title}">${escHtml(host)}</button>`;
 }
 async function addJournalDnsToGeo(geoHost, btn) {
@@ -260,13 +294,13 @@ async function addJournalDnsToGeo(geoHost, btn) {
   if (geoCacheHas(geo, cache)) {
     if (btn) {
       btn.classList.add("in-geo");
-      btn.title = "Уже в гео-блокировках";
+      btn.title = t("geo.already_geo");
     }
     const hint = $("#routing-hint");
-    if (hint) hint.textContent = `Уже в гео: ${geo}`;
+    if (hint) hint.textContent = `${t("geo.already_prefix")}${geo}`;
     return;
   }
-  if (!confirm(`Добавить ${geo} в гео-блокировки и применить?\n(все поддомены)`)) return;
+  if (!confirm(`${t("common.add_sp")}${geo}${t("geo.apply_confirm_suffix")}`)) return;
   if (btn) btn.disabled = true;
   clearError();
   try {
@@ -278,10 +312,10 @@ async function addJournalDnsToGeo(geoHost, btn) {
     if (btn) {
       btn.disabled = false;
       btn.classList.add("in-geo");
-      btn.title = "Уже в гео-блокировках";
+      btn.title = t("geo.already_geo");
     }
     const hint = $("#routing-hint");
-    const msg = res?.already ? `Уже в гео: ${geo}` : `Добавлено в гео: ${geo}`;
+    const msg = res?.already ? `${t("geo.already_prefix")}${geo}` : `${t("geo.added_prefix")}${geo}`;
     if (hint) hint.textContent = msg;
     if (typeof loadGeoList === "function" && $("#panel-geo")?.classList.contains("active")) {
       try { await loadGeoList(); } catch (_) {}
@@ -322,13 +356,13 @@ async function loadRouting(opts = {}) {
 
   const hint = $("#routing-hint");
   if (data.error) {
-    hint.textContent = "Ошибка логов: " + data.error;
+    hint.textContent = t("logs.error_prefix") + data.error;
   } else if (!data.total) {
-    hint.textContent = data.hint || `Нет записей за ${data.date}.`;
+    hint.textContent = data.hint || `${t("common.no_entries_for")}${data.date}.`;
   } else {
     const from = data.offset + 1;
     const to = data.offset + data.events.length;
-    hint.textContent = `Дата: ${data.date} · всего ${data.total.toLocaleString()} · показано ${from}–${to}`;
+    hint.textContent = `${t("common.date_prefix")}${data.date}${t("common.total_mid")}${data.total.toLocaleString(uiLocale())}${t("common.shown_mid")}${from}–${to}`;
   }
 
   const tbody = $("#routing-body");
@@ -370,7 +404,7 @@ async function loadRouting(opts = {}) {
 
   const page = Math.floor(data.offset / data.limit) + 1;
   const pages = Math.max(1, Math.ceil(data.total / data.limit));
-  $("#routing-page-info").textContent = data.total ? `Страница ${page} из ${pages}` : "Нет данных";
+  $("#routing-page-info").textContent = data.total ? `${t("common.page")}${page}${t("common.of")}${pages}` : t("common.no_data");
   $("#routing-prev").disabled = data.offset <= 0;
   $("#routing-next").disabled = data.offset + data.limit >= data.total;
   const geoCache = await loadGeoDomainCache();
@@ -378,7 +412,7 @@ async function loadRouting(opts = {}) {
     const host = btn.getAttribute("data-geo-host");
     if (geoCacheHas(host, geoCache)) {
       btn.classList.add("in-geo");
-      btn.title = "Уже в гео-блокировках";
+      btn.title = t("geo.already_geo");
     }
   });
 }
@@ -393,7 +427,7 @@ function renderTrafficTables() {
     rows = rows.filter((row) => trafficIfaceFilters.has(row.label || row.id));
   }
   if (!rows.length) {
-    ifaceBody.innerHTML = '<tr><td colspan="4" class="muted">Нет данных по интерфейсам</td></tr>';
+    ifaceBody.innerHTML = t("s.cab96eb1bf");
   } else {
     ifaceBody.innerHTML = rows.map((row) => {
       const p = row.periods?.[period] || row.current || { rx: 0, tx: 0, total: 0 };
@@ -413,7 +447,7 @@ function renderTrafficTables() {
   }
   clients = sortTrafficClients(clients);
   if (!clients.length) {
-    clientBody.innerHTML = '<tr><td colspan="5" class="muted">Нет клиентов WireGuard</td></tr>';
+    clientBody.innerHTML = t("s.0884056237");
   } else {
     clientBody.innerHTML = clients.map((row) => {
       const p = trafficClientPeriodStats(row);
@@ -428,9 +462,9 @@ function renderTrafficTables() {
   }
 
   const updated = trafficData.updated_at
-    ? new Date(trafficData.updated_at).toLocaleString("ru-RU")
+    ? new Date(trafficData.updated_at).toLocaleString(uiLocale())
     : "—";
-  $("#traffic-updated").textContent = `Обновлено: ${updated} · снимков: ${trafficData.snapshots_count || 0}`;
+  $("#traffic-updated").textContent = `${t("common.updated")}${updated}${t("common.snapshots_mid")}${trafficData.snapshots_count || 0}`;
 }
 
 async function loadTraffic() {
@@ -489,14 +523,14 @@ function renderExitServersTable() {
   const tbody = $("#exit-servers-body");
   const exits = routingSettings.exits || [];
   if (!exits.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="muted">Нет выходных серверов</td></tr>';
+    tbody.innerHTML = t("s.87eb2d722b");
     return;
   }
   const def = routingSettings.default_exit || (exits[0] && exits[0].id) || "";
   tbody.innerHTML = exits.map((ex) => {
     const canDelete = true;
     const action = canDelete
-      ? `<button type="button" class="geo-domain-remove remove-custom-exit" data-id="${escHtml(ex.id)}" title="Удалить">Удалить</button>`
+      ? `<button type="button" class="geo-domain-remove remove-custom-exit" data-id="${escHtml(ex.id)}${t("s.edab4d75bb")}`
       : `<span class="exit-row-remove-spacer" aria-hidden="true"></span>`;
     const tunnelCell = tunnelStatusBadge(ex.tunnel_status);
     const color = exitColor(ex.id) || ex.color || "#94a3b8";
@@ -517,15 +551,11 @@ function renderExitServersTable() {
       <td class="exit-col-type"><span class="exit-proto-badge" data-proto="${escHtml(proto)}">${escHtml(protoLabel)}</span></td>
       <td class="exit-col-ip"><code>${escHtml(exitEndpointHost(ex))}</code></td>
       <td class="exit-col-port"><code>${escHtml(exitEndpointPort(ex))}</code></td>
-      <td class="exit-col-transport"><code>${escHtml(exitTransport(ex))}</code></td>
-      <td class="exit-col-global">
-        <label class="exit-default-switch" title="Глобальный выход">
-          <input type="radio" name="default-exit" value="${escHtml(ex.id)}" ${isDef ? "checked" : ""}>
+      <td class="exit-col-transport"><code>${escHtml(exitTransport(ex))}${t("s.e76f8dd9bc")}${escHtml(ex.id)}" ${isDef ? "checked" : ""}>
           <span class="exit-default-ui"></span>
         </label>
       </td>
-      <td>${tunnelCell}</td>
-      <td class="exit-col-color"><label class="exit-color-picker exit-color-swatch-btn" title="Цвет ноды" style="--sw:${escHtml(color)}"><input type="color" class="exit-color-input" data-id="${escHtml(ex.id)}" value="${escHtml(color)}" aria-label="Цвет ${escHtml(ex.label || ex.id)}"></label></td>
+      <td>${tunnelCell}${t("s.6ce4b6eacc")}${escHtml(color)}"><input type="color" class="exit-color-input" data-id="${escHtml(ex.id)}" value="${escHtml(color)}${t("s.837a465a15")}${escHtml(ex.label || ex.id)}"></label></td>
       <td class="exit-row-actions">${action}</td>
     </tr>`;
   }).join("");
@@ -657,7 +687,7 @@ function renderDomainRouteSelect(selectedRoute) {
   const choices = routingSettings.route_choices || [];
   const selected = selectedRoute || getDomainSelectedRoute() || routingSettings.default_exit || fallbackExitId();
   if (!choices.length) {
-    box.innerHTML = '<span class="hint">Нет выходов</span>';
+    box.innerHTML = t("exits.none");
     return;
   }
   box.innerHTML = choices.map((c) => {
@@ -717,7 +747,7 @@ function resetIpCidrRouteForm() {
   $("#ip-cidr-route-name").value = "";
   $("#ip-cidr-route-cidrs").value = "";
   $("#ip-cidr-route-cancel").classList.add("hidden");
-  $("#ip-cidr-route-add").textContent = "Добавить";
+  $("#ip-cidr-route-add").textContent = t("common.add");
   setIpCidrSelectedRoute(routingSettings.default_exit || fallbackExitId());
 }
 
@@ -729,7 +759,7 @@ function startEditIpCidrRoute(idx) {
   $("#ip-cidr-route-cidrs").value = (row.cidrs || []).join("\n");
   setIpCidrSelectedRoute(row.route || fallbackExitId());
   $("#ip-cidr-route-cancel").classList.remove("hidden");
-  $("#ip-cidr-route-add").textContent = "Сохранить";
+  $("#ip-cidr-route-add").textContent = t("common.save");
   $("#ip-cidr-route-name").focus();
 }
 
@@ -738,7 +768,7 @@ function renderIpCidrRoutesTable() {
   if (!tbody) return;
   const rows = routingSettings.ip_cidr_routes || [];
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="muted">Нет правил — IP-трафик без совпадения идёт в Direct</td></tr>';
+    tbody.innerHTML = t("s.dd6b2ae8d5");
     return;
   }
   tbody.innerHTML = rows.map((row, idx) => {
@@ -750,11 +780,7 @@ function renderIpCidrRoutesTable() {
         <td class="ip-cidr-preview" title="${escHtml((row.cidrs || []).join("\n"))}">${preview}${more}</td>
         <td>${renderRouteBadge(row.route)}</td>
         <td class="ip-cidr-actions">
-          <button type="button" class="edit-ip-cidr-route" data-idx="${idx}">Изменить</button>
-          <button type="button" class="remove-ip-cidr-route" data-idx="${idx}">Удалить</button>
-        </td>
-      </tr>
-    `;
+          <button type="button" class="edit-ip-cidr-route" data-idx="${idx}${t("s.9c708df09c")}${idx}${t("s.016c3ee900")}`;
   }).join("");
   $$(".edit-ip-cidr-route", tbody).forEach((btn) => {
     btn.addEventListener("click", () => startEditIpCidrRoute(Number(btn.dataset.idx)));
@@ -793,13 +819,13 @@ function renderDomainRoutesTable() {
   if (!(routingSettings.domain_routes || []).length) {
     list.innerHTML = "";
     empty?.classList.remove("hidden");
-    if (empty) empty.textContent = "Список пуст";
+    if (empty) empty.textContent = t("common.list_empty");
     return;
   }
   if (!rows.length) {
     list.innerHTML = "";
     empty?.classList.remove("hidden");
-    if (empty) empty.textContent = "Ничего не найдено";
+    if (empty) empty.textContent = t("common.nothing_found");
     return;
   }
   empty?.classList.add("hidden");
@@ -809,9 +835,7 @@ function renderDomainRoutesTable() {
         <code class="domain-route-host">${escHtml(row.domain)}</code>
         ${renderRouteBadge(row.route)}
       </div>
-      <button type="button" class="geo-domain-remove remove-domain-route" data-idx="${idx}" title="Удалить ${escHtml(row.domain)}">Удалить</button>
-    </li>
-  `).join("");
+      <button type="button" class="geo-domain-remove remove-domain-route" data-idx="${idx}${t("s.60868c2ec0")}${escHtml(row.domain)}${t("s.1af0737ac1")}`).join("");
   $$(".remove-domain-route", list).forEach((btn) => {
     btn.addEventListener("click", () => {
       routingSettings.domain_routes.splice(Number(btn.dataset.idx), 1);

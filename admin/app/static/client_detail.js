@@ -128,7 +128,7 @@ function openClientDetailModal(vpnIp, name, opts = {}) {
     const cidr = policy.lan_cidr || lan.cidr || "";
     const badges = [];
     if (lanFeature && vpnIp && allow.has(vpnIp)) {
-      const tip = cidr ? `Доступ в домашнюю сеть ${cidr}` : "Доступ в домашнюю сеть";
+      const tip = cidr ? `${t("clients.lan_access_sp")}${cidr}` : t("clients.lan_access_short");
       badges.push(
         `<div class="cd-meta-line" title="${escHtml(tip)}">` +
         `<span class="cd-lan-badge">LAN</span>` +
@@ -137,9 +137,9 @@ function openClientDetailModal(vpnIp, name, opts = {}) {
     }
     if (vpnIp && admins.has(vpnIp)) {
       badges.push(
-        `<div class="cd-meta-line" title="Доступ к админке и AdGuard">` +
+        t("s.b3e548f894") +
         `<span class="cd-lan-badge">admin</span>` +
-        `<span class="cd-lan-desc">Админка / AdGuard</span></div>`
+        t("s.8426fb63b4")
       );
     }
     if (badges.length) {
@@ -206,7 +206,7 @@ function openClientDetailModal(vpnIp, name, opts = {}) {
       }
       openClientDetailModal(vpnIp, name, opts);
       renderClientsTable();
-      toast(enabled ? "LAN доступ включён" : "LAN доступ выключен", "ok");
+      toast(enabled ? t("clients.lan_on") : t("clients.lan_off"), "ok");
     };
   }
   const adminToggle = $("#client-detail-admin-access");
@@ -225,7 +225,7 @@ function openClientDetailModal(vpnIp, name, opts = {}) {
       if (data.policy) clientsSettings.access_policy = data.policy;
       openClientDetailModal(vpnIp, name, opts);
       renderClientsTable();
-      toast(enabled ? "Админ-доступ включён" : "Админ-доступ выключен", "ok");
+      toast(enabled ? t("clients.admin_on") : t("clients.admin_off"), "ok");
     };
   }
 
@@ -237,62 +237,62 @@ function openClientDetailModal(vpnIp, name, opts = {}) {
   const rate = rateLimitSummary(vpnIp);
 
   actions.innerHTML = [
-    cdGroup("Политика", [
+    cdGroup(t("common.policy"), [
       cdNavItem({
         id: "cd-routes",
         icon: CD_ICO.routes,
-        label: "Маршруты",
-        hint: "Домены и пресеты",
+        label: t("nav.routes"),
+        hint: t("clients.domains_presets"),
         badge: String(routesCount),
         badgeClass: routesCount ? "has-value" : "",
       }),
       cdNavItem({
         id: "cd-block",
         icon: CD_ICO.block,
-        label: "Блокировки",
-        hint: "Протоколы nDPI",
+        label: t("blocks.title"),
+        hint: t("blocks.ndpi"),
         badge: String(blockCount),
         badgeClass: blockCount ? "has-value is-warn" : "",
       }),
       cdNavItem({
         id: "cd-sites",
         icon: CD_ICO.sites,
-        label: "Сайты",
-        hint: "Блоклист доменов",
+        label: t("common.sites"),
+        hint: t("blocks.domain_list"),
         badge: String(siteCount),
         badgeClass: siteCount ? "has-value is-warn" : "",
       }),
       cdNavItem({
         id: "cd-rate",
         icon: CD_ICO.rate,
-        label: "Лимит",
-        hint: rate.limited ? `${rate.text} Mbit/s` : "Без ограничения",
+        label: t("common.limit"),
+        hint: rate.limited ? `${rate.text} Mbit/s` : t("clients.no_limit"),
         badge: rate.text,
         badgeClass: rate.limited ? "has-value is-accent" : "",
         extraClass: `rate-limit-open-btn${rate.limited ? " is-limited" : ""}`,
       }),
     ]),
-    cdGroup("Обзор", [
+    cdGroup(t("nav.overview"), [
       cdNavItem({
         id: "cd-top",
         icon: CD_ICO.top,
-        label: "Топ сайтов",
-        hint: "По трафику",
+        label: t("clients.top_sites"),
+        hint: t("traffic.by_amount"),
       }),
       cdNavItem({
         id: "cd-dest",
         icon: CD_ICO.dest,
-        label: "Адреса",
-        hint: "История dest",
+        label: t("common.addresses"),
+        hint: t("clients.dest_history"),
       }),
     ]),
     clientId
-      ? cdGroup("Доступ", [
+      ? cdGroup(t("common.access"), [
           cdNavItem({
             id: "cd-cfg",
             icon: CD_ICO.cfg,
-            label: "Конфиг",
-            hint: "Ссылка и QR",
+            label: t("common.config"),
+            hint: t("config.link_qr"),
           }),
         ])
       : "",
@@ -303,7 +303,7 @@ function openClientDetailModal(vpnIp, name, opts = {}) {
   if (danger) {
     danger.innerHTML =
       clientId && !reserved
-        ? `<button type="button" class="cd-danger-btn" id="cd-del">Удалить клиента</button>`
+        ? t("s.dbd503de5a")
         : "";
   }
 
@@ -336,8 +336,8 @@ async function loadLlmSettings() {
     if ($("#llm-model")) $("#llm-model").value = data.model || "";
     if ($("#llm-key-hint")) {
       $("#llm-key-hint").textContent = data.api_key_configured
-        ? "Ключ задан (зашифрован)."
-        : "Ключ не задан.";
+        ? t("llm.key_set")
+        : t("llm.key_missing");
     }
   } catch (err) {
     if ($("#llm-settings-status")) $("#llm-settings-status").textContent = err.message || String(err);
@@ -349,7 +349,7 @@ async function testLlmSettings() {
   const btn = $("#llm-settings-test");
   const status = $("#llm-settings-status");
   if (btn) btn.disabled = true;
-  if (status) status.textContent = "Проверяю LLM…";
+  if (status) status.textContent = t("llm.checking");
   try {
     await saveLlmSettings();
     const data = await api("/api/settings/llm/test", { method: "POST", body: "{}" });
@@ -357,7 +357,7 @@ async function testLlmSettings() {
     if (status) {
       status.textContent = data.ok
         ? ("OK · " + String(data.sample || "").replace(/\s+/g, " ").slice(0, 80))
-        : ("Ошибка · " + (data.error || "unknown"));
+        : (t("common.error_mid") + (data.error || "unknown"));
     }
   } catch (err) {
     if (status) status.textContent = err?.message || String(err);
@@ -375,14 +375,14 @@ async function saveLlmSettings(ev) {
   };
   if (keyInput && keyInput.value.trim()) body.api_key = keyInput.value.trim();
   try {
-    if (st) st.textContent = "Сохранение…";
+    if (st) st.textContent = t("common.saving_alt");
     const data = await api("/api/settings/llm", { method: "PUT", body: JSON.stringify(body) });
     if (keyInput) keyInput.value = "";
-    if (st) st.textContent = "Сохранено";
+    if (st) st.textContent = t("common.saved");
     if ($("#llm-key-hint")) {
       $("#llm-key-hint").textContent = data.api_key_configured
-        ? "Ключ задан (зашифрован)."
-        : "Ключ не задан.";
+        ? t("llm.key_set")
+        : t("llm.key_missing");
     }
   } catch (err) {
     if (st) st.textContent = err.message || String(err);

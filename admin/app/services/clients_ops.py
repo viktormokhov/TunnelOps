@@ -1,7 +1,10 @@
 """VPN clients CRUD, stats, and runtime toggles."""
+import contextvars
 import json
 import threading
 from pathlib import Path
+
+from app.i18n import t
 
 from app.clients import amnezia_clients as ac
 from app.clients import clients_config as cc
@@ -26,7 +29,7 @@ from .singbox_util import _sanitize_singbox_config
 
 def set_client_lan_access(vpn_ip: str, enabled: bool) -> dict:
     if not settings.enable_lan_access:
-        raise ValueError("LAN access feature is disabled (ENABLE_LAN_ACCESS=0)")
+        raise ValueError(t("err.lan_disabled"))
     ensure_admin_files()
     policy = ap.set_lan_for_client(_common.ADMIN_DIR, vpn_ip, enabled)
     step = _apply_access_policy(policy)
@@ -119,7 +122,7 @@ def suggest_client_route(vpn_ip: str, seed: str) -> dict:
     ensure_admin_files()
     vpn_ip = (vpn_ip or "").strip()
     if not vpn_ip or not cc.IP_RE.match(vpn_ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     routing = rc.read_routing(_common.ADMIN_DIR)
     known = [r["domain"] for r in routing.get("domain_routes", [])]
     try:
@@ -157,10 +160,10 @@ def clear_client_stats(vpn_ip: str, scope: str = "all") -> dict:
     ensure_admin_files()
     vpn_ip = (vpn_ip or "").strip()
     if not vpn_ip or not cc.IP_RE.match(vpn_ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
     scope = (scope or "all").strip().lower()
     if scope not in _CLEAR_SCOPES:
-        raise ValueError(f"scope must be one of: {', '.join(sorted(_CLEAR_SCOPES))}")
+        raise ValueError(t("err.scope", scopes=", ".join(sorted(_CLEAR_SCOPES))))
 
     cleared: dict[str, dict[str, int]] = {}
     if scope in ("sites", "all"):
@@ -180,8 +183,6 @@ def clear_client_stats(vpn_ip: str, scope: str = "all") -> dict:
 
 def apply_disabled_runtime(disabled: list[str]) -> dict:
     """Apply client on/off fast: iptables now, sing-box reload in background."""
-    import threading
-
     ensure_admin_files()
     results: list[str] = []
     stored = cc.read_clients_file(_common.ADMIN_DIR)
@@ -207,7 +208,7 @@ def apply_disabled_runtime(disabled: list[str]) -> dict:
         encoding="utf-8",
     )
     results.append(f"disabled: {len(disabled)}")
-    results.append("sing-box: reload…")
+    results.append(t("apply.singbox_reload"))
 
     def _bg() -> None:
         try:
@@ -216,7 +217,7 @@ def apply_disabled_runtime(disabled: list[str]) -> dict:
         except Exception:
             pass
 
-    threading.Thread(target=_bg, daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(_bg,), daemon=True).start()
     return {
         "ok": "OK" in msg or msg.startswith("iptables disabled: OK"),
         "steps": results,
@@ -227,7 +228,7 @@ def set_client_enabled(vpn_ip: str, enabled: bool) -> dict:
     ensure_admin_files()
     vpn_ip = (vpn_ip or "").strip()
     if not vpn_ip:
-        raise ValueError("vpn_ip is required")
+        raise ValueError(t("err.vpn_ip_required"))
 
     stored = cc.read_clients_file(_common.ADMIN_DIR)
     disabled = set(cc.read_disabled(_common.ADMIN_DIR))
@@ -313,7 +314,7 @@ def create_vpn_client(name: str, tunnel_type: str = "amnezia") -> dict:
     protos = pcfg.read_protocols(_common.ADMIN_DIR)
     if tunnel_type in ("wireguard", "wg", "plain"):
         if not (protos.get("wireguard") or {}).get("enabled"):
-            raise ValueError("Включите WireGuard в Настройки → Протоколы")
+            raise ValueError(t("clients.enable_wg_settings"))
         from app.clients import wg_clients as wgc
 
         cc._amnezia_cache_at = 0.0
@@ -325,7 +326,7 @@ def create_vpn_client(name: str, tunnel_type: str = "amnezia") -> dict:
             clear_client_stats(vpn_ip, scope="all")
         return result
     if not (protos.get("amnezia") or {}).get("enabled"):
-        raise ValueError("Включите AmneziaWG в Настройки → Протоколы")
+        raise ValueError(t("clients.enable_awg_settings"))
     return create_amnezia_client(name)
 
 
@@ -358,7 +359,7 @@ def purge_deleted_client_data(vpn_ip: str) -> dict:
     ensure_admin_files()
     vpn_ip = (vpn_ip or "").strip()
     if not vpn_ip or not cc.IP_RE.match(vpn_ip):
-        raise ValueError("invalid vpn_ip")
+        raise ValueError(t("err.vpn_ip"))
 
     stored = cc.read_clients_file(_common.ADMIN_DIR)
     before = {

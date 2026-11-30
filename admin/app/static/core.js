@@ -79,7 +79,7 @@ let siteBlockModalList = [];
 
 const ROUTE_LABELS = {
   direct: "Direct",
-  "": "По умолчанию",
+  "": t("common.default"),
 };
 
 const BUILTIN_EXITS = [];
@@ -127,7 +127,7 @@ function todayIso() {
 }
 
 window.routeLabel = function routeLabel(route) {
-  if (!route) return "По умолчанию";
+  if (!route) return t("common.default");
   const fromRouting = (routingSettings.exits || []).find((ex) => ex.id === route);
   if (fromRouting) return fromRouting.label;
   const fromDashboard = (dashboardData?.exits || []).find((ex) => ex.id === route);
@@ -197,14 +197,11 @@ function renderColFilterTh(tableId, key, label, facets, selected, onChange) {
   return `<th data-col-filter="${key}">
     <div class="th-filter">
       <span>${label}</span>
-      <button type="button" class="col-filter-btn${active}" data-table="${tableId}" data-filter="${key}" aria-label="Фильтр: ${label}">${FILTER_ICON}</button>
+      <button type="button" class="col-filter-btn${active}" data-table="${tableId}" data-filter="${key}${t("s.80a31863fa")}${label}">${FILTER_ICON}</button>
     </div>
     <div class="col-filter-popover hidden" data-table="${tableId}" data-filter="${key}">
       <div class="col-filter-actions">
-        <button type="button" data-action="all" data-table="${tableId}" data-filter="${key}">Все</button>
-        <button type="button" data-action="none" data-table="${tableId}" data-filter="${key}">Сброс</button>
-      </div>
-      ${(facets || []).map((item) => {
+        <button type="button" data-action="all" data-table="${tableId}" data-filter="${key}${t("s.bdd74e1d5f")}${tableId}" data-filter="${key}${t("s.81bfba8b90")}${(facets || []).map((item) => {
         const value = escHtml(item.value);
         const display = escHtml(item.label || item.value);
         const checked = selected.has(item.value) ? "checked" : "";
@@ -323,18 +320,18 @@ function effectiveRoutingLive(opts = {}) {
 function renderRoutingHead() {
   const row = $("#routing-head-row");
   row.innerHTML =
-    "<th>Время (MSK)</th>" +
-    renderColFilterTh("routing-table", "client", "Клиент", routingFacets.client, routingColFilters.client) +
+    t("s.12c39f2bef") +
+    renderColFilterTh("routing-table", "client", t("common.client"), routingFacets.client, routingColFilters.client) +
     renderColFilterTh(
       "routing-table",
       "source_real",
-      "IP клиента",
+      t("clients.ip"),
       routingFacets.source_real?.length ? routingFacets.source_real : routingFacets.source_vpn,
       routingColFilters.source_real,
     ) +
-    "<th>Назначение</th><th>DNS</th>" +
-    renderColFilterTh("routing-table", "type", "Тип", routingFacets.type, routingColFilters.type) +
-    renderColFilterTh("routing-table", "route", "Маршрут", routingFacets.route, routingColFilters.route);
+    t("s.7321673fa9") +
+    renderColFilterTh("routing-table", "type", t("common.type"), routingFacets.type, routingColFilters.type) +
+    renderColFilterTh("routing-table", "route", t("common.route"), routingFacets.route, routingColFilters.route);
   bindColFilterHeaders("routing-table", (key, value, checked) => {
     if (value !== undefined) {
       if (checked) routingColFilters[key].add(value);
@@ -349,20 +346,20 @@ function clientsColumnLabel() {
   const all = clientsSettings.clients || [];
   const total = all.length;
   const filtered = all.filter(clientMatchesFilters).length;
-  if (!total) return "Клиент (0)";
-  if (filtered === total) return `Клиент (${total})`;
-  return `Клиент (${filtered}/${total})`;
+  if (!total) return t("clients.count_zero");
+  if (filtered === total) return `${t("clients.count_open")}${total})`;
+  return `${t("clients.count_open")}${filtered}/${total})`;
 }
 
 function renderClientsHead() {
   const row = $("#clients-head-row");
   row.innerHTML =
     renderColFilterTh("clients-table", "amnezia", clientsColumnLabel(), buildClientsFacets("amnezia"), clientsColFilters.amnezia) +
-    "<th>Тип</th>" +
+    t("s.c4c5b5f482") +
     "<th>Handshake</th>" +
     renderColFilterTh("clients-table", "vpn_ip", "VPN IP", buildClientsFacets("vpn_ip"), clientsColFilters.vpn_ip) +
-    renderColFilterTh("clients-table", "real_ip", "Реальный IP", buildClientsFacets("real_ip"), clientsColFilters.real_ip) +
-    "<th>Статус</th>";
+    renderColFilterTh("clients-table", "real_ip", t("clients.real_ip"), buildClientsFacets("real_ip"), clientsColFilters.real_ip) +
+    t("s.ec6e93dceb");
   bindColFilterHeaders("clients-table", (key, value, checked) => {
     if (value !== undefined) {
       if (checked) clientsColFilters[key].add(value);
@@ -393,7 +390,7 @@ function sortTrafficClients(clients) {
   const dir = trafficClientSort.dir === "asc" ? 1 : -1;
   return [...clients].sort((a, b) => {
     if (key === "client") {
-      return dir * String(a.name || "").localeCompare(String(b.name || ""), "ru");
+      return dir * String(a.name || "").localeCompare(String(b.name || ""), uiSortLocale());
     }
     if (key === "vpn_ip") {
       return dir * String(a.vpn_ip || "").localeCompare(String(b.vpn_ip || ""), "en", { numeric: true });
@@ -406,14 +403,14 @@ function sortTrafficClients(clients) {
 
 function renderTrafficHeads() {
   $("#traffic-interfaces-head").innerHTML =
-    renderColFilterTh("traffic-interfaces-table", "iface", "Интерфейс", buildTrafficIfaceFacets(), trafficIfaceFilters) +
-    "<th>↓ Получено</th><th>↑ Отправлено</th><th>Всего</th>";
+    renderColFilterTh("traffic-interfaces-table", "iface", t("common.iface"), buildTrafficIfaceFacets(), trafficIfaceFilters) +
+    t("s.6258026693");
   $("#traffic-clients-head").innerHTML =
-    renderColFilterTh("traffic-clients-table", "client", "Клиент", buildTrafficClientFacets(), trafficClientFilters) +
+    renderColFilterTh("traffic-clients-table", "client", t("common.client"), buildTrafficClientFacets(), trafficClientFilters) +
     `<th class="th-sortable" data-sort="vpn_ip">VPN IP${trafficSortMark("vpn_ip")}</th>` +
-    `<th class="th-sortable" data-sort="rx">↓ Получено${trafficSortMark("rx")}</th>` +
-    `<th class="th-sortable" data-sort="tx">↑ Отправлено${trafficSortMark("tx")}</th>` +
-    `<th class="th-sortable" data-sort="total">Всего${trafficSortMark("total")}</th>`;
+    `${t("s.bf65eb9663")}${trafficSortMark("rx")}</th>` +
+    `${t("s.a0ed30e746")}${trafficSortMark("tx")}</th>` +
+    `${t("s.a444e99677")}${trafficSortMark("total")}</th>`;
   $$("#traffic-clients-head .th-sortable").forEach((th) => {
     th.addEventListener("click", () => {
       const key = th.dataset.sort;
@@ -445,7 +442,7 @@ function renderTrafficHeads() {
 
 function tunnelStatusBadge(status) {
   if (!status || !status.up) {
-    return '<span class="tunnel-status down">нет</span>';
+    return t("dash.tunnel_down_html");
   }
   const hs = status.latest_handshake ? escHtml(status.latest_handshake) : "up";
   const title = [status.latest_handshake, status.endpoint].filter(Boolean).join(" · ");
@@ -462,20 +459,20 @@ function formatBytes(n) {
 }
 
 function formatHandshakeAge(sec) {
-  if (sec == null || sec === undefined) return { text: "нет", cls: "off" };
+  if (sec == null || sec === undefined) return { text: t("time.none"), cls: "off" };
   if (sec <= 180) {
-    if (sec < 60) return { text: `${sec} с`, cls: "ok" };
-    return { text: `${Math.floor(sec / 60)} мин`, cls: "ok" };
+    if (sec < 60) return { text: `${sec}${t("time.sp_sec")}`, cls: "ok" };
+    return { text: `${Math.floor(sec / 60)}${t("time.sp_min")}`, cls: "ok" };
   }
-  if (sec < 3600) return { text: `${Math.floor(sec / 60)} мин`, cls: "stale" };
-  if (sec < 86400) return { text: `${Math.floor(sec / 3600)} ч`, cls: "stale" };
-  return { text: `${Math.floor(sec / 86400)} д`, cls: "stale" };
+  if (sec < 3600) return { text: `${Math.floor(sec / 60)}${t("time.sp_min")}`, cls: "stale" };
+  if (sec < 86400) return { text: `${Math.floor(sec / 3600)}${t("time.sp_hour")}`, cls: "stale" };
+  return { text: `${Math.floor(sec / 86400)}${t("time.sp_day")}`, cls: "stale" };
 }
 
 function formatHandshakeTimestamp(unix) {
   if (!unix) return "";
   try {
-    return new Date(unix * 1000).toLocaleString("ru-RU", {
+    return new Date(unix * 1000).toLocaleString(uiLocale(), {
       day: "2-digit",
       month: "2-digit",
       year: "2-digit",
@@ -489,16 +486,16 @@ function formatHandshakeTimestamp(unix) {
 
 function renderHandshakeCell(ageSec, unix) {
   const hs = formatHandshakeAge(ageSec);
-  if (hs.text !== "нет") {
+  if (hs.text !== t("time.none")) {
     const ts = formatHandshakeTimestamp(unix);
-    const title = ts ? `Последний handshake: ${ts}` : "";
+    const title = ts ? `${t("s.ab8dd13345")}${ts}` : "";
     return `<span class="handshake-age ${hs.cls}"${title ? ` title="${escHtml(title)}"` : ""}>${hs.text}</span>`;
   }
   if (unix) {
     const ts = formatHandshakeTimestamp(unix);
-    return `<span class="handshake-age off" title="Последний handshake: ${escHtml(ts)}">нет · ${escHtml(ts)}</span>`;
+    return `${t("s.5f47165ebd")}${escHtml(ts)}${t("s.4aa0b453af")}${escHtml(ts)}</span>`;
   }
-  return '<span class="handshake-age off">нет</span>';
+  return t("time.none_html");
 }
 
 function renderClientRealIpCell(row) {
@@ -509,13 +506,10 @@ function renderClientRealIpCell(row) {
   if (age != null && age !== undefined) {
     const hs = formatHandshakeAge(age);
     const ts = formatHandshakeTimestamp(row.latest_handshake_unix);
-    const title = ts ? `Последний handshake: ${ts}` : "";
-    return `<span class="client-real-offline"${title ? ` title="${escHtml(title)}"` : ""}>
-      <span class="muted">нет</span>
-      <span class="handshake-age ${hs.cls}">${escHtml(hs.text)} назад</span>
-    </span>`;
+    const title = ts ? `${t("s.ab8dd13345")}${ts}` : "";
+    return `<span class="client-real-offline"${title ? ` title="${escHtml(title)}"` : ""}${t("s.46c19bbfd9")}${hs.cls}">${escHtml(hs.text)}${t("s.4aacc94960")}`;
   }
-  return '<span class="muted">нет handshake</span>';
+  return t("time.no_handshake_html");
 }
 
 const TF_ICONS = {
@@ -667,8 +661,8 @@ function renderGatewayInner(opts) {
   } = opts;
   const liveCls = isLive ? " is-active" : "";
   const peersMeta = isLive
-    ? `${onlineCount} peer${onlineCount === 1 ? "" : "s"} онлайн`
-    : `${clientCount} peer${clientCount === 1 ? "" : "s"} в пуле`;
+    ? `${onlineCount} peer${onlineCount === 1 ? "" : "s"}${t("dash.online_suf")}`
+    : `${clientCount} peer${clientCount === 1 ? "" : "s"}${t("dash.pool_suf")}`;
   const exitMeta = exitsTotal
     ? `${exitsHealthy}/${exitsTotal} exit OK · default ${defaultExitLabel}`
     : "exit: —";
@@ -689,27 +683,9 @@ function renderGatewayInner(opts) {
       <span class="tf-gw-layer-meta${isLive ? "" : " muted-meta"}">${escHtml(peersMeta)}</span>
     </div>
     ${tfGwConnector()}
-    <div class="tf-gw-layer tf-gw-route tf-gw-singbox${liveCls}">
-      <span class="tf-gw-layer-name">sing-box · policy</span>
-      <div class="tf-gw-policy">
-        <div class="tf-gw-policy-line tf-gw-policy-tunnel">
-          <span class="tf-gw-policy-tag tunnel"><i class="dot tunnel"></i>туннель</span>
-          <span class="tf-gw-policy-match">geo-blocked · IP CIDR · domain · client routes</span>
-          <span class="tf-gw-policy-count">${escHtml(policyCounts)}</span>
-          <span class="tf-gw-policy-dest">→ exit (${escHtml(defaultExitLabel)})</span>
-        </div>
-        <div class="tf-gw-policy-line tf-gw-policy-direct">
-          <span class="tf-gw-policy-tag direct"><i class="dot direct"></i>direct</span>
-          <span class="tf-gw-policy-match">.ru / .su / .рф и остальное</span>
-          <span class="tf-gw-policy-dest">→ интернет напрямую</span>
-        </div>
-      </div>
-    </div>
-    ${tfGwConnector()}
-    <div class="tf-gw-layer tf-gw-tun${liveCls}">
-      <span class="tf-gw-layer-name">tun0</span>
-      <span class="tf-gw-layer-desc">только туннельный трафик</span>
-      <span class="tf-gw-layer-meta${isLive ? "" : " muted-meta"}">${escHtml(exitMeta)}</span>
+    <div class="tf-gw-layer tf-gw-route tf-gw-singbox${liveCls}${t("s.5c57bb0e6a")}${escHtml(policyCounts)}</span>
+          <span class="tf-gw-policy-dest">→ exit (${escHtml(defaultExitLabel)}${t("s.728fd1848a")}${tfGwConnector()}
+    <div class="tf-gw-layer tf-gw-tun${liveCls}${t("s.0355f4906a")}${isLive ? "" : " muted-meta"}">${escHtml(exitMeta)}</span>
     </div>
     <span class="tf-node-badge${isLive ? " live" : ""}" style="margin-top:0.45rem;align-self:center">${escHtml(trafficHint)}</span>
   </div>`;
@@ -729,8 +705,8 @@ function renderTrafficFlow(data) {
   const intensity = trafficFlowIntensity(totalTraffic, onlineClients.length);
   const isLive = onlineClients.length > 0;
   const trafficHint = totalTraffic
-    ? `↓↑ ${formatBytes(totalTraffic)} за день`
-    : "трафик за день: —";
+    ? `↓↑ ${formatBytes(totalTraffic)}${t("dash.today_suf")}`
+    : t("dash.traffic_today_empty");
 
   const exitUsage = {};
   clients.forEach((row) => {
@@ -749,7 +725,7 @@ function renderTrafficFlow(data) {
     const dotCls = routeBadgeClass(ex.id);
     const statusCls = ex.healthy ? "ok" : "bad";
     const statusText = ex.healthy ? "OK" : "down";
-    const usersHint = users ? `${users} клиент.` : "";
+    const usersHint = users ? t("plural.clients_short", { n: users }) : "";
     const chipColor = exitColor(ex.id) || ex.color || "";
     return `<div class="tf-exit-chip tf-route-${ex.id}${active ? " is-active" : ""}${isDefault ? " is-default" : ""}${ex.healthy === false ? " is-down" : ""}"${chipColor ? ` style="--exit-color:${escHtml(chipColor)};border-color:${escHtml(chipColor)}"` : ""}>
       <span class="tf-exit-name">${escHtml(ex.label || routeLabel(ex.id))}</span>
@@ -765,12 +741,8 @@ function renderTrafficFlow(data) {
         <div class="tf-node-icon">${TF_ICONS.clients}</div>
         <div class="tf-node-label">VPN</div>
         <div class="tf-node-sublabel">AWG · awg0</div>
-        <span class="tf-node-badge${isLive ? " live" : ""}">${onlineClients.length} / ${clients.length} онлайн</span>
-      </div>
-      <div class="tf-link tf-link-in">${tfLinkSvg("in")}</div>
-      <div class="tf-node tf-node-gateway${isLive ? " is-live" : ""}">
-        <div class="tf-node-label">Шлюз · Enter</div>
-        ${renderGatewayInner({
+        <span class="tf-node-badge${isLive ? " live" : ""}">${onlineClients.length} / ${clients.length}${t("s.8d4d7e2104")}${tfLinkSvg("in")}</div>
+      <div class="tf-node tf-node-gateway${isLive ? " is-live" : ""}${t("s.b55864070e")}${renderGatewayInner({
           isLive,
           onlineCount: onlineClients.length,
           clientCount: clients.length,
@@ -787,12 +759,7 @@ function renderTrafficFlow(data) {
       </div>
       <div class="tf-link tf-link-merge">${tfLinkSvg("merge")}</div>
       <div class="tf-node tf-node-internet${isLive ? " is-live" : ""}">
-        <div class="tf-node-icon">${TF_ICONS.internet}</div>
-        <div class="tf-node-label">Интернет</div>
-        <div class="tf-node-sublabel">tunnel + direct</div>
-      </div>
-    </div>
-    <svg class="tf-direct-bypass-svg" aria-hidden="true">${tfDirectBypassMarkup(isLive)}</svg>
+        <div class="tf-node-icon">${TF_ICONS.internet}${t("s.d11dfb9ceb")}${tfDirectBypassMarkup(isLive)}</svg>
   </div>`;
 
   tfBypassLastPath = "";
@@ -801,9 +768,9 @@ function renderTrafficFlow(data) {
   if (legend) {
     const defLabel = escHtml(routeLabel(defaultExit));
     legend.innerHTML =
-      `<span class="tf-legend-item"><span class="tf-legend-dot" style="background:var(--accent)"></span> вход WG</span>` +
-      `<span class="tf-legend-item"><span class="tf-legend-dot" style="background:var(--tunnel)"></span> geo/cidr/domain → туннель</span>` +
-      `<span class="tf-legend-item"><span class="tf-legend-dot" style="background:var(--direct)"></span> остальное → direct</span>` +
+      t("s.ba7e22139f") +
+      t("s.d84f614276") +
+      t("s.b48a4d3fe6") +
       `<span class="muted">default exit: ${defLabel}</span>`;
   }
 }
@@ -812,7 +779,7 @@ function renderDashboardExits(exits) {
   const tbody = $("#dashboard-exits-body");
   if (!tbody) return;
   if (!exits.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="muted">Нет выходных нод</td></tr>';
+    tbody.innerHTML = t("s.f9d88d7d74");
     return;
   }
   tbody.innerHTML = exits.map((ex) => {
@@ -844,15 +811,10 @@ function renderDashboardExits(exits) {
       ? '<span class="health-pill ok health-pill-sm">OK</span>'
       : '<span class="health-pill bad health-pill-sm">down</span>';
     const failClosed = ex.unhealthy_routing
-      ? ' <span class="health-pill bad health-pill-sm" title="Туннельный трафик: reject">fc</span>'
+      ? t("s.299480c8b3")
       : "";
     const rowClass = ex.healthy ? "" : "is-down";
-    return `<tr class="${rowClass}">
-      <td data-label="Нода"><span class="exit-node-name">${escHtml(ex.label)}</span> <code class="exit-node-iface">${escHtml(ex.interface)}</code></td>
-      <td data-label="Тип"><span class="exit-proto-badge">${escHtml(protoLabel)}</span></td>
-      <td data-label="Порт"><code>${escHtml(port)}</code></td>
-      <td data-label="Транспорт"><code>${escHtml(transport)}</code></td>
-      <td data-label="Статус">${status}${failClosed}</td>
+    return `<tr class="${rowClass}${t("s.a3ce6f9061")}${escHtml(ex.label)}</span> <code class="exit-node-iface">${escHtml(ex.interface)}${t("s.701db445fc")}${escHtml(protoLabel)}${t("s.54e0bc3fb1")}${escHtml(port)}${t("s.9d01ebf4aa")}${escHtml(transport)}${t("s.21147787c6")}${status}${failClosed}</td>
       <td data-label="Handshake"><span class="handshake-age ${hs.cls}">${escHtml(hs.text)}</span></td>
       <td data-label="Endpoint"><code class="exit-node-endpoint">${endpoint}</code></td>
     </tr>`;
@@ -865,7 +827,7 @@ function fillRouteTestClients(clients) {
   const rows = (clients || dashboardData?.clients || clientsSettings.clients || []).filter((r) => r.vpn_ip);
   const prev = (sel?.dataset.selectedValue ?? sel?.value ?? "");
   if (sel) {
-    sel.innerHTML = ['<option value="">Без клиента (глобально)</option>']
+    sel.innerHTML = [t("routes.no_client_opt")]
       .concat(rows.map((r) => {
         const name = r.name || r.display_name || r.amnezia_name || r.vpn_ip;
         return `<option value="${escHtml(r.vpn_ip)}">${escHtml(name)} · ${escHtml(r.vpn_ip)}</option>`;
@@ -879,9 +841,9 @@ function fillRouteTestClients(clients) {
   const currentRow = rows.find((r) => r.vpn_ip === current);
   const label = currentRow
     ? `${currentRow.name || currentRow.display_name || currentRow.amnezia_name || current} · ${current}`
-    : "Без клиента (глобально)";
+    : t("routes.no_client");
   const items = [
-    { value: "", name: "Без клиента (глобально)", meta: "глобальные правила", type: "" },
+    { value: "", name: t("routes.no_client"), meta: t("routes.global_rules_lower"), type: "" },
     ...rows.map((r) => ({
       value: r.vpn_ip,
       name: r.name || r.display_name || r.amnezia_name || r.vpn_ip,
@@ -955,30 +917,15 @@ function renderRouteTestResult(data) {
   }
   const cls = routeBadgeClass(data.route);
   const label = escHtml(data.route_label || data.route || "—");
-  const client = data.vpn_ip ? `<code>${escHtml(data.vpn_ip)}</code>` : "глобально";
+  const client = data.vpn_ip ? `<code>${escHtml(data.vpn_ip)}</code>` : t("common.globally");
   const outbound = data.outbound ? `<code>${escHtml(data.outbound)}</code>` : "—";
   const reason = escHtml(data.reason || "");
   box.classList.remove("hidden");
-  box.innerHTML = `<div class="route-test-rows">
-      <div class="route-test-row">
-        <span class="route-test-label">Маршрут</span>
-        <span class="route-test-value"><span class="route-badge ${cls}">${label}</span></span>
-      </div>
-      <div class="route-test-row">
-        <span class="route-test-label">Домен</span>
-        <span class="route-test-value"><strong>${escHtml(data.domain)}</strong></span>
-      </div>
-      <div class="route-test-row">
-        <span class="route-test-label">Клиент</span>
-        <span class="route-test-value">${client}</span>
+  box.innerHTML = `${t("s.08f8e8f44d")}${cls}">${label}${t("s.64556df1a7")}${escHtml(data.domain)}${t("s.ed29bc257b")}${client}</span>
       </div>
       <div class="route-test-row">
         <span class="route-test-label">Outbound</span>
-        <span class="route-test-value">${outbound}</span>
-      </div>
-      <div class="route-test-row">
-        <span class="route-test-label">Правило</span>
-        <span class="route-test-value">${reason}</span>
+        <span class="route-test-value">${outbound}${t("s.a3d91974de")}${reason}</span>
       </div>
     </div>`;
 }
@@ -989,10 +936,10 @@ function formatUptime(sec) {
   const days = Math.floor(s / 86400);
   const hours = Math.floor((s % 86400) / 3600);
   const mins = Math.floor((s % 3600) / 60);
-  if (days > 0) return `${days}д ${hours}ч`;
-  if (hours > 0) return `${hours}ч ${mins}м`;
-  if (mins > 0) return `${mins}м`;
-  return `${s}с`;
+  if (days > 0) return `${days}${t("time.day_sp")}${hours}${t("time.hour_suf")}`;
+  if (hours > 0) return `${hours}${t("time.hour_sp")}${mins}${t("time.min_suf")}`;
+  if (mins > 0) return `${mins}${t("time.min_suf")}`;
+  return `${s}${t("time.sec_suf")}`;
 }
 
 function containerDisplayName(name) {
@@ -1009,7 +956,7 @@ function renderSystemHealth(health) {
   const summary = $("#health-summary");
   if (!grid) return;
   if (!health) {
-    grid.innerHTML = '<p class="hint">Нет данных о сервере</p>';
+    grid.innerHTML = t("health.no_server");
     if (summary) summary.textContent = "";
     return;
   }
@@ -1025,10 +972,10 @@ function renderSystemHealth(health) {
       ? ` · nDPI ${ndpi.loaded ? "ok" : (ndpi.status || "down")}`
       : "";
     summary.textContent =
-      `контейнеры ${health.containers_running || 0}/${health.containers_total || 0} · ` +
+      `${t("health.containers_sp")}${health.containers_running || 0}/${health.containers_total || 0} · ` +
       `exit ${health.exits_healthy || 0}/${health.exits_total || 0}` +
       ndpiBit +
-      (disk ? ` · диск ${disk.used_percent}%` : "");
+      (disk ? `${t("common.disk_mid")}${disk.used_percent}%` : "");
   }
 
   const containerCards = containers.map((c) => {
@@ -1041,13 +988,13 @@ function renderSystemHealth(health) {
     const metaParts = [];
     if (version) metaParts.push(version);
     if (ok) metaParts.push(`uptime ${formatUptime(c.uptime_sec)}`);
-    else if (c.status === "missing") metaParts.push("контейнер не запущен");
+    else if (c.status === "missing") metaParts.push(t("apply.container_down"));
     else metaParts.push(String(c.status || "down"));
     let verPill = "";
     if (update === true && latest) {
-      verPill = `<span class="health-pill warn health-pill-sm" title="Доступна ${escHtml(latest)}">обновить → ${escHtml(latest)}</span>`;
+      verPill = `${t("s.0e4ef76766")}${escHtml(latest)}${t("s.7f710db38e")}${escHtml(latest)}</span>`;
     } else if (update === false && version) {
-      verPill = `<span class="health-pill ok health-pill-sm">актуально</span>`;
+      verPill = t("s.c07af7823b");
     } else if (latest && version) {
       verPill = `<span class="health-pill health-pill-sm" title="latest ${escHtml(latest)}">latest ${escHtml(latest)}</span>`;
     }
@@ -1078,29 +1025,23 @@ function renderSystemHealth(health) {
   let diskCard = "";
   if (disk) {
     const warn = Number(disk.used_percent) >= 85;
-    diskCard = `<div class="health-item health-${warn ? "warn" : "ok"} health-item-wide">
-      <div class="health-item-top">
-        <span class="health-item-title">Диск</span>
-        <span class="health-pill ${warn ? "warn" : "ok"} health-pill-sm">${escHtml(String(disk.used_percent))}%</span>
+    diskCard = `<div class="health-item health-${warn ? "warn" : "ok"}${t("s.3960184b85")}${warn ? "warn" : "ok"} health-pill-sm">${escHtml(String(disk.used_percent))}%</span>
       </div>
       <div class="health-meter" aria-hidden="true"><span style="width:${Math.min(100, Number(disk.used_percent) || 0)}%"></span></div>
-      <div class="health-item-meta">${escHtml(formatBytes(disk.used_bytes))} / ${escHtml(formatBytes(disk.total_bytes))} · свободно ${escHtml(formatBytes(disk.free_bytes))}</div>
+      <div class="health-item-meta">${escHtml(formatBytes(disk.used_bytes))} / ${escHtml(formatBytes(disk.total_bytes))}${t("common.free_mid")}${escHtml(formatBytes(disk.free_bytes))}</div>
     </div>`;
   }
 
   let logsCard = "";
   if (logs.length) {
     const top = logs.slice(0, 8).map((row) => {
-      const mtime = row.mtime ? new Date(row.mtime).toLocaleString("ru-RU") : "";
+      const mtime = row.mtime ? new Date(row.mtime).toLocaleString(uiLocale()) : "";
       return `<li>
         <span class="health-log-name" title="${escHtml(row.path || row.name)}">${escHtml(row.name)}</span>
         <span class="health-log-meta">${mtime ? escHtml(mtime) + " · " : ""}<strong>${escHtml(formatBytes(row.size_bytes))}</strong></span>
       </li>`;
     }).join("");
-    logsCard = `<div class="health-item health-neutral health-item-wide">
-      <div class="health-item-top">
-        <span class="health-item-title">Логи и данные</span>
-        <span class="health-pill health-pill-sm">${logs.length}</span>
+    logsCard = `${t("s.87b2c5a754")}${logs.length}</span>
       </div>
       <ul class="health-log-list">${top}</ul>
     </div>`;
@@ -1120,9 +1061,9 @@ function renderSystemHealth(health) {
     if (ndpi.protocols) metaParts.push(`${ndpi.protocols} proto`);
     let verPill = "";
     if (update === true && latest) {
-      verPill = `<span class="health-pill warn health-pill-sm" title="Пересоберите: install-ndpi.sh">обновить → ${escHtml(latest)}</span>`;
+      verPill = `${t("s.05b8cea988")}${escHtml(latest)}</span>`;
     } else if (update === false && version) {
-      verPill = `<span class="health-pill ok health-pill-sm">актуально</span>`;
+      verPill = t("s.c07af7823b");
     } else if (latest && version) {
       verPill = `<span class="health-pill health-pill-sm" title="upstream ${escHtml(latest)}">upstream ${escHtml(latest)}</span>`;
     }
@@ -1131,17 +1072,17 @@ function renderSystemHealth(health) {
         <span class="health-item-title">nDPI</span>
         <span class="health-pill ${tone} health-pill-sm">${escHtml(status)}</span>
       </div>
-      <div class="health-item-meta">${escHtml(metaParts.join(" · ") || "модуль xt_ndpi")}</div>
+      <div class="health-item-meta">${escHtml(metaParts.join(" · ") || t("s.cd658201bc"))}</div>
       ${verPill ? `<div class="health-item-ver">${verPill}</div>` : ""}
       <code class="health-item-code">${escHtml(ndpi.module_path || ndpi.name || "xt_ndpi")}</code>
     </div>`;
   }
 
   grid.innerHTML =
-    `<div class="health-section"><div class="health-section-title">Контейнеры</div><div class="health-section-grid">${containerCards || '<p class="hint">Нет данных</p>'}</div></div>` +
-    `<div class="health-section"><div class="health-section-title">Host</div><div class="health-section-grid">${ndpiCard || '<p class="hint">nDPI: нет данных</p>'}</div></div>` +
-    `<div class="health-section"><div class="health-section-title">Exit-туннели</div><div class="health-section-grid">${exitCards || '<p class="hint">Нет exit</p>'}</div></div>` +
-    `<div class="health-section"><div class="health-section-title">Ресурсы</div><div class="health-section-grid">${diskCard}${logsCard}</div></div>`;
+    `${t("s.d3dd0fa96d")}${containerCards || t("s.7054a812cc")}</div></div>` +
+    `<div class="health-section"><div class="health-section-title">Host</div><div class="health-section-grid">${ndpiCard || t("s.8bc4b2611d")}</div></div>` +
+    `${t("s.f014ee64e0")}${exitCards || t("s.d4d4d1df63")}</div></div>` +
+    `${t("s.35df5d4db3")}${diskCard}${logsCard}</div></div>`;
 }
 
 async function loadSystemHealth() {
@@ -1160,11 +1101,11 @@ async function loadDashboard() {
   updateRouteLegend();
   fillRouteTestClients(data.clients || []);
   const updated = data.updated_at
-    ? new Date(data.updated_at).toLocaleString("ru-RU")
+    ? new Date(data.updated_at).toLocaleString(uiLocale())
     : "—";
   const hint = $("#dashboard-updated");
   if (hint) {
-    hint.textContent = `Обновлено: ${updated} · ноды ${data.exits_healthy || 0}/${data.exits_total || 0} OK · клиентов ${data.clients_count || 0}`;
+    hint.textContent = `${t("common.updated")}${updated}${t("common.nodes_mid")}${data.exits_healthy || 0}/${data.exits_total || 0}${t("dash.clients_ok_mid")}${data.clients_count || 0}`;
   }
 }
 
@@ -1173,7 +1114,7 @@ async function runRouteTest(event) {
   const domain = $("#route-test-domain")?.value.trim();
   const vpnIp = $("#route-test-client")?.value.trim();
   if (!domain) {
-    showError("Укажите домен для теста маршрута");
+    showError(t("routes.need_domain"));
     return;
   }
   const button = event.submitter || $("#route-test-form button[type='submit']");
@@ -1186,7 +1127,7 @@ async function runRouteTest(event) {
       renderRouteTestResult(data);
     } catch (err) {
       renderRouteTestResult(null);
-      showError(`Тест маршрута: ${err.message || err}`);
+      showError(`${t("s.38642cdaf1")}${err.message || err}`);
     }
   });
 }

@@ -1,5 +1,6 @@
 """Provision / delete runners for SSH-installed AmneziaWG exit nodes."""
 
+import contextvars
 import random
 import shlex
 import threading
@@ -7,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from app.i18n import t
 from app.exits import exit_jobs as ej
 from app.exits import exit_remote_conf as erc
 from app.exits import exit_secrets as es
@@ -80,34 +82,34 @@ _enter_lock = threading.Lock()
 def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
     exit_id = str(body.get("id", "")).strip().lower()
     if not rc.ID_RE.match(exit_id):
-        raise ValueError("invalid id (slug: a-z, 0-9, _ -, 2-31 chars, starts with a letter)")
+        raise ValueError(t("err.exit_id_slug"))
     if exit_id in rc.builtin_exits():
-        raise ValueError(f"id {exit_id!r} is reserved")
+        raise ValueError(t("err.exit_id_reserved", exit_id=exit_id))
     if str(body.get("os", "")).strip().lower() != "ubuntu":
-        raise ValueError("only os=ubuntu is supported")
+        raise ValueError(t("err.os_ubuntu"))
     host = str(body.get("ssh_host", "")).strip()
     if not host or any(c.isspace() for c in host):
-        raise ValueError("ssh_host required")
+        raise ValueError(t("err.ssh_host_required"))
     user = str(body.get("ssh_user") or "root").strip()
     try:
         ssh_port = int(body.get("ssh_port") or 22)
     except (TypeError, ValueError):
-        raise ValueError("invalid ssh_port") from None
+        raise ValueError(t("err.ssh_port")) from None
     if not 1 <= ssh_port <= 65535:
-        raise ValueError("invalid ssh_port")
+        raise ValueError(t("err.ssh_port"))
     auth_mode = str(body.get("auth_mode", "")).strip().lower()
     key = (body.get("ssh_private_key") or "").strip() or None
     password = body.get("ssh_password") or None
     if auth_mode == "key":
         if not key:
-            raise ValueError("ssh_private_key required for auth_mode=key")
+            raise ValueError(t("err.ssh_key_required"))
         password = None
     elif auth_mode == "password":
         if not password:
-            raise ValueError("ssh_password required for auth_mode=password")
+            raise ValueError(t("err.ssh_password_required"))
         key = None
     else:
-        raise ValueError("auth_mode must be 'key' or 'password'")
+        raise ValueError(t("err.auth_mode"))
     protocol = str(body.get("protocol") or "awg").strip().lower() or "awg"
     if protocol in ("wg",):
         protocol = "wireguard"
@@ -115,7 +117,7 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         protocol = "awg"
     allowed_proto = {"awg", "wireguard", "vless-reality"}
     if protocol not in allowed_proto:
-        raise ValueError(f"unsupported protocol {protocol!r}")
+        raise ValueError(t("err.protocol", protocol=protocol))
     raw_port = body.get("listen_port")
     if raw_port in (None, ""):
         listen_port = 443 if protocol == "vless-reality" else random.randint(40000, 50000)
@@ -123,9 +125,9 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         try:
             listen_port = int(raw_port)
         except (TypeError, ValueError):
-            raise ValueError("invalid listen_port") from None
+            raise ValueError(t("err.listen_port")) from None
         if not 1 <= listen_port <= 65535:
-            raise ValueError("listen_port must be 1-65535")
+            raise ValueError(t("err.listen_port_range"))
     label = str(body.get("label", "")).strip() or exit_id
     ddns = bool(body.get("ddns"))
     ddns_hostname = str(body.get("ddns_hostname") or "").strip().lower().rstrip(".")
@@ -137,7 +139,7 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         if ddns_provider == "duckdns":
             eddns.duckdns_subdomain(ddns_hostname)
         elif ddns_provider not in ("none", "external"):
-            raise ValueError("ddns_provider must be duckdns or external")
+            raise ValueError(t("err.ddns_provider"))
     else:
         ddns_hostname = ""
         ddns_token = None
@@ -307,7 +309,7 @@ def enter_public_ip() -> str:
             return ip
     except Exception:
         pass
-    raise RuntimeError("set ENTER_PUBLIC_IP or Protocols → endpoint (public IPv4)")
+    raise RuntimeError(t("err.enter_public_ip"))
 
 def _container(exit_id: str) -> str:
     return f"exit-{exit_id}"
@@ -465,7 +467,7 @@ def remote_teardown(
     transport: str | None = None,
 ) -> None:
     if not rc.ID_RE.match(exit_id):
-        raise ValueError("invalid exit id")
+        raise ValueError(t("err.exit_id"))
     names = " ".join(_also_remove_containers(exit_id))
     dirs = " ".join(_also_remove_data_dirs(exit_id))
     lines = [
@@ -720,10 +722,10 @@ def start_provision_job(admin_dir: Path, body: dict[str, Any], *, background: bo
     exit_id = data["id"]
     with _start_lock:
         if ej.find_active_job_for_exit(admin_dir, exit_id):
-            raise ValueError(f"active job already exists for {exit_id!r}")
+            raise ValueError(t("err.exit_job_active", exit_id=exit_id))
         routing = rc.read_routing(admin_dir)
         if any(r.get("id") == exit_id for r in routing.get("custom_exits", [])):
-            raise ValueError(f"exit {exit_id!r} already exists")
+            raise ValueError(t("err.exit_exists", exit_id=exit_id))
         secrets = {k: v for k, v in data.items() if k not in ("id", "label")}
         secrets["label"] = data["label"]
         secrets["subnet_n"] = _allocate_n(admin_dir, routing)
@@ -736,7 +738,9 @@ def start_provision_job(admin_dir: Path, body: dict[str, Any], *, background: bo
         )
     if background:
         threading.Thread(
-            target=run_provision, args=(admin_dir, job["id"], exit_id), daemon=True
+            target=contextvars.copy_context().run,
+            args=(run_provision, admin_dir, job["id"], exit_id),
+            daemon=True,
         ).start()
     else:
         run_provision(admin_dir, job["id"], exit_id)
@@ -907,15 +911,17 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
                 return
             _rollback_failed_ready("VLESS check failed")
             raise RuntimeError(
-                f"нет рабочего VLESS на {endpoint} ({outbound}) за {HANDSHAKE_TIMEOUT_SEC}с — откат "
-                "(проверьте Reality/SNI/версию sing-box/firewall)"
+                t(
+                    "exit.vless_handshake",
+                    endpoint=endpoint,
+                    outbound=outbound,
+                    sec=HANDSHAKE_TIMEOUT_SEC,
+                )
             )
         if wait_handshake(f"awg-exit-{exit_id}", log):
             return
         _rollback_failed_ready("handshake failed")
-        raise RuntimeError(
-            f"нет handshake за {HANDSHAKE_TIMEOUT_SEC}с — откат (проверьте UDP/endpoint/NAT)"
-        )
+        raise RuntimeError(t("exit.awg_handshake", sec=HANDSHAKE_TIMEOUT_SEC))
 
     def s_advice() -> None:
         from . import exit_advice as ea
@@ -986,19 +992,21 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
 def start_delete_job(admin_dir: Path, exit_id: str, *, background: bool = True) -> dict[str, Any]:
     exit_id = str(exit_id).strip().lower()
     if not rc.ID_RE.match(exit_id):
-        raise ValueError("invalid id")
+        raise ValueError(t("err.exit_id_invalid"))
     with _start_lock:
         if ej.find_active_job_for_exit(admin_dir, exit_id):
-            raise ValueError(f"active job already exists for {exit_id!r}")
+            raise ValueError(t("err.exit_job_active", exit_id=exit_id))
         routing = rc.read_routing(admin_dir)
         in_routing = any(r.get("id") == exit_id for r in routing.get("custom_exits", []))
         if not in_routing and es.load_secrets(admin_dir, exit_id) is None:
-            raise ValueError(f"exit {exit_id!r} not found")
+            raise ValueError(t("err.exit_not_found", exit_id=exit_id))
         steps = DELETE_STEPS if es.load_secrets(admin_dir, exit_id) else [("enter_teardown", "Remove enter-node tunnel")]
         job = ej.create_job(admin_dir, type="delete", exit_id=exit_id, step_ids=steps)
     if background:
         threading.Thread(
-            target=run_delete, args=(admin_dir, job["id"], exit_id), daemon=True
+            target=contextvars.copy_context().run,
+            args=(run_delete, admin_dir, job["id"], exit_id),
+            daemon=True,
         ).start()
     else:
         run_delete(admin_dir, job["id"], exit_id)

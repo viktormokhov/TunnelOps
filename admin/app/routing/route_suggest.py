@@ -13,6 +13,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from app.config.settings import settings
+from app.i18n import get_lang, t
 
 
 _SO_BINDTODEVICE = 25
@@ -23,25 +24,21 @@ def humanize_llm_error(raw: str) -> str:
     text = (raw or "").strip()
     low = text.lower()
     if "access denied by security policy" in low:
-        return (
-            "Провайдер LLM отклонил запрос по политике безопасности "
-            "(часто из‑за региона сервера). Запросы к LLM идут через выходную ноду — "
-            "проверьте туннель exit."
-        )
+        return t("llm.security_policy")
     if "401" in low or "unauthorized" in low or "invalid api" in low:
         if "openrouter" in low and "sk-or-" in low:
-            return "Неверный API key: для OpenRouter нужен ключ вида sk-or-…"
-        return "Неверный API key LLM"
+            return t("llm.bad_openrouter")
+        return t("llm.bad_key")
     if "429" in low or "rate limit" in low:
-        return "Лимит запросов LLM — подождите и повторите"
+        return t("llm.rate_limit")
     if "timed out" in low or "timeout" in low:
-        return "Таймаут ответа LLM"
+        return t("llm.timeout")
     m = re.search(r'"error"\s*:\s*"([^"]+)"', text)
     if m:
         return f"LLM: {m.group(1)}"
     if text.startswith("HTTP "):
         return f"LLM: {text.split(chr(10), 1)[0][:120]}"
-    return f"LLM: {text[:160]}" if text else "LLM: неизвестная ошибка"
+    return f"LLM: {text[:160]}" if text else t("llm.unknown")
 
 
 class _ExitHTTPSConnection(http.client.HTTPSConnection):
@@ -75,14 +72,14 @@ _HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
 def normalize_seed(seed: str) -> str:
     raw = (seed or "").strip()
     if not raw:
-        raise ValueError("seed is required")
+        raise ValueError(t("err.seed_required"))
     if "://" not in raw:
         raw = "http://" + raw
     host = (urlparse(raw).hostname or "").strip().lower().rstrip(".")
     if host.startswith("www."):
         host = host[4:]
     if not host or " " in host or not _HOST_RE.match(host) or "." not in host:
-        raise ValueError("invalid seed")
+        raise ValueError(t("err.invalid_seed"))
     return host
 
 
@@ -231,9 +228,9 @@ def call_llm(
     base = (creds.get("api_base") or settings.llm_api_base or "").strip().rstrip("/")
     model = (creds.get("model") or settings.llm_model or "").strip() or "gpt-4.1-mini"
     if not key:
-        return None, "нет API key"
+        return None, t("llm.no_key")
     if not base:
-        return None, "нет API base"
+        return None, t("llm.no_base")
     payload: dict[str, Any] = {
         "model": model,
         "temperature": temperature,
@@ -264,7 +261,7 @@ def call_llm(
         msg = body["choices"][0]["message"]
         text = _llm_message_text(msg)
         if not text:
-            return None, "пустой content в ответе LLM"
+            return None, t("llm.empty")
         return text, None
     except urllib.error.HTTPError as exc:
         detail = ""
@@ -333,7 +330,9 @@ def suggest_routes(
                 "content": (
                     "Return ONLY JSON object with keys domains (array of strings), "
                     "cidrs (array of strings), notes (string). "
-                    "notes must be short Russian (1-2 sentences). "
+                    "notes must be short "
+                    + ("English" if get_lang() == "en" else "Russian")
+                    + " (1-2 sentences). "
                     "Do not invent hosts or networks outside the provided facts; "
                     "you may filter or group candidates."
                 ),

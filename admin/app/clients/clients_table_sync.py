@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.i18n import t
 from app.clients import clients_config as cc
 
 IP_RE = cc.IP_RE
@@ -51,7 +52,7 @@ def replace_peer_ip(conf: str, public_key: str, new_ip: str) -> str:
     )
     updated, count = peer_re.subn(rf"\1AllowedIPs = {new_ip}/32", conf, count=1)
     if count != 1:
-        raise ValueError(f"peer not found in awg0.conf: {public_key[:12]}...")
+        raise ValueError(t("err.peer_conf", prefix=public_key[:12]))
     return updated
 
 

@@ -27,7 +27,7 @@ const EXIT_ADVICE_CAT = {
   audit: "Audit",
   general: "Misc",
 };
-const EXIT_ADVICE_PRI = { high: "высокий", medium: "средний", low: "низкий" };
+const EXIT_ADVICE_PRI = { high: t("priority.high"), medium: t("priority.medium"), low: t("priority.low") };
 let exitJobPollTimer = null;
 
 function syncExitProtocolOptions() {
@@ -54,8 +54,8 @@ function syncExitRealityFields() {
   const meta = $("#exit-add-modal-meta");
   if (meta) {
     meta.textContent = isVless
-      ? "Ubuntu VPS · VLESS + Reality по SSH"
-      : "Ubuntu VPS · AmneziaWG / WireGuard по SSH";
+      ? t("exit.os_vless")
+      : t("exit.os_both");
   }
   if (!isVless) return;
   const preset = $("#exit-add-reality-preset")?.value || "www.cloudflare.com";
@@ -117,14 +117,21 @@ function resetExitJobAdvice() {
   if (wrap) wrap.open = true;
 }
 
+function localizeJobError(msg) {
+  const raw = String(msg || "");
+  if (raw === "interrupted (admin restarted)" || raw === "прервано (админка перезапущена)") return t("apply.interrupted_error");
+  if (raw === "FAIL (interrupted — admin restarted)" || raw === "FAIL (прервано — админка перезапущена)") return t("apply.interrupted_line");
+  return raw;
+}
+
 function renderExitJob(job) {
   const panel = $("#exit-job-modal");
   if (!panel) return;
   openExitJobModal();
   const title = $("#exit-job-title");
-  if (title) title.textContent = job.type === "delete" ? `Удаление: ${job.exit_id || ""}` : `Установка: ${job.exit_id || ""}`;
+  if (title) title.textContent = job.type === "delete" ? `${t("exit.job_delete")}${job.exit_id || ""}` : `${t("exit.job_install")}${job.exit_id || ""}`;
   const st = document.getElementById("exit-job-status");
-  if (st) st.textContent = job.status === "done" ? "Готово" : job.status === "error" ? "Ошибка" : "В процессе…";
+  if (st) st.textContent = job.status === "done" ? t("common.done") : job.status === "error" ? t("common.error") : t("common.in_progress");
   const steps = $("#exit-job-steps");
   if (steps) {
     steps.innerHTML = (job.steps || []).map((s) => {
@@ -134,7 +141,7 @@ function renderExitJob(job) {
     }).join("");
   }
   const lines = [...(job.log_tail || [])];
-  if (job.status === "error" && job.error) lines.push(`ERROR: ${job.error}`);
+  if (job.status === "error" && job.error) lines.push(`ERROR: ${localizeJobError(job.error)}`);
   const log = $("#exit-job-log");
   if (log) { log.textContent = lines.join("\n"); log.scrollTop = log.scrollHeight; }
   const logWrap = document.getElementById("exit-job-log-wrap");
@@ -157,7 +164,7 @@ function renderExitJob(job) {
       if (meta) {
         const src = rec.source === "llm" ? "LLM" : "fallback";
         const warn = rec.warning ? ` · ${rec.warning}` : "";
-        meta.textContent = `${items.length} пунктов · ${src}${warn}`;
+        meta.textContent = `${items.length}${t("exit.items_mid")}${src}${warn}`;
       }
       if (chips) {
         chips.innerHTML = digest.map((c) =>
@@ -169,7 +176,7 @@ function renderExitJob(job) {
       list.innerHTML = sorted.map((it) => {
         const pri = escHtml(it.priority || "medium");
         const cat = escHtml(EXIT_ADVICE_CAT[it.category] || it.category || "Misc");
-        const priLabel = escHtml(EXIT_ADVICE_PRI[it.priority] || it.priority || "средний");
+        const priLabel = escHtml(EXIT_ADVICE_PRI[it.priority] || it.priority || t("priority.medium"));
         return `<li data-priority="${pri}">
           <div class="exit-job-advice-row">
             <span class="exit-job-pri" data-priority="${pri}">${priLabel}</span>
@@ -204,10 +211,10 @@ async function pollExitJob(jobId, failures = 0) {
   } else if (job.status === "done") {
     if (typeof loadRoutingSettings === "function") await loadRoutingSettings();
   } else if (job.error) {
-    if (typeof showError === "function") showError(job.error);
+    if (typeof showError === "function") showError(localizeJobError(job.error));
     if (typeof loadRoutingSettings === "function") await loadRoutingSettings();
     if (job.type === "delete" && /secrets missing/.test(job.error)
-        && confirm("Для этого сервера нет SSH-данных (ручной exit). Убрать его только из списка (потребуется «Сохранить»)?")) {
+        && confirm(t("exit.delete_manual_confirm"))) {
       removeCustomExitLocal(job.exit_id);
     }
   }
@@ -217,7 +224,7 @@ async function startExitProvision() {
   const id = ($("#exit-add-id")?.value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
   const auth = $("#exit-add-auth-mode")?.value || "key";
   if (!id || !($("#exit-add-ssh-host")?.value || "").trim()) {
-    const msg = "Нужны id и SSH host";
+    const msg = t("exit.need_id_host");
     if (err) { err.textContent = msg; err.classList.remove("hidden"); }
     else if (typeof showError === "function") showError(msg);
     return;
@@ -227,7 +234,7 @@ async function startExitProvision() {
   const protocol = ($("#exit-add-protocol")?.value || "awg");
   const allowed = new Set(["awg", "wireguard", "vless-reality"]);
   if (!allowed.has(protocol)) {
-    const msg = "Этот протокол пока недоступен";
+    const msg = t("proto.unavailable");
     if (err) { err.textContent = msg; err.classList.remove("hidden"); }
     else if (typeof showError === "function") showError(msg);
     return;
@@ -267,13 +274,13 @@ async function startExitProvision() {
     if (body.ddns_provider === "duckdns") {
       body.ddns_token = $("#exit-add-ddns-token")?.value || "";
       if (!body.ddns_hostname || !body.ddns_token) {
-        const msg = "Для DuckDNS нужны hostname и token";
+        const msg = t("exit.need_duckdns");
         if (err) { err.textContent = msg; err.classList.remove("hidden"); }
         else if (typeof showError === "function") showError(msg);
         return;
       }
     } else if (!body.ddns_hostname) {
-      const msg = "Укажите DDNS hostname";
+      const msg = t("exit.need_ddns_host");
       if (err) { err.textContent = msg; err.classList.remove("hidden"); }
       else if (typeof showError === "function") showError(msg);
       return;
@@ -287,13 +294,13 @@ async function startExitProvision() {
     closeExitAddModal();
     openExitJobModal();
     const title = document.getElementById("exit-job-title");
-    if (title) title.textContent = `Установка: ${id}`;
+    if (title) title.textContent = `${t("exit.job_install")}${id}`;
     const st0 = document.getElementById("exit-job-status");
-    if (st0) st0.textContent = "В процессе…";
+    if (st0) st0.textContent = t("common.in_progress");
     const steps = document.getElementById("exit-job-steps");
     if (steps) steps.innerHTML = "";
     const log = document.getElementById("exit-job-log");
-    if (log) log.textContent = "Запуск…";
+    if (log) log.textContent = t("common.starting");
     resetExitJobAdvice();
     await pollExitJob(res.job_id);
   } catch (e) {
@@ -306,18 +313,18 @@ async function startExitProvision() {
 }
 async function startExitDelete(id) {
   if (!id) return;
-  if (!confirm(`Удалить exit «${id}» на VPS и на enter-node?`)) return;
+  if (!confirm(`${t("exit.delete_prefix")}${id}${t("exit.delete_suffix")}`)) return;
   try {
     const res = await api(`/api/exits/${encodeURIComponent(id)}/delete`, { method: "POST", body: "{}" });
     openExitJobModal();
     const title = document.getElementById("exit-job-title");
-    if (title) title.textContent = `Удаление: ${id}`;
+    if (title) title.textContent = `${t("exit.job_delete")}${id}`;
     const st0 = document.getElementById("exit-job-status");
-    if (st0) st0.textContent = "В процессе…";
+    if (st0) st0.textContent = t("common.in_progress");
     const steps = document.getElementById("exit-job-steps");
     if (steps) steps.innerHTML = "";
     const log = document.getElementById("exit-job-log");
-    if (log) log.textContent = "Запуск…";
+    if (log) log.textContent = t("common.starting");
     resetExitJobAdvice();
     await pollExitJob(res.job_id);
   } catch (e) {
@@ -342,7 +349,7 @@ document.addEventListener("keydown", (e) => {
   }
   if ($("#exit-job-modal") && !$("#exit-job-modal").classList.contains("hidden")) {
     const st = (document.getElementById("exit-job-status")?.textContent || "");
-    if (st === "В процессе…") return;
+    if (st === t("common.in_progress")) return;
     closeExitJobModal();
   }
 });

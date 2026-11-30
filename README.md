@@ -19,10 +19,6 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard, мар
 |:-------------------:|:-----------:|
 | ![Домены](docs/screenshots/domains.png) | ![IP CIDR](docs/screenshots/ip-routes.png) |
 
-<p align="center">
-  <img src="docs/screenshots/settings.png" alt="Настройки TunnelOps" width="900">
-</p>
-
 ```
 Клиенты (AmneziaWG 3.x / WG — после включения плагина)
         │

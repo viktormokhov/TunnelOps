@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
+from app.i18n import t
 from app.exits import exit_tunnel as et
 from app.routing import routing_config as rc
 
@@ -56,17 +57,17 @@ def parse_endpoint(endpoint: str) -> tuple[str, int] | None:
 def normalize_ddns_hostname(raw: str) -> str:
     host = str(raw or "").strip().lower().rstrip(".")
     if not host or is_ip(host) or not _HOSTNAME_RE.match(host):
-        raise ValueError("ddns_hostname must be a DNS name (not an IP)")
+        raise ValueError(t("err.ddns_hostname"))
     return host
 
 
 def duckdns_subdomain(hostname: str) -> str:
     host = normalize_ddns_hostname(hostname)
     if not host.endswith(".duckdns.org"):
-        raise ValueError("DuckDNS hostname must end with .duckdns.org")
+        raise ValueError(t("err.duckdns_suffix"))
     sub = host[: -len(".duckdns.org")]
     if not sub or "." in sub:
-        raise ValueError("DuckDNS subdomain invalid")
+        raise ValueError(t("err.duckdns_subdomain"))
     return sub
 
 
@@ -109,7 +110,7 @@ def remote_setup_duckdns(client, *, hostname: str, token: str, log: LogFn) -> No
     sub = duckdns_subdomain(hostname)
     tok = str(token or "").strip()
     if not tok:
-        raise ValueError("ddns_token required for DuckDNS auto-setup")
+        raise ValueError(t("err.ddns_token"))
     body = (
         "#!/bin/sh\n"
         f'curl -fsS "https://www.duckdns.org/update?domains={sub}&token={tok}&ip=" '
