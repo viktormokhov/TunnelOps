@@ -346,6 +346,15 @@ def collect_allocated_vpn_ips(admin_dir: Path) -> set[str]:
                 allocated.add(vpn_ip)
     except Exception:
         pass
+    try:
+        from . import vless_clients as vc
+
+        for row in vc.read_clients(admin_dir):
+            vpn_ip = str(row.get("vpn_ip") or "").strip()
+            if IP_RE.match(vpn_ip):
+                allocated.add(vpn_ip)
+    except Exception:
+        pass
     return allocated
 
 

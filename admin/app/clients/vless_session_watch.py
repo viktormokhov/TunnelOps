@@ -1,7 +1,5 @@
 """Лимит одновременных VLESS-сессий через Clash API."""
 
-from __future__ import annotations
-
 import json
 import logging
 import threading

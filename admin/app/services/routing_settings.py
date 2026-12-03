@@ -19,15 +19,65 @@ def _write_traffic_policy(blocks: list[dict], disabled: list[str] | None = None)
     path.write_text(body, encoding="utf-8")
 
 
+def _enrich_rate_limits_for_vless(rate_limits: list[dict]) -> list[dict]:
+    """VLESS has no awg0 peer: shape by current public IP on the egress iface."""
+    try:
+        from app.clients import vless_clients as vc
+
+        vc._LIVE_AT = 0.0
+        presence = vc.live_presence_map(_common.ADMIN_DIR)
+        vless_by_ip = {
+            str(row.get("vpn_ip") or "").strip(): str(row.get("id") or "")
+            for row in vc.read_clients(_common.ADMIN_DIR)
+            if str(row.get("vpn_ip") or "").strip()
+        }
+    except Exception:
+        presence = {}
+        vless_by_ip = {}
+    out: list[dict] = []
+    for row in rate_limits or []:
+        if not isinstance(row, dict):
+            continue
+        item = dict(row)
+        vip = str(item.get("vpn_ip") or "").strip()
+        cid = vless_by_ip.get(vip)
+        if cid:
+            rip = str((presence.get(cid) or {}).get("real_ip") or "").strip()
+            if rip:
+                # tc filters use match_ip; keep vpn_ip as the UI/storage key.
+                item["match_ip"] = rip
+        out.append(item)
+    return out
+
+
+def _default_mark_iface(container: str) -> str:
+    try:
+        r = subprocess.run(
+            ["docker", "exec", container, "sh", "-c", "ip -4 route show default | awk '{print $5; exit}'"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        iface = (r.stdout or "").strip()
+        if iface and iface != "awg0":
+            return iface
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "eth0"
+
+
 def _write_traffic_rates(rate_limits: list[dict]) -> None:
-    script = tp.build_traffic_rates_script(rate_limits)
+    enriched = _enrich_rate_limits_for_vless(rate_limits)
+    script = tp.build_traffic_rates_script(enriched, mark_iface="eth0")
     (_common.ADMIN_DIR / "traffic-rates.sh").write_text(script, encoding="utf-8")
 
 
 def _apply_traffic_rates(rate_limits: list[dict]) -> str:
-    script = tp.build_traffic_rates_script(rate_limits)
-    _write_traffic_rates(rate_limits)
+    enriched = _enrich_rate_limits_for_vless(rate_limits)
     container = host_netns_container()
+    mark_iface = _default_mark_iface(container) if _docker_running(container) else "eth0"
+    script = tp.build_traffic_rates_script(enriched, mark_iface=mark_iface)
+    (_common.ADMIN_DIR / "traffic-rates.sh").write_text(script, encoding="utf-8")
     if not _docker_running(container):
         return f"traffic-rates: skip (no container {container})"
     try:
@@ -41,7 +91,7 @@ def _apply_traffic_rates(rate_limits: list[dict]) -> str:
         if r.returncode != 0:
             err = (r.stderr or r.stdout or "")[:200]
             return f"traffic-rates: {err}"
-        count = len(tp.normalize_rate_limits(rate_limits))
+        count = len(tp.normalize_rate_limits(enriched))
         tail = (r.stdout or "").strip().splitlines()
         msg = tail[-1] if tail else f"applied {count}"
         return f"traffic-rates: OK ({msg})"

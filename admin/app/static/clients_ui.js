@@ -11,6 +11,12 @@ function renderClientExitSelect(vpnIp) {
   return `<select class="client-exit-select" data-vpn="${escHtml(vpnIp)}${t("s.3781c411db")}${escHtml(current ? routeLabel(current) : defaultLabel)}">${opts.join("")}</select>`;
 }
 
+function clientPolicyKey(row) {
+  if (!row) return "";
+  if (row.tunnel_type === "vless") return row.client_id || "";
+  return row.vpn_ip || "";
+}
+
 function clientMatchesFilters(row) {
   if (clientsColFilters.amnezia.size) {
     const name = row.amnezia_name || row.display_name || "";
@@ -19,7 +25,7 @@ function clientMatchesFilters(row) {
   if (clientsColFilters.vpn_ip.size && !clientsColFilters.vpn_ip.has(row.vpn_ip || "")) return false;
   if (clientsColFilters.real_ip.size && !clientsColFilters.real_ip.has(row.real_ip || "")) return false;
   if (clientsColFilters.exit.size) {
-    const exit = clientExitsState.get(row.vpn_ip) || "";
+    const exit = clientExitsState.get(clientPolicyKey(row)) || "";
     if (!clientsColFilters.exit.has(exit)) return false;
   }
   return true;
@@ -187,47 +193,52 @@ window.renderClientsTable = function renderClientsTable() {
   renderClientsBody();
 }
 
-function clientPolicyFlagsHtml(vpnIp) {
-  if (!vpnIp) return "";
+function clientPolicyFlagsHtml(policyKey, { isVless = false } = {}) {
+  if (!policyKey) return "";
   const flags = [];
-  const blocks = clientBlocksState.get(vpnIp) || new Set();
+  const blocks = clientBlocksState.get(policyKey) || new Set();
   if (blocks.size) {
     const list = [...blocks].join(", ");
-    flags.push(`<span class="client-flag client-flag-ndpi" title="nDPI: ${escHtml(list)}">nDPI ${blocks.size}</span>`);
+    const label = isVless ? "blocks" : "nDPI";
+    flags.push(`<span class="client-flag client-flag-ndpi" title="${label}: ${escHtml(list)}">${label} ${blocks.size}</span>`);
   }
-  const sites = clientSiteBlocksState.get(vpnIp) || [];
+  const sites = clientSiteBlocksState.get(policyKey) || [];
   if (sites.length) {
     flags.push(`${t("s.fa5acacd23")}${escHtml(sites.join(", "))}">sites ${sites.length}</span>`);
   }
-  const exitId = clientExitsState.get(vpnIp) || "";
+  const exitId = clientExitsState.get(policyKey) || "";
   if (exitId) {
     const color = typeof exitColor === "function" ? (exitColor(exitId) || "") : "";
     const label = typeof routeLabel === "function" ? routeLabel(exitId) : exitId;
     const style = color ? ` style="--flag-color:${escHtml(color)}"` : "";
-    const allTraffic = typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(vpnIp);
+    const allTraffic = typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(policyKey);
     flags.push(
       `<span class="client-flag client-flag-exit${allTraffic ? " is-all" : ""}"${style} title="Exit: ${escHtml(label)}${allTraffic ? t("s.d6a3b8a2b5") : ""}">${escHtml(label)}${allTraffic ? " · all" : ""}</span>`
     );
-  } else if (typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(vpnIp)) {
+  } else if (typeof clientAllTrafficState !== "undefined" && clientAllTrafficState.has(policyKey)) {
     flags.push(t("s.1935420ffb"));
   }
-  const { text: rateText, limited } = rateLimitSummary(vpnIp);
-  if (limited) {
-    flags.push(`${t("s.c52cfe8fd8")}${escHtml(rateText)}</span>`);
+  if (!isVless) {
+    const { text: rateText, limited } = rateLimitSummary(policyKey);
+    if (limited) {
+      flags.push(`${t("s.c52cfe8fd8")}${escHtml(rateText)}</span>`);
+    }
   }
-  const routes = (window.clientRoutesState && window.clientRoutesState.get(vpnIp)) || [];
+  const routes = (window.clientRoutesState && window.clientRoutesState.get(policyKey)) || [];
   if (routes.length) {
     flags.push(`${t("s.591f2ab2b8")}${routes.length}">routes ${routes.length}</span>`);
   }
-  const policy = (typeof clientsSettings !== "undefined" && clientsSettings.access_policy) || {};
-  const lanFeature = !!(clientsSettings?.features?.lan_access);
-  const lanAllow = new Set(policy.lan_allow || (clientsSettings.lan_access || {}).allow || []);
-  if (lanFeature && lanAllow.has(vpnIp)) {
-    flags.push(t("s.2e6a532325"));
-  }
-  const adminIps = new Set(policy.admin_ips || []);
-  if (adminIps.has(vpnIp)) {
-    flags.push(t("s.11d4079456"));
+  if (!isVless) {
+    const policy = (typeof clientsSettings !== "undefined" && clientsSettings.access_policy) || {};
+    const lanFeature = !!(clientsSettings?.features?.lan_access);
+    const lanAllow = new Set(policy.lan_allow || (clientsSettings.lan_access || {}).allow || []);
+    if (lanFeature && lanAllow.has(policyKey)) {
+      flags.push(t("s.2e6a532325"));
+    }
+    const adminIps = new Set(policy.admin_ips || []);
+    if (adminIps.has(policyKey)) {
+      flags.push(t("s.11d4079456"));
+    }
   }
   if (!flags.length) return "";
   return `<span class="client-flags">${flags.join("")}</span>`;
@@ -241,32 +252,44 @@ function renderClientsBody() {
     return;
   }
   tbody.innerHTML = rows.map((row) => {
-    const enabled = row.vpn_ip ? clientEnabledState.get(row.vpn_ip) !== false : true;
-    const rowClass = enabled ? "" : "is-disabled";
     const isWg = row.tunnel_type === "wireguard";
     const isVless = row.tunnel_type === "vless";
+    const enableKey = isVless ? row.client_id : row.vpn_ip;
+    const enabled = enableKey ? clientEnabledState.get(enableKey) !== false : true;
+    const vlessCfg = clientProtocolCfg("vless_reality");
+    const vlessOff = isVless && !vlessCfg.enabled;
+    const rowClass = [
+      "client-row-clickable",
+      enabled ? "" : "is-disabled",
+      vlessOff ? "is-proto-offline" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const amPort = clientProtocolCfg("amnezia").listen_port || "—";
     const wgPort = clientProtocolCfg("wireguard").listen_port || "—";
-    const vlessPort = clientProtocolCfg("vless_reality").listen_port || "—";
+    const vlessPort = vlessCfg.listen_port || "—";
     const typePill = isVless
-      ? `<span class="health-pill health-pill-sm tunnel-vless" title="VLESS :${escHtml(String(vlessPort))}">VLESS</span>`
+      ? `<span class="health-pill health-pill-sm tunnel-vless${vlessOff ? " is-off" : ""}" title="VLESS :${escHtml(String(vlessPort))}${vlessOff ? " · off" : ""}">VLESS${vlessOff ? " · off" : ""}</span>`
       : isWg
       ? `<span class="health-pill health-pill-sm tunnel-wg" title="WireGuard :${escHtml(String(wgPort))}">WG</span>`
       : `<span class="health-pill health-pill-sm tunnel-awg" title="AmneziaWG :${escHtml(String(amPort))}">Amnezia</span>`;
-    const flags = clientPolicyFlagsHtml(row.vpn_ip);
+    const flags = clientPolicyFlagsHtml(enableKey, { isVless });
     const amnezia = row.amnezia_name
       ? `<span class="client-name-cell"><span class="client-name">${escHtml(row.amnezia_name)}</span>${flags}</span>`
       : `<span class="client-name-cell"><span class="muted">—</span>${flags}</span>`;
     const real = renderClientRealIpCell(row);
-    const handshake = renderHandshakeCell(row.handshake_age_sec, row.latest_handshake_unix);
-    const statusCell = row.vpn_ip
+    const handshake = vlessOff
+      ? `<span class="muted">${escHtml(t("clients.proto_off") || "протокол выключен")}</span>`
+      : renderHandshakeCell(row.handshake_age_sec, row.latest_handshake_unix);
+    const statusCell = enableKey
       ? `<label class="client-enabled-toggle" title="${enabled ? t("clients.is_on") : t("clients.is_off")}">
-          <input type="checkbox" class="ui-toggle client-enabled-check" data-vpn="${escHtml(row.vpn_ip)}" ${enabled ? "checked" : ""}>
+          <input type="checkbox" class="ui-toggle client-enabled-check" data-vpn="${escHtml(enableKey)}" data-tunnel="${isVless ? "vless" : ""}" ${enabled ? "checked" : ""}>
           <span class="toggle-ui"></span>
         </label>`
       : '<span class="muted">—</span>';
     const displayName = escHtml(row.display_name || row.amnezia_name || row.vpn_ip || "");
-    return `<tr class="${rowClass} client-row-clickable" data-vpn="${escHtml(row.vpn_ip || "")}" data-name="${displayName}" data-client-id="${escHtml(row.client_id || "")}" data-reserved="${row.reserved ? "1" : ""}${t("s.f7ab13c56a")}${amnezia}${t("s.0ae91a100a")}${typePill}</td>
+    const tunnel = escHtml(row.tunnel_type || "");
+    return `<tr class="${rowClass}" data-vpn="${escHtml(row.vpn_ip || "")}" data-name="${displayName}" data-client-id="${escHtml(row.client_id || "")}" data-tunnel="${tunnel}" data-reserved="${row.reserved ? "1" : ""}${t("s.f7ab13c56a")}${amnezia}${t("s.0ae91a100a")}${typePill}</td>
       <td data-label="Handshake">${handshake}</td>
       <td data-label="VPN IP"><code class="client-vpn-ip">${row.vpn_ip || "—"}${t("s.e5440b8324")}${real}${t("s.c6fa0d6147")}${statusCell}</td>
     </tr>`;
@@ -284,15 +307,27 @@ function renderClientsBody() {
       e.stopPropagation();
       const vpnIp = input.dataset.vpn;
       const enabled = input.checked;
+      if (input.dataset.tunnel === "vless" || isVlessPolicyKey(vpnIp)) {
+        clientEnabledState.set(vpnIp, enabled);
+        const tr = input.closest("tr");
+        tr?.classList.toggle("is-disabled", !enabled);
+        // Persist with the rest of client settings (apply → auth_user reject).
+        saveClientsSettings();
+        return;
+      }
       toggleClientEnabled(vpnIp, enabled, input);
     });
   });
   $$("tr.client-row-clickable", tbody).forEach((tr) => {
     tr.addEventListener("click", () => {
-      if (!tr.dataset.vpn) return;
-      openClientDetailModal(tr.dataset.vpn, tr.dataset.name, {
-        clientId: tr.dataset.clientId || "",
+      const clientId = tr.dataset.clientId || "";
+      const tunnel = tr.dataset.tunnel || "";
+      const vpnIp = tr.dataset.vpn || "";
+      if (!vpnIp && !(tunnel === "vless" && clientId)) return;
+      openClientDetailModal(vpnIp, tr.dataset.name, {
+        clientId,
         reserved: tr.dataset.reserved === "1",
+        tunnelType: tunnel,
       });
     });
   });
@@ -498,6 +533,7 @@ function collectAliasesFromTable() {
 
 function collectBlocksPayload() {
   return [...clientBlocksState.entries()]
+    .filter(([key]) => !isVlessPolicyKey(key))
     .map(([vpn_ip, protos]) => ({
       vpn_ip,
       protocols: [...protos].sort(),
@@ -508,6 +544,7 @@ function collectBlocksPayload() {
 
 function collectSiteBlocksPayload() {
   return [...clientSiteBlocksState.entries()]
+    .filter(([key]) => !isVlessPolicyKey(key))
     .map(([vpn_ip, domains]) => ({
       vpn_ip,
       domains: [...domains].sort(),
@@ -519,6 +556,7 @@ function collectSiteBlocksPayload() {
 function collectClientExitsPayload() {
   const ips = new Set([...clientExitsState.keys(), ...clientAllTrafficState]);
   return [...ips]
+    .filter((vpn_ip) => !isVlessPolicyKey(vpn_ip))
     .map((vpn_ip) => {
       const exit = clientExitsState.get(vpn_ip) || "";
       const all_traffic = clientAllTrafficState.has(vpn_ip);
@@ -529,6 +567,39 @@ function collectClientExitsPayload() {
     })
     .filter(Boolean)
     .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
+}
+
+function collectVlessPoliciesPayload() {
+  const ids = new Set();
+  for (const row of clientsSettings.clients || []) {
+    if (row.tunnel_type === "vless" && row.client_id) ids.add(row.client_id);
+  }
+  for (const key of clientExitsState.keys()) if (isVlessPolicyKey(key)) ids.add(key);
+  for (const key of clientSiteBlocksState.keys()) if (isVlessPolicyKey(key)) ids.add(key);
+  for (const key of clientAllTrafficState) if (isVlessPolicyKey(key)) ids.add(key);
+  for (const key of (window.clientRoutesState || new Map()).keys()) {
+    if (isVlessPolicyKey(key)) ids.add(key);
+  }
+  for (const key of clientEnabledState.keys()) if (isVlessPolicyKey(key)) ids.add(key);
+  return [...ids]
+    .map((client_id) => {
+      const row = (clientsSettings.clients || []).find((c) => c.client_id === client_id);
+      return {
+        client_id,
+        alias: row?.alias || "",
+        enabled: clientEnabledState.get(client_id) !== false,
+        exit: clientExitsState.get(client_id) || "",
+        all_traffic: clientAllTrafficState.has(client_id),
+        routes: [...(window.clientRoutesState?.get(client_id) || [])].map((r) => ({
+          route: r.route || r.exit || "",
+          domains: [...(r.domains || [])],
+          cidrs: [...(r.cidrs || [])],
+        })),
+        site_blocks: [...(clientSiteBlocksState.get(client_id) || [])],
+        blocks: [...(clientBlocksState.get(client_id) || [])],
+      };
+    })
+    .sort((a, b) => a.client_id.localeCompare(b.client_id));
 }
 
 function collectRateLimitsPayload() {
@@ -624,7 +695,7 @@ function openBlockModal(vpnIp, name) {
   blockModalVpn = vpnIp;
   blockModalSelection = new Set(clientBlocksState.get(vpnIp) || []);
   $("#block-modal-title").textContent = t("blocks.title");
-  $("#block-modal-subtitle").textContent = `${name} · ${vpnIp}`;
+  $("#block-modal-subtitle").textContent = vpnIp ? `${name} · ${vpnIp}` : String(name || "");
   $("#block-modal-search").value = "";
   renderBlockPresets();
   renderBlockModalGrid();
@@ -1302,14 +1373,20 @@ async function reissueClientConfig() {
     clientConfigModalId = data.client_id;
     showClientConfigInModal(data);
     await loadClientsSettings();
-    setPanelStatus("clients", `${t("config.reissued")}${data.client_name} → ${data.vpn_ip}`);
+    const who = data.vpn_ip || data.client_id || data.uuid || "";
+    setPanelStatus("clients", `${t("config.reissued")}${data.client_name}${who ? ` → ${who}` : ""}`);
   });
 }
 
 async function deleteAmneziaClient(button, clientId, name) {
   if (!clientId) return;
   const label = name || clientId.slice(0, 12);
-  if (!window.confirm(`${t("clients.delete_prefix")}${label}${t("clients.delete_amnezia_suffix")}`)) return;
+  const row = (clientsSettings.clients || []).find((r) => r.client_id === clientId);
+  const isVless = row?.tunnel_type === "vless";
+  const suffix = isVless
+    ? t("clients.delete_vless_suffix") || "» (VLESS)?\nURI перестанет работать, клиент будет удалён."
+    : t("clients.delete_amnezia_suffix");
+  if (!window.confirm(`${t("clients.delete_prefix")}${label}${suffix}`)) return;
   await withButtonSaving(button, async () => {
     try {
       const data = await api("/api/amnezia/clients/delete", {
@@ -1373,14 +1450,24 @@ async function saveClientsSettings() {
     const client_exits = collectClientExitsPayload();
     const client_routes = [];
     for (const [vpn_ip, rows] of (window.clientRoutesState || new Map()).entries()) {
+      if (isVlessPolicyKey(vpn_ip)) continue;
       for (const row of rows || []) {
         client_routes.push({ ...row, vpn_ip });
       }
     }
+    const vless_policies = collectVlessPoliciesPayload();
     const rate_limits = collectRateLimitsPayload();
     const data = await api("/api/clients", {
       method: "PUT",
-      body: JSON.stringify({ aliases, blocks, site_blocks, client_exits, client_routes, rate_limits }),
+      body: JSON.stringify({
+        aliases,
+        blocks,
+        site_blocks,
+        client_exits,
+        client_routes,
+        rate_limits,
+        vless_policies,
+      }),
     });
     if (!data) return;
     clientsSettings.clients = data.clients || clientsSettings.clients;

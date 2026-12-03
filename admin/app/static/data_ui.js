@@ -135,25 +135,34 @@ async function withButtonSaving(button, fn) {
   }
 }
 
+function isVlessPolicyKey(key) {
+  return /^c_[0-9a-f]{12}$/.test(String(key || ""));
+}
+
 function syncClientStateFromSettings() {
   clientBlocksState.clear();
   clientSiteBlocksState.clear();
   clientExitsState.clear();
   clientRateLimitsState.clear();
   clientEnabledState.clear();
+  window.clientRoutesState = new Map();
   for (const row of clientsSettings.clients || []) {
-    if (!row.vpn_ip) continue;
-    clientBlocksState.set(row.vpn_ip, new Set(row.blocked_protocols || []));
-    clientSiteBlocksState.set(row.vpn_ip, [...(row.blocked_sites || [])]);
-    clientExitsState.set(row.vpn_ip, row.client_exit || "");
-    if (Array.isArray(row.client_routes)) {
-      window.clientRoutesState.set(row.vpn_ip, row.client_routes);
+    const isVless = row.tunnel_type === "vless";
+    const key = isVless ? row.client_id : row.vpn_ip;
+    if (!key) continue;
+    clientBlocksState.set(key, new Set(row.blocked_protocols || []));
+    if (!isVless) {
+      clientRateLimitsState.set(key, {
+        download_mbit: row.rate_limit_download ?? "",
+        upload_mbit: row.rate_limit_upload ?? "",
+      });
     }
-    clientRateLimitsState.set(row.vpn_ip, {
-      download_mbit: row.rate_limit_download ?? "",
-      upload_mbit: row.rate_limit_upload ?? "",
-    });
-    clientEnabledState.set(row.vpn_ip, row.enabled !== false);
+    clientSiteBlocksState.set(key, [...(row.blocked_sites || [])]);
+    clientExitsState.set(key, row.client_exit || "");
+    if (Array.isArray(row.client_routes)) {
+      window.clientRoutesState.set(key, row.client_routes);
+    }
+    clientEnabledState.set(key, row.enabled !== false);
   }
   for (const block of clientsSettings.blocks || []) {
     if (block.vpn_ip) {
@@ -173,10 +182,12 @@ function syncClientStateFromSettings() {
   }
   for (const row of clientsSettings.clients || []) {
     if (row.vpn_ip && row.client_exit_all_traffic) clientAllTrafficState.add(row.vpn_ip);
+    if (row.tunnel_type === "vless" && row.client_id && row.client_exit_all_traffic) {
+      clientAllTrafficState.add(row.client_id);
+    }
   }
-  window.clientRoutesState = new Map();
   for (const row of clientsSettings.client_routes || []) {
-    if (!row.vpn_ip) continue;
+    if (!row.vpn_ip || isVlessPolicyKey(row.vpn_ip)) continue;
     const list = window.clientRoutesState.get(row.vpn_ip) || [];
     list.push(row);
     window.clientRoutesState.set(row.vpn_ip, list);

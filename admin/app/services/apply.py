@@ -277,6 +277,12 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
     client_route_rules = rc.build_client_route_rules(
         client_routes, routing, unhealthy_outbounds=unhealthy
     )
+    vless_policy_rules = vc.build_policy_rules(
+        vc.read_clients(_common.ADMIN_DIR),
+        routing,
+        cfg,
+        unhealthy_outbounds=unhealthy,
+    )
     admin_rules = (
         client_route_rules
         + client_exit_rules
@@ -287,11 +293,13 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
     site_block_rules = tp.build_site_block_rules(site_blocks)
     rules = cfg.setdefault("route", {}).get("rules", [])
     sniff_idx = next((i for i, rule in enumerate(rules) if rule.get("action") == "sniff"), 0)
+    # Amnezia rules stay source_ip_cidr-based; VLESS rules are auth_user-only.
     cfg["route"]["rules"] = (
         rules[: sniff_idx + 1]
         + disabled_rules
         + traffic_rules
         + site_block_rules
+        + vless_policy_rules
         + admin_rules
         + rules[sniff_idx + 1 :]
     )
@@ -303,6 +311,7 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
         f"traffic blocks: {len(traffic_rules)} · site blocks: {len(site_block_rules)} · "
         f"client routes: {len(client_route_rules)} · "
         f"client exits: {len(client_exits)} · "
+        f"vless policy: {len(vless_policy_rules)} · "
         f"rate limits: {len(rate_limits)}"
     )
     results.extend(_write_singbox_config(cfg))

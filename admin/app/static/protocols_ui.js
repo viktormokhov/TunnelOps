@@ -285,6 +285,7 @@ async function pollProtocolJob(jobId, { status, saveBtn } = {}) {
     renderProtocolsList();
     if (typeof syncExitProtocolOptions === "function") syncExitProtocolOptions();
     if (typeof syncClientGatedNav === "function") syncClientGatedNav();
+    if (typeof renderClientsTable === "function") renderClientsTable();
     if (!failed) {
       setTimeout(() => closeProtocolModal(), 1100);
     }
@@ -382,6 +383,7 @@ async function saveProtocolModal(ev) {
   renderProtocolsList();
   if (typeof syncExitProtocolOptions === "function") syncExitProtocolOptions();
   if (typeof syncClientGatedNav === "function") syncClientGatedNav();
+  if (typeof renderClientsTable === "function") renderClientsTable();
 
   if (data.job_id) {
     renderProtocolSteps(data.steps || [t("common.saved_applying")], { running: true });

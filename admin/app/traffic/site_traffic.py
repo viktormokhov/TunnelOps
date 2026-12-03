@@ -106,7 +106,14 @@ def ingest_site_traffic(admin_dir: Path, *, force: bool = False) -> int:
         if not conn_id:
             continue
         meta = conn.get("metadata") or {}
-        src = str(meta.get("sourceIP") or meta.get("sourceIp") or "").strip()
+        src_ip = str(meta.get("sourceIP") or meta.get("sourceIp") or "").strip()
+        user = str(meta.get("user") or "").strip()
+        inbound = str(meta.get("inbound") or meta.get("inboundName") or "").strip()
+        # VLESS: bucket by auth_user (client id). Amnezia/WG: by source VPN IP.
+        if user and (inbound == "vless-in" or user.startswith("c_")):
+            src = user
+        else:
+            src = src_ip
         site = _site_label(meta)
         if not src or not site:
             continue
@@ -191,11 +198,13 @@ def client_site_stats(
     daily = store.get("daily") or {}
     totals = _sum_period_bytes(daily, days=PERIODS[period], vpn_ip=vpn_ip)
 
-    name_map = {
-        row["vpn_ip"]: row.get("display_name") or row.get("amnezia_name") or row["vpn_ip"]
-        for row in cc.list_merged_clients(admin_dir)
-        if row.get("vpn_ip")
-    }
+    name_map: dict[str, str] = {}
+    for row in cc.list_merged_clients(admin_dir):
+        label = row.get("display_name") or row.get("amnezia_name") or row.get("vpn_ip") or row.get("client_id") or ""
+        if row.get("vpn_ip"):
+            name_map[row["vpn_ip"]] = label
+        if row.get("tunnel_type") == "vless" and row.get("client_id"):
+            name_map[row["client_id"]] = label
 
     clients_out: list[dict[str, Any]] = []
     for src in sorted(totals, key=lambda ip: (name_map.get(ip, ip).lower(), ip)):

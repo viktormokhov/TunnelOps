@@ -282,6 +282,15 @@ def normalize_rate_limits(items: list[Any]) -> list[dict[str, Any]]:
                 continue
             mbit = int(value) if value == int(value) else round(value, 1)
             row[key] = mbit
+        try:
+            fwmark = int(item.get("fwmark") or 0)
+        except (TypeError, ValueError):
+            fwmark = 0
+        if fwmark > 0:
+            row["fwmark"] = fwmark
+        match_ip = str(item.get("match_ip") or "").strip()
+        if match_ip and ip_re.match(match_ip):
+            row["match_ip"] = match_ip
         if "download_mbit" in row or "upload_mbit" in row:
             cleaned.append(row)
             seen.add(vpn_ip)
@@ -293,8 +302,14 @@ def rate_limits_by_vpn(limits: list[dict[str, Any]]) -> dict[str, dict[str, Any]
     return {row["vpn_ip"]: row for row in normalize_rate_limits(limits)}
 
 
-def build_traffic_rates_script(limits: list[dict[str, Any]], *, iface: str = "awg0", ifb: str = "ifb0") -> str:
-    """tc HTB на awg0: download=egress dst IP, upload=ingress via IFB по src IP."""
+def build_traffic_rates_script(
+    limits: list[dict[str, Any]],
+    *,
+    iface: str = "awg0",
+    ifb: str = "ifb0",
+    mark_iface: str = "",
+) -> str:
+    """tc HTB на awg0 по VPN IP; опционально fwmark на egress (VLESS без netns)."""
     rows = normalize_rate_limits(limits)
     lines = [
         "#!/bin/sh",
@@ -302,10 +317,14 @@ def build_traffic_rates_script(limits: list[dict[str, Any]], *, iface: str = "aw
         "set -e",
         f'IFACE="{iface}"',
         f'IFB="{ifb}"',
+        f'MARK_IFACE="{mark_iface}"',
         'tc qdisc del dev "$IFACE" root 2>/dev/null || true',
         'tc qdisc del dev "$IFACE" ingress 2>/dev/null || true',
         'tc qdisc del dev "$IFB" root 2>/dev/null || true',
         'ip link del "$IFB" 2>/dev/null || true',
+        'if [ -n "$MARK_IFACE" ] && [ "$MARK_IFACE" != "$IFACE" ]; then',
+        '  tc qdisc del dev "$MARK_IFACE" root 2>/dev/null || true',
+        'fi',
     ]
     if not rows:
         lines.append('echo "traffic-rates: no limits, shaping cleared"')
@@ -313,6 +332,7 @@ def build_traffic_rates_script(limits: list[dict[str, Any]], *, iface: str = "aw
 
     has_download = any("download_mbit" in row for row in rows)
     has_upload = any("upload_mbit" in row for row in rows)
+    has_mark = any(int(row.get("fwmark") or 0) > 0 or row.get("match_ip") for row in rows)
     lines.extend(
         [
             'ip link add "$IFB" type ifb 2>/dev/null || true',
@@ -332,23 +352,76 @@ def build_traffic_rates_script(limits: list[dict[str, Any]], *, iface: str = "aw
                 'tc class add dev "$IFB" parent 2:1 classid 2:998 htb rate 10gbit ceil 10gbit',
             ]
         )
+    if has_mark:
+        lines.extend(
+            [
+                'if [ -n "$MARK_IFACE" ]; then',
+                '  if [ "$MARK_IFACE" = "$IFACE" ]; then',
+                '    MARK_ROOT=1',
+                '  else',
+                '    tc qdisc add dev "$MARK_IFACE" root handle 3: htb default 999',
+                '    tc class add dev "$MARK_IFACE" parent 3: classid 3:1 htb rate 10gbit ceil 10gbit',
+                '    tc class add dev "$MARK_IFACE" parent 3:1 classid 3:999 htb rate 10gbit ceil 10gbit',
+                '    MARK_ROOT=3',
+                '  fi',
+                'fi',
+            ]
+        )
 
     for idx, row in enumerate(rows, start=10):
         vpn_ip = row["vpn_ip"]
+        match_ip = str(row.get("match_ip") or vpn_ip).strip() or vpn_ip
+        fwmark = int(row.get("fwmark") or 0)
+        on_mark_iface = bool(row.get("match_ip")) or fwmark > 0
         if "download_mbit" in row:
             rate = f"{row['download_mbit']}mbit"
-            lines.append(f'tc class add dev "$IFACE" parent 1:1 classid 1:{idx} htb rate {rate} ceil {rate}')
-            lines.append(
-                f'tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 '
-                f'match ip dst {vpn_ip}/32 flowid 1:{idx}'
-            )
+            if on_mark_iface:
+                lines.append('if [ -n "$MARK_IFACE" ]; then')
+                lines.append(
+                    f'  tc class add dev "$MARK_IFACE" parent ${{MARK_ROOT}}:1 classid ${{MARK_ROOT}}:{idx} '
+                    f"htb rate {rate} ceil {rate}"
+                )
+                if fwmark > 0:
+                    lines.append(
+                        f'  tc filter add dev "$MARK_IFACE" parent ${{MARK_ROOT}}: protocol ip prio 1 '
+                        f"handle {fwmark} fw flowid ${{MARK_ROOT}}:{idx}"
+                    )
+                else:
+                    lines.append(
+                        f'  tc filter add dev "$MARK_IFACE" parent ${{MARK_ROOT}}: protocol ip prio 1 u32 '
+                        f"match ip dst {match_ip}/32 flowid ${{MARK_ROOT}}:{idx}"
+                    )
+                lines.append("fi")
+            else:
+                lines.append(f'tc class add dev "$IFACE" parent 1:1 classid 1:{idx} htb rate {rate} ceil {rate}')
+                lines.append(
+                    f'tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 '
+                    f'match ip dst {vpn_ip}/32 flowid 1:{idx}'
+                )
         if "upload_mbit" in row:
             rate = f"{row['upload_mbit']}mbit"
-            lines.append(f'tc class add dev "$IFB" parent 2:1 classid 2:{idx} htb rate {rate} ceil {rate}')
-            lines.append(
-                f'tc filter add dev "$IFB" parent 2: protocol ip prio 1 u32 '
-                f'match ip src {vpn_ip}/32 flowid 2:{idx}'
-            )
+            if on_mark_iface and match_ip:
+                # Upload from VLESS client: public src IP on egress path (mirrored via IFB on MARK_IFACE).
+                lines.append('if [ -n "$MARK_IFACE" ]; then')
+                lines.append(
+                    '  tc qdisc add dev "$MARK_IFACE" handle fffe: ingress 2>/dev/null || true'
+                )
+                lines.append(
+                    '  tc filter add dev "$MARK_IFACE" parent fffe: protocol ip u32 match u32 0 0 '
+                    'action mirred egress redirect dev "$IFB" 2>/dev/null || true'
+                )
+                lines.append(f'tc class add dev "$IFB" parent 2:1 classid 2:{idx} htb rate {rate} ceil {rate}')
+                lines.append(
+                    f'tc filter add dev "$IFB" parent 2: protocol ip prio 1 u32 '
+                    f'match ip src {match_ip}/32 flowid 2:{idx}'
+                )
+                lines.append("fi")
+            else:
+                lines.append(f'tc class add dev "$IFB" parent 2:1 classid 2:{idx} htb rate {rate} ceil {rate}')
+                lines.append(
+                    f'tc filter add dev "$IFB" parent 2: protocol ip prio 1 u32 '
+                    f'match ip src {vpn_ip}/32 flowid 2:{idx}'
+                )
 
     lines.append(f'echo "traffic-rates: applied {len(rows)} client(s) on $IFACE"')
     return "\n".join(lines) + "\n"

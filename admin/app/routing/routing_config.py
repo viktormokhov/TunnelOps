@@ -543,9 +543,16 @@ def extract_tunnel_matchers(cfg: dict[str, Any], routing: dict[str, Any]) -> lis
     return templates
 
 
+_VLESS_AUTH_USER_RE = re.compile(r"^c_[0-9a-f]{12}$")
+
+
 def is_regeneratable_admin_rule(rule: dict[str, Any]) -> bool:
     """Rules written by admin apply_changes (persisted without _admin after sanitize)."""
-    if rule.get("_admin") or rule.get("_admin_client_exit") or rule.get("_admin_client_route"):
+    if rule.get("_admin") or rule.get("_admin_client_exit") or rule.get("_admin_client_route") or rule.get("_admin_vless"):
+        return True
+    # VLESS UUID→policy rules use auth_user=client id (no source_ip_cidr).
+    auth_users = rule.get("auth_user") or []
+    if auth_users and all(_VLESS_AUTH_USER_RE.match(str(u or "").strip()) for u in auth_users):
         return True
     cidrs = rule.get("source_ip_cidr") or []
     if not cidrs or not all("/32" in str(c) for c in cidrs):

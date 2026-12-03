@@ -24,13 +24,13 @@
 
 В модалке протокола:
 
-- **Включить для клиентов** — сохранить с «вкл» запускает apply (образ → контейнер → порт; для VLESS — ключи Reality, ufw TCP, проброс listen-порта на хост, reload sing-box).
-- **Listen port (UDP/TCP)** — порт из модалки. При сохранении с «вкл» apply сам открывает его в **ufw** и пробрасывает на netns `vpn-core` (AWG/WG — publish UDP на `vpn-core`; VLESS — TCP publish или host-map `vless-tcp-map` → bridge IP). Занятый порт (уже LISTEN на enter) сохранить нельзя — выберите свободный из подсказки «Занято на enter».
-- **Адрес сервера для клиентов** — пишется в клиентский конфиг как `Endpoint` / host URI (публичный IP или домен). На доступ к админке не влияет.
-- **DNS primary / secondary** — для AWG/WG; обычно VIP AdGuard (`ADGUARD_VIP`) и запасной резолвер.
-- **VLESS** — одно поле **SNI / server_name** (пресеты whitelist + ручной ввод); **Reality dest** подставляется как `SNI:443` при выборе пресета. Listen TCP по умолчанию **8443**. Один URI = одно устройство, пока не включён «разрешить шаринг».
+- **Включить для клиентов** — чекбокс; Save с «вкл» запускает apply (AWG: образ/контейнер/UDP; VLESS: Reality-ключи → ufw TCP → проброс на host → inbound sing-box).
+- **Listen port (UDP/TCP)** — под полем список «Занято на enter». Busy-порт сохранить нельзя. Default VLESS: **8443** (на хостах с Caddy **:443** обычно занят).
+- **Адрес сервера для клиентов** — `Endpoint` / host в URI (публичный IP или домен). На доступ к админке не влияет.
+- **DNS primary / secondary** — для AWG/WG (часто `ADGUARD_VIP`).
+- **VLESS** — **SNI / server_name** (пресеты + ручной ввод); **Reality dest** (пусто → `SNI:443`).
 
-После успешного apply вкладка **Клиенты** становится активной (иначе серая).
+После успешного apply вкладка **Клиенты** активна.
 
 ## 3. Клиенты
 
@@ -43,7 +43,10 @@
    - **WireGuard** — plain `.conf`
    - **VLESS** — URI `vless://…` / QR (v2rayN, Nekobox и т.п.); опционально «разрешить шаринг» (иначе один URI ≈ одно устройство)
 
-Дальше по клиенту AWG/WG можно: алиас, блоки протоколов/сайтов, rate limit, персональные маршруты, флаг «админ» (доступ к админке по VPN VIP). У VLESS-пиров пока нет VPN IP — персональные ACL/stats в этой версии не применяются.
+Дальше по клиенту:
+
+- **AWG/WG** — алиас, блоки протоколов/сайтов (nDPI), rate limit (`tc` на `awg0`), персональные маршруты, LAN/admin ACL по VPN IP.
+- **VLESS** — свой `vpn_ip` из пула `10.8.1.0/24` (учёт/UI), алиас, exit/маршруты/блоки сайтов и портов через `auth_user` в sing-box, top sites, история внешних IP, rate limit по **текущему публичному IP** на egress (не `tc` на `awg0`). Handshake/реальный IP — по TCP ESTABLISHED на Reality-порту. Выключенный клиент убирается из inbound users. **LAN / доступ к админке по VIP** для VLESS по-прежнему нет (нужен был бы отдельный netns/путь в awg0).
 
 ## 4. Выходные ноды
 
@@ -108,12 +111,12 @@ HTTPS на админку не обязателен: трафик уже вну�
 
 **Настройки → Бэкап и восстановление**
 
-- **Скачать бэкап** — конфиг, клиенты, списки, ключи AWG, VLESS clients/secrets (хранить отдельно, не в git).
+- **Скачать бэкап** — конфиг, клиенты, списки, ключи AWG, `vless_clients.json` / `vless_reality_keys.json` (хранить отдельно, не в git).
 - **Восстановить** — необратимо; делайте только на понятном снимке.
 
 Живые данные на диске:
 
-- `sing-box/admin/` — clients, routing, protocols, `vless_clients.json`, `vless_reality_keys.json`, keys metadata  
+- `sing-box/admin/` — clients, routing, protocols, VLESS peers/keys, keys metadata  
 - `amnezia/awg/` — `awg0.conf`, `wg-plain.conf`, ключи сервера  
 
 ## 11. Типичные проблемы
@@ -124,6 +127,8 @@ HTTPS на админку не обязателен: трафик уже вну�
 | Маршруты / geo серые | Есть ли хотя бы одна выходная нода |
 | Клиент AWG/WG не коннектится | UDP в firewall, `Endpoint`, контейнер `amnezia-awg2`, `docker ps` |
 | Клиент VLESS не коннектится | TCP в ufw/security group, `docker ps` есть `vless-tcp-map` или publish `:PORT`, SNI/dest, `endpoint_host`, inbound в sing-box после apply |
+| VLESS handshake/реальный IP пустые | Клиент должен держать TCP на Reality-порту; выключенный пир не показывается online; sticky last-seen сбрасывается после долгого offline |
+| WG real IP «не как у соседа» | Смотрите свежесть handshake: у протухшего пира endpoint — последний известный, не текущий WAN |
 | Второй девайс с тем же VLESS URI отваливается | Так задумано без «разрешить шаринг»; иначе создайте нового клиента или включите шаринг |
 | Админка 500 на обзоре | `CLASH_API_*` в `.env` без кириллицы в той же строке, что значение |
 | WireGuard нельзя включить | Сначала AmneziaWG (зависимость от контейнера) |

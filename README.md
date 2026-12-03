@@ -35,10 +35,10 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 
 ## Возможности
 
-- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality как плагины вкл/выкл в Настройках
-- **Политика маршрутов** — домены, IP CIDR, geo, маршруты на клиента (sing-box)
-- **Выходные ноды** — провижининг удалённых AWG/WG/VLESS exit из админки
-- **AdGuard DNS** для VPN-клиентов (AWG/WG)
+- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality (плагины вкл/выкл)
+- **Политика маршрутов** — домены, IP CIDR, geo, маршруты на клиента (sing-box; у VLESS — `auth_user`)
+- **Выходные ноды** — провижининг AWG/WG/VLESS exit из админки
+- **AdGuard DNS** для AWG/WG-клиентов
 - **Бэкап / восстановление** состояния из Настроек
 
 ## Документация
@@ -56,10 +56,10 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 
 | Контейнер | Обязателен | Роль |
 |-----------|------------|------|
-| **`vpn-core`** | да | Владелец netns; наружу публикует `ADMIN_PORT` и UDP плагинов |
+| **`vpn-core`** | да | Владелец netns; наружу `ADMIN_PORT` и порты плагинов (UDP AWG/WG; TCP VLESS — publish или `vless-tcp-map`) |
 | **`tunnel-ops`** | да | Админка UI + API (`network_mode: service:vpn-core`) |
-| **`sing-box-router`** | да | Политика маршрутов, geo/blocks, туннели к exit |
-| **`adguardhome`** | да | DNS клиентов в `vpn-internal` |
+| **`sing-box-router`** | да | Политика маршрутов, geo/blocks, VLESS inbound, туннели к exit |
+| **`adguardhome`** | да | DNS клиентов в `vpn-internal` (AWG/WG) |
 | **`amnezia-awg2`** | нет | Inbound **AmneziaWG 3.x** — из Настройки → Клиенты VPN |
 
 Выключение AmneziaWG останавливает плагин, но не `vpn-core` / админку / sing-box. Админка с WAN (`http://SERVER_IP:ADMIN_PORT`) остаётся.
@@ -70,7 +70,7 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 - `/dev/net/tun` на хосте
 - Публичный IPv4
 - Временно открытый TCP **`ADMIN_PORT`** (по умолчанию `8088`) для первого входа с WAN
-- После включения протокола apply сам открывает listen-порт (ufw + проброс на `vpn-core`; UDP AWG/WG, TCP VLESS)
+- Listen-порт должен быть свободен на enter (UI покажет занятые); default VLESS **8443** (не 443, если там Caddy). Apply: ufw + проброс на `vpn-core`
 
 ## Быстрый старт
 
@@ -99,7 +99,7 @@ sudo bash host-scripts/scripts/compose-bootstrap.sh
 - `CLASH_API_*` — журнал / live connections / лимит сессий VLESS (только ASCII в значении строки)
 
 Endpoint / порт / DNS (AWG/WG) / SNI (VLESS) — в UI → **Клиенты VPN** (`protocols.json`).  
-VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vless_reality_keys.json` (не в git).  
+VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vless_reality_keys.json` (не в git). У каждого VLESS-пира — `vpn_ip` из пула, политики по `auth_user`; LAN/admin ACL как у AWG пока нет.  
 
 ## Структура репозитория
 

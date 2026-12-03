@@ -252,6 +252,10 @@ def set_client_enabled(vpn_ip: str, enabled: bool) -> dict:
 def save_clients_settings(body: dict) -> dict:
     ensure_admin_files()
     cc.write_clients_payload(_common.ADMIN_DIR, body)
+    # VLESS policies live in vless_clients.json (auth_user rules) — never in Amnezia IP maps.
+    from app.clients import vless_clients as vc
+
+    vc.apply_policies_from_payload(_common.ADMIN_DIR, body.get("vless_policies") or [])
     stored = cc.read_clients_file(_common.ADMIN_DIR)
     _write_traffic_policy(stored.get("blocks", []), stored.get("disabled", []))
     _write_traffic_rates(stored.get("rate_limits", []))

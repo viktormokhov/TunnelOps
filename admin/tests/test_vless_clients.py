@@ -163,3 +163,57 @@ def test_reissue_changes_uuid(tmp_path: Path):
     again = vc.reissue_client(tmp_path, created["client_id"])
     assert again["uuid"] != old
     assert again["client_id"] == created["client_id"]
+
+
+def test_vless_policy_rules_use_auth_user_not_source_ip(tmp_path: Path):
+    from app.routing.routing_config import is_regeneratable_admin_rule
+
+    vrs.ensure_secrets(tmp_path)
+    pc.write_protocols(
+        tmp_path,
+        {
+            "vless_reality": {
+                "enabled": True,
+                "endpoint_host": "vpn.example.com",
+                "listen_port": 443,
+            }
+        },
+    )
+    created = vc.create_client(tmp_path, "pad")
+    cid = created["client_id"]
+    vc.apply_policies_from_payload(
+        tmp_path,
+        [
+            {
+                "client_id": cid,
+                "enabled": True,
+                "site_blocks": ["ads.example.com"],
+                "routes": [{"route": "direct", "domains": ["example.com"], "cidrs": []}],
+                "exit": "direct",
+                "all_traffic": True,
+            }
+        ],
+    )
+    clients = vc.read_clients(tmp_path)
+    routing = {
+        "default_exit": "direct",
+        "custom_exits": [],
+        "domain_routes": [],
+        "ip_cidr_routes": [],
+    }
+    cfg = {
+        "inbounds": [],
+        "outbounds": [{"type": "direct", "tag": "direct"}],
+        "route": {"rules": [{"action": "sniff"}], "final": "direct"},
+    }
+    rules = vc.build_policy_rules(clients, routing, cfg)
+    assert rules
+    assert all(r.get("auth_user") == [cid] for r in rules)
+    assert all("source_ip_cidr" not in r for r in rules)
+    assert any(r.get("_admin_site_block") for r in rules)
+    assert is_regeneratable_admin_rule({"auth_user": [cid], "action": "reject"})
+    assert is_regeneratable_admin_rule({"source_ip_cidr": ["10.8.0.2/32"], "action": "reject"})
+
+    vc.apply_policies_from_payload(tmp_path, [{"client_id": cid, "enabled": False}])
+    disabled_rules = vc.build_policy_rules(vc.read_clients(tmp_path), routing, cfg)
+    assert any(r.get("_admin_disabled") and r.get("auth_user") == [cid] for r in disabled_rules)

@@ -41,14 +41,26 @@ def _save_history(admin_dir: Path, data: dict[str, Any]) -> None:
 
 
 def ingest_current_sources(admin_dir: Path) -> None:
-    """Snapshot WireGuard endpoint IPs into persistent per-client history."""
+    """Snapshot WireGuard / VLESS endpoint IPs into persistent per-client history."""
     now = datetime.now(timezone.utc)
     now_iso = now.astimezone().strftime("%Y-%m-%d %H:%M")
     wg_map = cc.wg_vpn_real_map()
     data = _load_history(admin_dir)
     clients = data.setdefault("clients", {})
 
-    for vpn_ip, real_ip in wg_map.items():
+    pairs: list[tuple[str, str]] = [(k, v) for k, v in wg_map.items()]
+    try:
+        from app.clients import vless_clients as vc
+
+        for row in vc.list_client_rows(admin_dir):
+            vip = str(row.get("vpn_ip") or "").strip()
+            rip = str(row.get("real_ip") or "").strip()
+            if vip and rip:
+                pairs.append((vip, rip))
+    except Exception:
+        pass
+
+    for vpn_ip, real_ip in pairs:
         vpn_ip = (vpn_ip or "").strip()
         real_ip = (real_ip or "").strip()
         if not vpn_ip or not real_ip or not dg.is_public_ip(real_ip):

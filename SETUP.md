@@ -64,11 +64,11 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 Настройки → **Клиенты VPN** (доступно: AmneziaWG 3.x · WireGuard · VLESS + Reality):
 
-1. **AmneziaWG 3.x** — «Адрес сервера для клиентов» (публичный IP/домен), listen UDP, DNS → Save с «вкл». Apply поднимает контейнер `amnezia-awg2` (имя образа), публикует UDP, правит ufw.
-2. **WireGuard** — plain WG; сейчас зависит от контейнера AmneziaWG (ключи/conf на его томе). Включайте после AmneziaWG.
-3. **VLESS + Reality** — endpoint, TCP listen (по умолчанию 8443), SNI/`dest` → Save с «вкл». Apply генерирует Reality-ключи, открывает TCP в ufw, **пробрасывает порт на хост** (publish / `vless-tcp-map`), добавляет inbound в sing-box. Занятый порт сохранить нельзя. Клиентам — URI `vless://` / QR.
+1. **AmneziaWG 3.x** — endpoint, listen UDP, DNS → Save с «Включить для клиентов». Apply: контейнер `amnezia-awg2`, publish UDP, ufw.
+2. **WireGuard** — plain WG на томе Amnezia; включайте после AmneziaWG.
+3. **VLESS + Reality** — endpoint, TCP listen (default **8443**), SNI/`dest` → Save с «вкл». Apply: Reality-ключи, ufw TCP, проброс на host (`vpn-core` publish или `vless-tcp-map`), inbound sing-box. UI/API не даст сохранить занятый порт. Клиентам — `vless://` / QR.
 
-Порт из модалки apply поднимает сам; на панели облака (security group) при необходимости откройте его вручную. Клиенты — вкладка «Клиенты». Админка из туннеля: `http://$ADMIN_VIP:8088` (нужен AWG/WG-клиент с VIP; VLESS без VPN IP в ACL админки пока не участвует).
+Порт из модалки apply поднимает сам; security group облака при необходимости откройте вручную. Вкладка «Клиенты»: у VLESS есть `vpn_ip`, маршруты/блоки по `auth_user`, handshake/реальный IP; **LAN/admin по VIP** — только AWG/WG. Админка из туннеля: `http://$ADMIN_VIP:8088`.
 
 ## 5. Выходы и закрытие WAN
 

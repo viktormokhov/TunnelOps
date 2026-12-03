@@ -286,6 +286,8 @@
 .health-pill.muted { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
 .health-pill.tunnel-wg { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
 .health-pill.tunnel-awg { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
+.health-pill.tunnel-vless { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
+.health-pill.tunnel-vless.is-off { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
 
 .create-client-tunnel {
   border: 1px solid var(--border, rgba(148, 163, 184, .25));
