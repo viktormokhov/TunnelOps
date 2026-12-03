@@ -10,11 +10,19 @@ const PROTOCOL_META = {
     title: "AmneziaWG 3.x",
     desc: t("clients.tab_awg"),
     inbound: true,
+    transport: "udp",
   },
   wireguard: {
     title: "WireGuard",
     desc: t("clients.tab_wg"),
     inbound: true,
+    transport: "udp",
+  },
+  vless_reality: {
+    title: "VLESS + Reality",
+    desc: t("clients.tab_vless"),
+    inbound: true,
+    transport: "tcp",
   },
 };
 
@@ -79,6 +87,7 @@ function formatProtocolStepLine(line) {
   return String(line || "")
     .replace(/^apply-protocol-amnezia:\s*/i, "")
     .replace(/^apply-protocol-wireguard:\s*/i, "")
+    .replace(/^apply-protocol-vless:\s*/i, "")
     .trim();
 }
 
@@ -126,11 +135,24 @@ function openProtocolModal(id) {
       <label class="client-detail-all-traffic" for="protocol-enabled">
         <input type="checkbox" id="protocol-enabled" class="ui-toggle" ${cfg.enabled && !enableLocked ? "checked" : ""}${enableLocked ? " disabled" : ""}${t("s.86014f43f8")}${wgNeedsAwg ? t("s.1b466c1dec") : ""}`;
   const endpointVal = (cfg.endpoint_host || suggestedEndpointHost || "").trim();
-  fields.innerHTML = `${enabledToggle}
-      <label class="ui-field"><span class="ui-field-label">Listen port (UDP)</span>
+  const transport = (meta.transport || "udp").toUpperCase();
+  if (id === "vless_reality") {
+    fields.innerHTML = `${enabledToggle}
+      <label class="ui-field"><span class="ui-field-label">Listen port (${transport})</span>
+        <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || 443))}" autocomplete="off"></label>
+      <label class="ui-field"><span class="ui-field-label">${escHtml(t("proto.endpoint_host"))}</span>
+        <input type="text" id="protocol-endpoint-host" value="${escHtml(endpointVal)}" autocomplete="off"></label>
+      <label class="ui-field"><span class="ui-field-label">SNI / server_name</span>
+        <input type="text" id="protocol-server-name" value="${escHtml(cfg.server_name || "www.cloudflare.com")}" autocomplete="off"></label>
+      <label class="ui-field"><span class="ui-field-label">Reality dest</span>
+        <input type="text" id="protocol-dest" value="${escHtml(cfg.dest || "www.cloudflare.com:443")}" autocomplete="off"></label>`;
+  } else {
+    fields.innerHTML = `${enabledToggle}
+      <label class="ui-field"><span class="ui-field-label">Listen port (${transport})</span>
         <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || ""))}${t("s.ea94e99a65")}${escHtml(endpointVal)}${t("s.eae0f27f9c")}${escHtml(cfg.dns_primary || "")}" autocomplete="off"></label>
       <label class="ui-field"><span class="ui-field-label">DNS secondary</span>
         <input type="text" id="protocol-dns-secondary" value="${escHtml(cfg.dns_secondary || "")}" autocomplete="off"></label>`;
+  }
   hint.textContent = wgNeedsAwg
     ? t("clients.wg_needs_awg")
     : t("proto.save_on_hint");
@@ -227,8 +249,13 @@ async function saveProtocolModal(ev) {
   const patch = { [id]: { enabled } };
   patch[id].listen_port = Number($("#protocol-listen-port")?.value || 0);
   patch[id].endpoint_host = ($("#protocol-endpoint-host")?.value || "").trim();
-  patch[id].dns_primary = ($("#protocol-dns-primary")?.value || "").trim();
-  patch[id].dns_secondary = ($("#protocol-dns-secondary")?.value || "").trim();
+  if (id === "vless_reality") {
+    patch[id].server_name = ($("#protocol-server-name")?.value || "").trim();
+    patch[id].dest = ($("#protocol-dest")?.value || "").trim();
+  } else {
+    patch[id].dns_primary = ($("#protocol-dns-primary")?.value || "").trim();
+    patch[id].dns_secondary = ($("#protocol-dns-secondary")?.value || "").trim();
+  }
   if (enabled && !patch[id].endpoint_host) {
     if (status) status.textContent = t("clients.need_endpoint");
     return;

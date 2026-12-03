@@ -57,6 +57,7 @@ def test_write_roundtrip(tmp_path: Path):
             "vless_reality": {
                 "enabled": True,
                 "listen_port": 8443,
+                "endpoint_host": "vless.example.com",
                 "server_name": "www.example.com",
                 "dest": "www.example.com:443",
             },
@@ -66,6 +67,7 @@ def test_write_roundtrip(tmp_path: Path):
     assert written["amnezia"]["endpoint_host"] == "vpn.example.com"
     assert written["vless_reality"]["enabled"] is True
     assert written["vless_reality"]["listen_port"] == 8443
+    assert written["vless_reality"]["endpoint_host"] == "vless.example.com"
     assert written["vless_reality"]["server_name"] == "www.example.com"
     again = pc.read_protocols(tmp_path)
     assert again == written

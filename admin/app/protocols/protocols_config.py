@@ -52,6 +52,7 @@ def default_protocols() -> dict[str, Any]:
         "vless_reality": {
             "enabled": False,
             "listen_port": 443,
+            "endpoint_host": "",
             "server_name": "www.cloudflare.com",
             "dest": "www.cloudflare.com:443",
             "short_id": "",
@@ -62,16 +63,26 @@ def default_protocols() -> dict[str, Any]:
 def inbound(admin_dir: Path, key: str = "amnezia") -> dict[str, Any]:
     """Client-facing endpoint/DNS/port from protocols.json (UI is source of truth)."""
     block = read_protocols(admin_dir).get(key) or {}
-    default_port = DEFAULT_AMNEZIA_PORT if key == "amnezia" else DEFAULT_WG_PORT
+    if key == "amnezia":
+        default_port = DEFAULT_AMNEZIA_PORT
+    elif key == "vless_reality":
+        default_port = 443
+    else:
+        default_port = DEFAULT_WG_PORT
     dns1 = _str(block.get("dns_primary")) or (getattr(settings, "adguard_vip", None) or "1.1.1.1")
     dns2 = _str(block.get("dns_secondary")) or "1.1.1.1"
-    return {
+    out = {
         "endpoint_host": _str(block.get("endpoint_host")),
         "listen_port": _port(block.get("listen_port"), default_port),
         "dns_primary": dns1,
         "dns_secondary": dns2,
         "enabled": bool(block.get("enabled")),
     }
+    if key == "vless_reality":
+        out["server_name"] = _str(block.get("server_name")) or "www.cloudflare.com"
+        out["dest"] = _str(block.get("dest")) or "www.cloudflare.com:443"
+        out["short_id"] = _str(block.get("short_id"))
+    return out
 
 
 def normalize_protocols(data: dict[str, Any] | None) -> dict[str, Any]:
@@ -97,6 +108,8 @@ def normalize_protocols(data: dict[str, Any] | None) -> dict[str, Any]:
         if key == "vless_reality":
             if "listen_port" in block:
                 cur["listen_port"] = _port(block.get("listen_port"), 443)
+            if "endpoint_host" in block:
+                cur["endpoint_host"] = _str(block.get("endpoint_host"))
             if "server_name" in block:
                 cur["server_name"] = _str(block.get("server_name")) or cur["server_name"]
             if "dest" in block:

@@ -125,6 +125,20 @@ case "$CMD" in
       [[ -n "$ip" ]] || continue
       docker exec "$CORE" ip route replace "${ip}/32" dev "$IFACE" || true
     done
+    # non-/32 AllowedIPs (home LAN) — syncconf may omit these routes
+    awk '
+      BEGIN{IGNORECASE=1}
+      /^\[Peer\]/{p=1; next}
+      /^\[/{p=0}
+      p && $1 ~ /^AllowedIPs/ {
+        gsub(/.*= */,"");
+        n=split($0, a, /[[:space:]]*,[[:space:]]*/);
+        for (i=1;i<=n;i++) if (a[i] ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ && a[i] !~ /\/32$/) print a[i]
+      }
+    ' "$CONF_DIR/wg-plain.conf" 2>/dev/null | while read -r cidr; do
+      [[ -n "$cidr" ]] || continue
+      docker exec "$CORE" ip route replace "$cidr" dev "$IFACE" || true
+    done
     bash /opt/tunnel-ops-host/scripts/ensure-lan-access.sh || true
     write_plain_dump
     ;;

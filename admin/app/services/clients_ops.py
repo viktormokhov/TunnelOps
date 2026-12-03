@@ -309,9 +309,31 @@ def create_amnezia_client(name: str) -> dict:
     return _with_vpn_qr(result)
 
 
-def create_vpn_client(name: str, tunnel_type: str = "amnezia") -> dict:
+def create_vpn_client(
+    name: str,
+    tunnel_type: str = "amnezia",
+    *,
+    allow_share: bool = False,
+) -> dict:
     tunnel_type = (tunnel_type or "amnezia").strip().lower()
     protos = pcfg.read_protocols(_common.ADMIN_DIR)
+    if tunnel_type in ("vless", "vless_reality", "vless-reality"):
+        if not (protos.get("vless_reality") or {}).get("enabled"):
+            raise ValueError(t("clients.enable_vless_settings"))
+        from app.clients import vless_clients as vc
+
+        result = vc.create_client(
+            _common.ADMIN_DIR,
+            name,
+            allow_share=allow_share,
+        )
+        try:
+            apply_changes()
+        except Exception as exc:  # noqa: BLE001
+            result["apply_error"] = str(exc)
+        else:
+            result["apply"] = "ok"
+        return result
     if tunnel_type in ("wireguard", "wg", "plain"):
         if not (protos.get("wireguard") or {}).get("enabled"):
             raise ValueError(t("clients.enable_wg_settings"))
@@ -333,8 +355,11 @@ def create_vpn_client(name: str, tunnel_type: str = "amnezia") -> dict:
 def get_amnezia_client_config(client_id: str) -> dict:
     cc._amnezia_cache_at = 0.0
     cc._amnezia_cache.clear()
+    from app.clients import vless_clients as vc
     from app.clients import wg_clients as wgc
 
+    if vc.get_client(_common.ADMIN_DIR, client_id):
+        return vc.get_client_config(_common.ADMIN_DIR, client_id)
     for row in wgc.list_clients():
         if row.get("client_id") == client_id:
             return wgc.get_client_config(client_id)
@@ -344,8 +369,18 @@ def get_amnezia_client_config(client_id: str) -> dict:
 def reissue_amnezia_client(client_id: str) -> dict:
     cc._amnezia_cache_at = 0.0
     cc._amnezia_cache.clear()
+    from app.clients import vless_clients as vc
     from app.clients import wg_clients as wgc
 
+    if vc.get_client(_common.ADMIN_DIR, client_id):
+        result = vc.reissue_client(_common.ADMIN_DIR, client_id)
+        try:
+            apply_changes()
+        except Exception as exc:  # noqa: BLE001
+            result["apply_error"] = str(exc)
+        else:
+            result["apply"] = "ok"
+        return result
     for row in wgc.list_clients():
         if row.get("client_id") == client_id:
             allocated = cc.collect_allocated_vpn_ips(_common.ADMIN_DIR)
@@ -408,7 +443,16 @@ def purge_deleted_client_data(vpn_ip: str) -> dict:
 def delete_amnezia_client(client_id: str) -> dict:
     cc._amnezia_cache_at = 0.0
     cc._amnezia_cache.clear()
+    from app.clients import vless_clients as vc
     from app.clients import wg_clients as wgc
+
+    if vc.get_client(_common.ADMIN_DIR, client_id):
+        out = vc.delete_client(_common.ADMIN_DIR, client_id)
+        try:
+            out["apply"] = apply_changes()
+        except Exception as exc:  # noqa: BLE001
+            out["apply_error"] = str(exc)
+        return out
 
     def _after_delete(result: dict) -> dict:
         out = dict(result)

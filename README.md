@@ -1,6 +1,6 @@
 # TunnelOps
 
-Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard, маршрутизация через sing-box, DNS AdGuard и веб-админка для пиров и exit-нод.
+Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLESS+Reality**, маршрутизация через sing-box, DNS AdGuard и веб-админка для пиров и exit-нод.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -20,24 +20,25 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard, мар
 | ![Домены](docs/screenshots/domains.png) | ![IP CIDR](docs/screenshots/ip-routes.png) |
 
 ```
-Клиенты (AmneziaWG 3.x / WG — после включения плагина)
+Клиенты (AmneziaWG / WG / VLESS — после включения плагина)
         │
         ▼
    netns vpn-core
         ├── AmneziaWG 3.x (контейнер amnezia-awg2)
-        ├── sing-box-router ──► direct / exit-туннели
+        ├── sing-box-router ──► VLESS inbound + direct / exit-туннели
         ├── AdGuard (DNS / UI на VPN VIP)
         └── tunnel-ops (админка UI + API)
 ```
 
-`amnezia-awg2` — только **имя Docker-контейнера/образа**. Протокол и tools — **AmneziaWG 3.x** (`amneziawg-go` / `amneziawg-tools`).
+`amnezia-awg2` — только **имя Docker-контейнера/образа**. Протокол и tools — **AmneziaWG 3.x** (`amneziawg-go` / `amneziawg-tools`).  
+Клиентский **VLESS+Reality** — inbound в том же `sing-box-router` (не отдельный контейнер). Exit↔enter VLESS — отдельно, при провижининге выходных нод.
 
 ## Возможности
 
-- **Клиенты VPN** — AmneziaWG 3.x и plain WireGuard как плагины вкл/выкл в Настройках
+- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality как плагины вкл/выкл в Настройках
 - **Политика маршрутов** — домены, IP CIDR, geo, маршруты на клиента (sing-box)
-- **Выходные ноды** — провижининг удалённых AWG/WG exit из админки
-- **AdGuard DNS** для VPN-клиентов
+- **Выходные ноды** — провижининг удалённых AWG/WG/VLESS exit из админки
+- **AdGuard DNS** для VPN-клиентов (AWG/WG)
 - **Бэкап / восстановление** состояния из Настроек
 
 ## Документация
@@ -47,6 +48,7 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard, мар
 | **[SETUP.md](SETUP.md)** | Установка на VPS: клон, `.env`, compose, bootstrap |
 | **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Настройка после установки: протоколы, клиенты, exits, маршруты, firewall |
 | **[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)** | Лицензии зависимостей и образов |
+| **[AGENTS.md](AGENTS.md)** | Правила для агентов/разработки: стиль, стек, карта репо |
 
 ## Контейнеры
 
@@ -68,7 +70,7 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard, мар
 - `/dev/net/tun` на хосте
 - Публичный IPv4
 - Временно открытый TCP **`ADMIN_PORT`** (по умолчанию `8088`) для первого входа с WAN
-- После включения протокола — UDP listen-порт в firewall
+- После включения протокола — listen-порт в firewall (UDP для AWG/WG, TCP для VLESS)
 
 ## Быстрый старт
 
@@ -82,7 +84,7 @@ docker compose up -d --build
 sudo bash host-scripts/scripts/compose-bootstrap.sh
 ```
 
-Откройте `http://SERVER_IP:8088` → **Настройки → Клиенты VPN** (endpoint + UDP).  
+Откройте `http://SERVER_IP:8088` → **Настройки → Клиенты VPN** (endpoint + порт).  
 Дальше из туннеля: `http://$ADMIN_VIP:8088`.
 
 Подробности — в [SETUP.md](SETUP.md) и [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -94,9 +96,10 @@ sudo bash host-scripts/scripts/compose-bootstrap.sh
 - `ADMIN_PASSWORD` / `SESSION_SECRET` — вход в админку  
 - `VPN_SUBNET`, `ADMIN_VIP`, `ADGUARD_VIP`, `ADGUARD_REAL` — сеть  
 - Опционально `ENTER_PUBLIC_IP` — allowlist для harden exit  
-- `CLASH_API_*` — журнал / live connections (только ASCII в значении строки)
+- `CLASH_API_*` — журнал / live connections / лимит сессий VLESS (только ASCII в значении строки)
 
-Endpoint / порт / DNS клиентов — в UI → **Клиенты VPN** (`protocols.json`).  
+Endpoint / порт / DNS (AWG/WG) / SNI (VLESS) — в UI → **Клиенты VPN** (`protocols.json`).  
+VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vless_reality_keys.json` (не в git).  
 
 ## Структура репозитория
 
@@ -105,6 +108,7 @@ Endpoint / порт / DNS клиентов — в UI → **Клиенты VPN** 
 ├── docker-compose.yml
 ├── .env.example
 ├── LICENSE                 # MIT — код TunnelOps
+├── AGENTS.md               # правила для агентов / стиль кода
 ├── SETUP.md
 ├── docs/
 │   ├── CONFIGURATION.md

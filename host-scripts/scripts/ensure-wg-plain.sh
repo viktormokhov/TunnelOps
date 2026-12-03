@@ -109,6 +109,20 @@ sync_peer_routes() {
   )
 }
 sync_peer_routes
+# non-/32 AllowedIPs (home LAN) — wg syncconf/setconf may omit these routes
+awk '
+  BEGIN{IGNORECASE=1}
+  /^\[Peer\]/{p=1; next}
+  /^\[/{p=0}
+  p && $1 ~ /^AllowedIPs/ {
+    gsub(/.*= */,"");
+    n=split($0, a, /[[:space:]]*,[[:space:]]*/);
+    for (i=1;i<=n;i++) if (a[i] ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ && a[i] !~ /\/32$/) print a[i]
+  }
+' "$CONF_DIR/wg-plain.conf" 2>/dev/null | while read -r cidr; do
+  [[ -n "$cidr" ]] || continue
+  ns ip route replace "$cidr" dev "$IFACE" || true
+done
 bash /opt/tunnel-ops-host/scripts/ensure-lan-access.sh
 
 # iptables inside netns (same as awg0 rules)

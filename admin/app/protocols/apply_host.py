@@ -231,3 +231,23 @@ def apply_wireguard(protocol_cfg: dict[str, Any] | None = None) -> str:
     """Placeholder until Task 6."""
     _ = protocol_cfg
     return "apply-protocol-wireguard: skipped (not implemented)"
+
+
+def apply_vless_steps(
+    protocol_cfg: dict[str, Any] | None = None,
+    *,
+    on_line: LineCb | None = None,
+) -> list[str]:
+    """UFW TCP for client VLESS inbound."""
+    _ = protocol_cfg
+    return _run_host_script_lines("apply-protocol-vless.sh", on_line=on_line)
+
+
+def apply_vless(protocol_cfg: dict[str, Any] | None = None) -> str:
+    """Apply VLESS Reality inbound firewall from protocols.json."""
+    lines = apply_vless_steps(protocol_cfg)
+    tail = lines[-3:] if lines else []
+    msg = " | ".join(tail)
+    if any("FAIL" in s for s in lines):
+        return f"apply-protocol-vless.sh: FAIL ({msg})"
+    return f"apply-protocol-vless.sh: OK ({msg})"

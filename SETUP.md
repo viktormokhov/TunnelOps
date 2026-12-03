@@ -1,6 +1,6 @@
 # TunnelOps — установка
 
-Новый enter-node. Первый `compose up` поднимает `vpn-core`, админку, AdGuard и sing-box. Amnezia и WireGuard включаются позже из админки.
+Новый enter-node. Первый `compose up` поднимает `vpn-core`, админку, AdGuard и sing-box. Amnezia, WireGuard и VLESS+Reality включаются позже из админки.
 
 После установки настройка UI (протоколы, клиенты, exits, маршруты): **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**.
 
@@ -12,9 +12,9 @@
 | `/dev/net/tun` | AmneziaWG / WG / sing-box |
 | Публичный IPv4 | клиенты и exit → enter |
 | Открытый TCP `ADMIN_PORT` (дефолт 8088) | первый вход в админку с WAN; потом закрыть |
-| UDP listen-порт из «Протоколы» | открыть в firewall после включения плагина |
+| Listen-порт из «Протоколы» | UDP (AWG/WG) или TCP (VLESS) — открыть в firewall после включения плагина |
 
-`ADMIN_PORT` — в `.env` (оба файла), затем `docker compose up -d`. Порт Amnezia/WG в env не пишется — только в UI → Клиенты VPN.
+`ADMIN_PORT` — в `.env` (оба файла), затем `docker compose up -d`. Порт Amnezia/WG/VLESS в env не пишется — только в UI → Клиенты VPN.
 
 В `CLASH_API_URL` / `CLASH_API_SECRET` не пишите кириллицу в той же строке, что значение (ломает HTTP-заголовки).
 
@@ -34,7 +34,7 @@ bash init.sh
 | `ADMIN_PASSWORD` | пароль админки |
 | `SESSION_SECRET` | длинная случайная строка |
 
-Сеть из example на первом сервере можно не трогать. Endpoint/UDP/DNS клиентов — в UI (шаг 5), не в env.
+Сеть из example на первом сервере можно не трогать. Endpoint/порт/DNS (и SNI для VLESS) — в UI (шаг 5), не в env.
 
 Зачем `*.example` → рабочие файлы: в git только шаблоны; `config.json`, routing/clients/protocols и `AdGuardHome.yaml` в ignore (живой стейт). Без копии sing-box и AdGuard не стартуют.
 
@@ -62,12 +62,13 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 ## 4. Вход клиентов
 
-Настройки → **Клиенты VPN** (доступно: AmneziaWG 3.x · WireGuard):
+Настройки → **Клиенты VPN** (доступно: AmneziaWG 3.x · WireGuard · VLESS + Reality):
 
 1. **AmneziaWG 3.x** — «Адрес сервера для клиентов» (публичный IP/домен), listen UDP, DNS → Save с «вкл». Apply поднимает контейнер `amnezia-awg2` (имя образа), публикует UDP, правит ufw.
 2. **WireGuard** — plain WG; сейчас зависит от контейнера AmneziaWG (ключи/conf на его томе). Включайте после AmneziaWG.
+3. **VLESS + Reality** — endpoint, TCP listen, SNI/`dest` → Save с «вкл». Apply генерирует Reality-ключи, открывает TCP в ufw, добавляет inbound в sing-box. Клиентам — URI `vless://` / QR.
 
-В firewall — тот UDP, что в модалке. Клиенты — вкладка «Клиенты». Админка из туннеля: `http://$ADMIN_VIP:8088`.
+В firewall — тот порт (UDP или TCP), что в модалке. Клиенты — вкладка «Клиенты». Админка из туннеля: `http://$ADMIN_VIP:8088` (нужен AWG/WG-клиент с VIP; VLESS без VPN IP в ACL админки пока не участвует).
 
 ## 5. Выходы и закрытие WAN
 

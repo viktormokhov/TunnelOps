@@ -139,9 +139,12 @@ def suggested_client_endpoint() -> str:
 
 def get_protocols() -> dict:
     ensure_admin_files()
+    from app.clients import vless_reality_keys as vrs
+
     return {
         "protocols": pcfg.read_protocols(_common.ADMIN_DIR),
         "suggested_endpoint": suggested_client_endpoint(),
+        "vless_public": vrs.public_meta(_common.ADMIN_DIR),
     }
 
 
@@ -164,6 +167,10 @@ def save_protocols(body: dict) -> dict:
     protocols = pcfg.write_protocols(_common.ADMIN_DIR, patch)
     steps = [t("proto.saved")]
     amnezia_touched = "amnezia" in patch or before.get("amnezia") != protocols.get("amnezia")
+    vless_touched = (
+        "vless_reality" in patch
+        or before.get("vless_reality") != protocols.get("vless_reality")
+    )
     job_id = None
     if amnezia_touched:
         from app.protocols import apply_host
@@ -201,6 +208,61 @@ def save_protocols(body: dict) -> dict:
             "steps": steps,
             "job_id": job_id,
             "async": True,
+        }
+    if vless_touched:
+        from app.clients import vless_reality_keys as vrs
+        from app.protocols import apply_host
+        from app.protocols import protocol_jobs as pj
+        from .apply import apply_changes
+
+        vless = protocols.get("vless_reality") or {}
+        if vless.get("enabled"):
+            sec = vrs.ensure_secrets(
+                _common.ADMIN_DIR,
+                short_id=str(vless.get("short_id") or "") or None,
+            )
+            if str(vless.get("short_id") or "") != sec.get("short_id"):
+                protocols = pcfg.write_protocols(
+                    _common.ADMIN_DIR,
+                    {"vless_reality": {**vless, "short_id": sec["short_id"]}},
+                )
+                vless = protocols.get("vless_reality") or {}
+            steps.append(t("proto.enabling_vless"))
+            action = "enable"
+        else:
+            steps.append(t("proto.disabling_vless"))
+            action = "disable"
+        job = pj.create_job(_common.ADMIN_DIR, protocol="vless_reality", action=action)
+        job_id = job["id"]
+        for line in steps:
+            pj.append_line(_common.ADMIN_DIR, job_id, line)
+
+        def _vless_worker() -> None:
+            try:
+                apply_lines = apply_host.apply_vless_steps(
+                    vless,
+                    on_line=lambda ln: pj.append_line(_common.ADMIN_DIR, job_id, ln),
+                )
+                failed = any("FAIL" in s for s in apply_lines) or any(
+                    "ERROR:" in s for s in apply_lines
+                )
+                if not failed:
+                    pj.append_line(_common.ADMIN_DIR, job_id, t("proto.applying_singbox"))
+                    apply_changes()
+                    pj.append_line(_common.ADMIN_DIR, job_id, "apply_changes: OK")
+                pj.finish(_common.ADMIN_DIR, job_id, ok=not failed)
+            except Exception as exc:  # noqa: BLE001
+                pj.append_line(_common.ADMIN_DIR, job_id, f"FAIL ({exc})")
+                pj.finish(_common.ADMIN_DIR, job_id, ok=False, error=str(exc))
+
+        pj.run_in_background(_vless_worker)
+        return {
+            "ok": True,
+            "protocols": protocols,
+            "steps": steps,
+            "job_id": job_id,
+            "async": True,
+            "vless_public": vrs.public_meta(_common.ADMIN_DIR),
         }
     return {"ok": True, "protocols": protocols, "steps": steps, "job_id": None}
 

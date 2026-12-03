@@ -244,9 +244,13 @@ function renderClientsBody() {
     const enabled = row.vpn_ip ? clientEnabledState.get(row.vpn_ip) !== false : true;
     const rowClass = enabled ? "" : "is-disabled";
     const isWg = row.tunnel_type === "wireguard";
+    const isVless = row.tunnel_type === "vless";
     const amPort = clientProtocolCfg("amnezia").listen_port || "—";
     const wgPort = clientProtocolCfg("wireguard").listen_port || "—";
-    const typePill = isWg
+    const vlessPort = clientProtocolCfg("vless_reality").listen_port || "—";
+    const typePill = isVless
+      ? `<span class="health-pill health-pill-sm tunnel-vless" title="VLESS :${escHtml(String(vlessPort))}">VLESS</span>`
+      : isWg
       ? `<span class="health-pill health-pill-sm tunnel-wg" title="WireGuard :${escHtml(String(wgPort))}">WG</span>`
       : `<span class="health-pill health-pill-sm tunnel-awg" title="AmneziaWG :${escHtml(String(amPort))}">Amnezia</span>`;
     const flags = clientPolicyFlagsHtml(row.vpn_ip);
@@ -933,6 +937,7 @@ function syncCreateClientTunnelOptions() {
   const opts = [];
   const am = clientProtocolCfg("amnezia");
   const wg = clientProtocolCfg("wireguard");
+  const vl = clientProtocolCfg("vless_reality");
   if (am.enabled) {
     const port = am.listen_port || "—";
     opts.push({ value: "amnezia", label: `${t("s.75ce4e90c5")}${port}` });
@@ -940,6 +945,10 @@ function syncCreateClientTunnelOptions() {
   if (wg.enabled) {
     const port = wg.listen_port || "—";
     opts.push({ value: "wireguard", label: `${t("s.19bf63e732")}${port}` });
+  }
+  if (vl.enabled) {
+    const port = vl.listen_port || "—";
+    opts.push({ value: "vless", label: `VLESS :${port}` });
   }
   if (!opts.length) {
     fieldset.innerHTML = t("s.9caa5c3e90");
@@ -951,7 +960,20 @@ function syncCreateClientTunnelOptions() {
     <label class="create-client-tunnel-option">
       <input type="radio" name="create-client-tunnel" value="${escHtml(o.value)}"${i === 0 ? " checked" : ""}>
       <span>${escHtml(o.label)}</span>
-    </label>`).join("")}`;
+    </label>`).join("")}
+    <label class="create-client-tunnel-option create-client-share" id="create-client-share-wrap">
+      <input type="checkbox" id="create-client-allow-share">
+      <span>${escHtml(t("clients.allow_share"))}</span>
+    </label>`;
+  const syncShare = () => {
+    const wrap = $("#create-client-share-wrap");
+    const checked = document.querySelector('input[name="create-client-tunnel"]:checked')?.value;
+    if (wrap) wrap.classList.toggle("hidden", checked !== "vless");
+  };
+  fieldset.querySelectorAll('input[name="create-client-tunnel"]').forEach((el) => {
+    el.addEventListener("change", syncShare);
+  });
+  syncShare();
   if (hint) {
     hint.textContent = t("clients.ports_hint");
   }
@@ -1028,11 +1050,17 @@ async function createAmneziaClient() {
   const protos = (typeof protocolsState !== "undefined" && protocolsState)
     || clientsSettings?.protocols
     || {};
-  const needKey = tunnelType === "wireguard" ? "wireguard" : "amnezia";
+  const needKey = tunnelType === "wireguard"
+    ? "wireguard"
+    : tunnelType === "vless"
+      ? "vless_reality"
+      : "amnezia";
   if (!(protos[needKey] || {}).enabled) {
     const msg = needKey === "wireguard"
       ? t("clients.enable_wg_first_settings")
-      : t("clients.enable_awg_first_settings");
+      : needKey === "vless_reality"
+        ? t("clients.enable_vless_first_settings")
+        : t("clients.enable_awg_first_settings");
     if (err) {
       err.textContent = msg;
       err.classList.remove("hidden");
@@ -1041,12 +1069,17 @@ async function createAmneziaClient() {
     }
     return;
   }
+  const allowShare = tunnelType === "vless" && !!$("#create-client-allow-share")?.checked;
   const btn = $("#create-client-submit");
   await withButtonSaving(btn, async () => {
     try {
       const data = await api("/api/amnezia/clients", {
         method: "POST",
-        body: JSON.stringify({ name, tunnel_type: tunnelType }),
+        body: JSON.stringify({
+          name,
+          tunnel_type: tunnelType,
+          allow_share: allowShare,
+        }),
       });
       if (!data?.ok) {
         const msg = data?.message || data?.error || t("clients.create_failed");
@@ -1067,6 +1100,7 @@ async function createAmneziaClient() {
         alias: "",
         enabled: true,
         tunnel_type: data.tunnel_type || tunnelType,
+        allow_share: !!data.allow_share,
         blocked_protocols: [],
         blocked_sites: [],
         client_routes: [],
@@ -1076,13 +1110,18 @@ async function createAmneziaClient() {
       const prev = Array.isArray(clientsSettings.clients) ? clientsSettings.clients : [];
       clientsSettings.clients = [
         row,
-        ...prev.filter((r) => r.client_id !== row.client_id && r.vpn_ip !== row.vpn_ip),
+        ...prev.filter((r) => r.client_id !== row.client_id && (!(row.vpn_ip) || r.vpn_ip !== row.vpn_ip)),
       ];
       syncClientStateFromSettings();
       renderClientsTable();
       showCreatedClientConfig(data, name);
-      const kind = data.tunnel_type === "wireguard" ? "WireGuard" : "Amnezia";
-      setPanelStatus("clients", `${t("clients.created")}${kind}: ${data.client_name} → ${data.vpn_ip}`);
+      const kind = data.tunnel_type === "wireguard"
+        ? "WireGuard"
+        : data.tunnel_type === "vless"
+          ? "VLESS"
+          : "Amnezia";
+      const where = data.vpn_ip || data.uri || data.client_id || "";
+      setPanelStatus("clients", `${t("clients.created")}${kind}: ${data.client_name} → ${where}`);
       loadClientsSettings().catch(() => {});
     } catch (e) {
       const msg = String(e?.message || e || t("clients.create_error_title"));

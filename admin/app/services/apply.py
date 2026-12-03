@@ -263,6 +263,9 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
     cfg = rc.strip_destination_ip_cidr_rules(cfg)
     cfg = rc.strip_managed_domain_route_rules(cfg, routing)
     cfg = rc.restore_persisted_fail_closed(cfg, routing)
+    from app.clients import vless_clients as vc
+
+    cfg = vc.sync_vless_inbound(cfg, _common.ADMIN_DIR)
     cfg = rc.sync_outbounds(cfg, routing)
     cfg = rc.remap_orphan_exit_outbounds(cfg, routing)
     cfg = rc.apply_tunnel_default(cfg, routing)

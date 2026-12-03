@@ -24,13 +24,16 @@ async def lifespan(_app: FastAPI):
     services.ensure_admin_files()
     from app.protocols import protocol_jobs as pj
     from app.exits import exit_ddns as eddns
+    from app.clients import vless_session_watch as vsw
 
     pj.recover_stale_jobs(services.ADMIN_DIR)
     eddns.start_watchdog(services.ADMIN_DIR)
+    vsw.start_watchdog(services.ADMIN_DIR)
     try:
         yield
     finally:
         eddns.stop_watchdog()
+        vsw.stop_watchdog()
 
 
 class NoCacheStaticFiles(StaticFiles):
@@ -306,8 +309,13 @@ async def create_amnezia_client(body: dict, _: None = Depends(require_auth)):
     if not name:
         raise HTTPException(400, t("err.name_required"))
     tunnel_type = str(body.get("tunnel_type", body.get("type", "amnezia"))).strip()
+    allow_share = bool(body.get("allow_share"))
     try:
-        return services.create_vpn_client(name, tunnel_type=tunnel_type)
+        return services.create_vpn_client(
+            name,
+            tunnel_type=tunnel_type,
+            allow_share=allow_share,
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except RuntimeError as exc:

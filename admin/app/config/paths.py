@@ -17,6 +17,8 @@ TRAFFIC_RATES_FILE = "traffic-rates.sh"
 ACCESS_POLICY_FILE = "access_policy.json"
 ACCESS_POLICY_SCRIPT = "access-policy.sh"
 PROTOCOLS_FILE = "protocols.json"
+VLESS_REALITY_KEYS_FILE = "vless_reality_keys.json"
+VLESS_CLIENTS_FILE = "vless_clients.json"
 TRAFFIC_STATS_FILE = "traffic-stats.json"
 SITE_TRAFFIC_FILE = "site-traffic-stats.json"
 DEST_GEO_CACHE_FILE = "dest-geo-cache.json"
@@ -44,6 +46,8 @@ ADMIN_BACKUP_FILES = (
     CREDENTIALS_FILE,
     ACCESS_POLICY_FILE,
     PROTOCOLS_FILE,
+    VLESS_REALITY_KEYS_FILE,
+    VLESS_CLIENTS_FILE,
 )
 
 AMNEZIA_DIR = "/opt/amnezia/awg"

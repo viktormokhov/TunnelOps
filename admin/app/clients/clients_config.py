@@ -666,6 +666,14 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
         )
         seen_vpn.add(vpn_ip)
 
+    try:
+        from . import vless_clients as vc
+
+        for row in vc.list_client_rows(admin_dir):
+            merged.append(row)
+    except Exception:
+        pass
+
     merged.sort(key=lambda r: (r.get("display_name") or r.get("vpn_ip") or "").lower())
     return merged
 
