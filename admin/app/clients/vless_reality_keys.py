@@ -51,13 +51,27 @@ def save_secrets(admin_dir: Path, data: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def _normalize_short_id(raw: str | None) -> str:
+    """sing-box Reality short_id: even-length hex, max 8 bytes (16 chars)."""
+    sid = "".join(ch for ch in str(raw or "").strip().lower() if ch in "0123456789abcdef")
+    if len(sid) > 16:
+        sid = sid[:16]
+    if len(sid) % 2:
+        sid = sid[:-1]
+    return sid or ev.generate_short_id()
+
+
 def ensure_secrets(admin_dir: Path, *, short_id: str | None = None) -> dict[str, str]:
     """Вернуть существующие секреты или сгенерировать новые."""
     existing = load_secrets(admin_dir)
-    wanted_sid = (short_id or "").strip().lower()
+    wanted_sid = _normalize_short_id(short_id) if (short_id or "").strip() else ""
     if existing:
-        if wanted_sid and existing.get("short_id") != wanted_sid:
+        cur = _normalize_short_id(existing.get("short_id"))
+        if wanted_sid and cur != wanted_sid:
             existing["short_id"] = wanted_sid
+            return save_secrets(admin_dir, existing)
+        if cur != (existing.get("short_id") or ""):
+            existing["short_id"] = cur
             return save_secrets(admin_dir, existing)
         return existing
     kp = ev.generate_reality_keypair()

@@ -61,6 +61,7 @@ def generate_reality_keypair(*, sing_box_bin: str | None = None) -> dict[str, st
 
 
 def generate_short_id() -> str:
+    # sing-box Reality short_id: max 8 bytes (16 hex).
     return secrets.token_hex(8)
 
 

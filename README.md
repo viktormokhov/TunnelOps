@@ -70,7 +70,7 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 - `/dev/net/tun` на хосте
 - Публичный IPv4
 - Временно открытый TCP **`ADMIN_PORT`** (по умолчанию `8088`) для первого входа с WAN
-- После включения протокола — listen-порт в firewall (UDP для AWG/WG, TCP для VLESS)
+- После включения протокола apply сам открывает listen-порт (ufw + проброс на `vpn-core`; UDP AWG/WG, TCP VLESS)
 
 ## Быстрый старт
 

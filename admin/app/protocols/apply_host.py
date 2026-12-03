@@ -92,14 +92,26 @@ def _host_repo_root() -> str | None:
 def _resolve_sing_box_host() -> str:
     """Host path with protocols.json that matches the admin UI mount.
 
-    Greenfield compose mounts ./sing-box from the clone (REPO). A separate
-    /opt/sing-box copy diverges — disable then leaves amnezia running.
+    Prefer a tree that already has admin/protocols.json. REPO may point at
+    compose-only (/opt/tunnel-ops-host/compose) without a sing-box copy —
+    Moscow keeps live state under /opt/sing-box (same path tunnel-ops mounts).
     """
+    candidates: list[str] = [SING_BOX_HOST_DEFAULT]
     repo = _host_repo_root()
     if repo:
-        return f"{repo}/sing-box"
+        candidates.append(f"{repo}/sing-box")
     if _host_dir_exists(HOST_COMPOSE):
-        return f"{HOST_COMPOSE}/sing-box"
+        candidates.append(f"{HOST_COMPOSE}/sing-box")
+    seen: set[str] = set()
+    for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        if _host_path_exists(f"{path}/admin/protocols.json", is_dir=False):
+            return path
+    for path in candidates:
+        if _host_dir_exists(path):
+            return path
     return SING_BOX_HOST_DEFAULT
 
 
@@ -154,6 +166,8 @@ def _run_host_script_lines(
         [
             "-e",
             f"SING_BOX_DIR={sing_box_host}",
+            "-e",
+            f"SING_BOX_HOST={sing_box_host}",
             "-e",
             "AMNEZIA_CONTAINER=amnezia-awg2",
             "-e",

@@ -334,6 +334,7 @@ def get_client_config(admin_dir: Path, client_id: str) -> dict[str, Any]:
         "native_config": uri,
         "qr_png": qr_png,
         "server_name": ib.get("server_name"),
+        "dest": ib.get("dest"),
         "endpoint_host": host,
         "listen_port": ib.get("listen_port"),
         "public_key": public_key,

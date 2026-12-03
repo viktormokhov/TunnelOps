@@ -7,13 +7,13 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/base.css?v=20261130i18n">
   <link rel="stylesheet" href="/static/css/login.css?v=20261130i18n">
-  <link rel="stylesheet" href="/static/css/shell.css?v=20261130i18n">
+  <link rel="stylesheet" href="/static/css/shell.css?v=20261203s5">
   <link rel="stylesheet" href="/static/css/traffic.css?v=20261130i18n">
-  <link rel="stylesheet" href="/static/css/dashboard.css?v=20261130i18n">
-  <link rel="stylesheet" href="/static/css/clients.css?v=20261130i18n">
+  <link rel="stylesheet" href="/static/css/dashboard.css?v=20261203ports">
+  <link rel="stylesheet" href="/static/css/clients.css?v=20261203reality">
   <link rel="stylesheet" href="/static/css/geo_exits.css?v=20261130i18n">
   <link rel="stylesheet" href="/static/css/mobile.css?v=20261130i18n2">
-  <link rel="stylesheet" href="/static/css/polish.css?v=20261130i18n2">
+  <link rel="stylesheet" href="/static/css/polish.css?v=20261203s7">
   <script type="module">
     import { animate } from "https://cdn.jsdelivr.net/npm/motion@12.23.12/+esm";
     window.__tunnelMotion = { animate };
@@ -715,23 +715,13 @@
           </label>
         </div>
         <div id="exit-add-reality-wrap" class="exit-add-reality-wrap hidden">
-          <label class="ui-field">
-            <span class="ui-field-label" data-i18n="exit.sni_preset">Reality SNI (пресет)</span>
-            <select id="exit-add-reality-preset" class="ui-select">
-              <option value="www.cloudflare.com" selected>Cloudflare · www.cloudflare.com</option>
-              <option value="www.microsoft.com">Microsoft · www.microsoft.com</option>
-              <option value="www.google.com">Google · www.google.com</option>
-              <option value="www.apple.com">Apple · www.apple.com</option>
-              <option value="custom" data-i18n="common.custom">Свой…</option>
-            </select>
-          </label>
           <label class="ui-field" id="exit-add-reality-sni-wrap">
             <span class="ui-field-label">SNI / server_name</span>
-            <input type="text" id="exit-add-reality-sni" value="www.cloudflare.com" placeholder="www.cloudflare.com" autocomplete="off" spellcheck="false">
+            <div id="exit-add-reality-sni-combo"></div>
           </label>
           <label class="ui-field">
             <span class="ui-field-label">Dest <span class="hint-inline" data-i18n="exit.dest_hint">(пусто = SNI:443)</span></span>
-            <input type="text" id="exit-add-reality-dest" placeholder="www.cloudflare.com:443" autocomplete="off" spellcheck="false">
+            <input type="text" id="exit-add-reality-dest" value="www.vk.com:443" placeholder="www.vk.com:443" autocomplete="off" spellcheck="false">
           </label>
           <p class="hint" data-i18n="exit.tls_hint">Маскировка TLS: handshake идёт к dest, клиент видит server_name.</p>
         </div>
@@ -870,6 +860,24 @@
             <div class="client-config-meta-chip client-config-meta-chip-wide">
               <span class="client-config-meta-label" data-i18n="clients.pubkey">Публичный ключ</span>
               <span class="client-config-meta-value mono" id="client-config-meta-key">—</span>
+            </div>
+          </div>
+
+          <div id="client-config-reality-wrap" class="client-config-reality-wrap hidden">
+            <p class="hint" data-i18n="proto.reality_shared_hint">SNI и dest общие для всех VLESS-клиентов на enter (один inbound).</p>
+            <div class="client-config-reality-grid">
+              <label class="ui-field" id="client-config-sni-wrap">
+                <span class="ui-field-label">SNI / server_name</span>
+                <div id="client-config-sni-combo"></div>
+              </label>
+              <label class="ui-field">
+                <span class="ui-field-label">Reality dest <span class="hint-inline" data-i18n="exit.dest_hint">(пусто = SNI:443)</span></span>
+                <input type="text" id="client-config-dest" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="client-config-reality-actions">
+                <button type="button" class="secondary" id="client-config-reality-save" data-i18n="proto.save_reality">Сохранить Reality</button>
+                <span class="hint" id="client-config-reality-status"></span>
+              </div>
             </div>
           </div>
 
@@ -1224,12 +1232,12 @@
 
   <script src="/static/core.js?v=20261130i18n"></script>
   <script src="/static/data_ui.js?v=20261130i18n"></script>
-  <script src="/static/clients_ui.js?v=20261130i18n"></script>
+  <script src="/static/clients_ui.js?v=20261203s5"></script>
   <script src="/static/geo_panel.js?v=20261130i18n"></script>
   <script src="/static/client_routes_panel.js?v=20261130i18n"></script>
-  <script src="/static/client_detail.js?v=20261130i18n"></script>
-  <script src="/static/app.js?v=20261130i18n"></script>
-  <script src="/static/protocols_ui.js?v=20261130i18n"></script>
-  <script src="/static/exit_provision_ui.js?v=20261130i18n"></script>
+  <script src="/static/client_detail.js?v=20261203s7"></script>
+  <script src="/static/app.js?v=20261203fix2"></script>
+  <script src="/static/protocols_ui.js?v=20261203fix3"></script>
+  <script src="/static/exit_provision_ui.js?v=20261203fix2"></script>
 </body>
 </html>

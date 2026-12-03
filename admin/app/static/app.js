@@ -488,6 +488,9 @@ $$("[data-close-config-modal]").forEach((el) => {
 });
 $("#client-config-copy")?.addEventListener("click", () => copyClientConfig());
 $("#client-config-reissue")?.addEventListener("click", () => reissueClientConfig());
+$("#client-config-reality-save")?.addEventListener("click", () => {
+  if (typeof saveClientConfigReality === "function") saveClientConfigReality();
+});
 $("#client-config-qr-prev")?.addEventListener("click", () => {
   if (clientConfigQrChunkIndex > 0) {
     clientConfigQrChunkIndex -= 1;

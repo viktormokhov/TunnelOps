@@ -764,14 +764,105 @@ function renderClientConfigQr(data) {
   }
 }
 
+function updateClientConfigRealityPanel(data) {
+  const wrap = $("#client-config-reality-wrap");
+  if (!wrap) return;
+  const isVless = data?.tunnel_type === "vless";
+  wrap.classList.toggle("hidden", !isVless);
+  if (!isVless) return;
+  const sni = String(data?.server_name || "www.vk.com");
+  const dest = String(data?.dest || `${sni}:443`);
+  const host = $("#client-config-sni-combo");
+  if (host && typeof sniComboFieldHtml === "function") {
+    host.innerHTML = sniComboFieldHtml({
+      inputId: "client-config-server-name",
+      value: sni,
+      placeholder: "www.vk.com",
+    });
+    if (typeof wireSniCombo === "function") {
+      wireSniCombo(host, { destInputId: "client-config-dest" });
+    }
+  } else {
+    const sniInput = $("#client-config-server-name");
+    if (sniInput) sniInput.value = sni;
+  }
+  const destInput = $("#client-config-dest");
+  if (destInput) destInput.value = dest;
+  const status = $("#client-config-reality-status");
+  if (status) status.textContent = "";
+}
+
 function updateClientConfigMeta(data) {
   const ipEl = $("#client-config-meta-ip");
   const keyEl = $("#client-config-meta-key");
-  if (ipEl) ipEl.textContent = data?.vpn_ip || "—";
+  if (ipEl) {
+    ipEl.textContent =
+      data?.vpn_ip ||
+      (data?.tunnel_type === "vless" ? `${data?.endpoint_host || "—"}:${data?.listen_port || ""}` : "—");
+  }
   if (keyEl) {
-    const key = data?.client_id || clientConfigModalId || "";
-    keyEl.textContent = key || "—";
-    keyEl.title = key || "";
+    const key =
+      data?.public_key ||
+      data?.client_public_key ||
+      data?.pubkey ||
+      "";
+    const sid = data?.short_id ? ` · sid ${data.short_id}` : "";
+    keyEl.textContent = key ? `${key}${sid}` : "—";
+    keyEl.title = key ? `${key}${sid}` : "";
+  }
+  updateClientConfigRealityPanel(data);
+}
+
+async function saveClientConfigReality() {
+  if (!clientConfigModalId || clientConfigModalData?.tunnel_type !== "vless") return;
+  const status = $("#client-config-reality-status");
+  const saveBtn = $("#client-config-reality-save");
+  const serverName = ($("#client-config-server-name")?.value || "").trim();
+  let dest = ($("#client-config-dest")?.value || "").trim();
+  if (!serverName) {
+    if (status) status.textContent = t("err.reality_sni")?.replace("{name}", "") || "SNI required";
+    return;
+  }
+  if (!dest) dest = `${serverName}:443`;
+  if (status) status.textContent = t("common.applying") || "…";
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const data = await api("/api/settings/protocols", {
+      method: "PUT",
+      body: JSON.stringify({
+        vless_reality: { server_name: serverName, dest },
+      }),
+    });
+    if (typeof protocolsState !== "undefined" && data?.protocols) {
+      protocolsState = data.protocols;
+    }
+    if (typeof clientsSettings !== "undefined" && data?.protocols) {
+      clientsSettings.protocols = data.protocols;
+    }
+    if (data?.job_id) {
+      const deadline = Date.now() + 90000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 700));
+        const job = await api(`/api/settings/protocols/jobs/${encodeURIComponent(data.job_id)}`);
+        if (!job || job.status === "running" || job.status === "pending") continue;
+        if (job.status === "error") {
+          throw new Error(t("proto.apply_failed") || "apply failed");
+        }
+        break;
+      }
+    }
+    const refreshed = await api("/api/amnezia/clients/config", {
+      method: "POST",
+      body: JSON.stringify({ client_id: clientConfigModalId }),
+    });
+    if (refreshed) showClientConfigInModal(refreshed);
+    if (status) status.textContent = t("common.saved") || "OK";
+    if (typeof toast === "function") toast(t("proto.reality_saved") || t("common.saved"), "ok");
+  } catch (err) {
+    if (status) status.textContent = err.message || t("common.error");
+    if (typeof toast === "function") toast(err.message || t("common.error"), "err");
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
   }
 }
 
@@ -919,6 +1010,7 @@ function closeClientConfigModal() {
   clientConfigModalId = null;
   clientConfigModalName = "";
   clientConfigModalData = null;
+  $("#client-config-reality-wrap")?.classList.add("hidden");
   renderClientConfigQr(null);
 }
 

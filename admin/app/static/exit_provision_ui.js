@@ -58,12 +58,19 @@ function syncExitRealityFields() {
       : t("exit.os_both");
   }
   if (!isVless) return;
-  const preset = $("#exit-add-reality-preset")?.value || "www.cloudflare.com";
+  const host = $("#exit-add-reality-sni-combo");
   const sniInput = $("#exit-add-reality-sni");
-  const custom = preset === "custom";
-  if (sniInput && !custom) sniInput.value = preset;
-  $("#exit-add-reality-sni-wrap")?.classList.toggle("is-custom", custom);
-  if (sniInput) sniInput.readOnly = !custom;
+  const current = (sniInput?.value || "www.vk.com").trim() || "www.vk.com";
+  if (host && typeof sniComboFieldHtml === "function") {
+    host.innerHTML = sniComboFieldHtml({
+      inputId: "exit-add-reality-sni",
+      value: current,
+      placeholder: "www.vk.com",
+    });
+    if (typeof wireSniCombo === "function") {
+      wireSniCombo(host, { destInputId: "exit-add-reality-dest" });
+    }
+  }
 }
 
 function openExitAddModal() {
@@ -254,13 +261,7 @@ async function startExitProvision() {
     color: ($("#exit-add-color")?.value || "#38bdf8"),
   };
   if (protocol === "vless-reality") {
-    const preset = ($("#exit-add-reality-preset")?.value || "www.cloudflare.com");
-    let serverName = ($("#exit-add-reality-sni")?.value || "").trim();
-    if (!serverName || (preset !== "custom" && !serverName)) {
-      serverName = preset === "custom" ? "www.cloudflare.com" : preset;
-    }
-    if (preset !== "custom") serverName = preset;
-    if (!serverName) serverName = "www.cloudflare.com";
+    let serverName = ($("#exit-add-reality-sni")?.value || "").trim() || "www.vk.com";
     body.server_name = serverName;
     const dest = ($("#exit-add-reality-dest")?.value || "").trim();
     if (dest) body.dest = dest;
@@ -336,7 +337,6 @@ $("#exit-add-open")?.addEventListener("click", () => openExitAddModal());
 $("#exit-provision-btn")?.addEventListener("click", () => startExitProvision());
 $("#exit-add-auth-mode")?.addEventListener("change", () => syncExitAuthFields());
 $("#exit-add-protocol")?.addEventListener("change", () => syncExitRealityFields());
-$("#exit-add-reality-preset")?.addEventListener("change", () => syncExitRealityFields());
 $("#exit-add-ddns")?.addEventListener("change", () => syncExitDdnsFields());
 $("#exit-add-ddns-provider")?.addEventListener("change", () => syncExitDdnsFields());
 $$("[data-close-exit-add]").forEach((el) => el.addEventListener("click", () => closeExitAddModal()));

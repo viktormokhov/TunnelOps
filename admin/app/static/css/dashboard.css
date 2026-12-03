@@ -59,6 +59,53 @@
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.85); }
 }
+.ports-busy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.45rem 0.55rem;
+  margin: 0.15rem 0 0.65rem;
+}
+.ports-busy-label {
+  flex: 0 0 100%;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ports-busy-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.port-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--card, #0b1220) 82%, #000);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--text) 88%, var(--muted));
+}
+.port-chip.is-other { opacity: 0.55; }
+.port-chip.is-more {
+  border-style: dashed;
+  color: var(--muted);
+}
+.port-chip-proto {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--accent, #38bdf8) 75%, var(--text));
+}
+.port-chip-num { font-variant-numeric: tabular-nums; }
+.port-chip-who {
+  color: var(--muted);
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .health-card,
 #system-health-card {
   /* Server panel: no hover lift / jump */

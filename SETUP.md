@@ -12,7 +12,7 @@
 | `/dev/net/tun` | AmneziaWG / WG / sing-box |
 | Публичный IPv4 | клиенты и exit → enter |
 | Открытый TCP `ADMIN_PORT` (дефолт 8088) | первый вход в админку с WAN; потом закрыть |
-| Listen-порт из «Протоколы» | UDP (AWG/WG) или TCP (VLESS) — открыть в firewall после включения плагина |
+| Listen-порт из «Протоколы» | UDP (AWG/WG) или TCP (VLESS) — apply сам открывает ufw + проброс; на security group облака проверьте вручную |
 
 `ADMIN_PORT` — в `.env` (оба файла), затем `docker compose up -d`. Порт Amnezia/WG/VLESS в env не пишется — только в UI → Клиенты VPN.
 
@@ -66,9 +66,9 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 1. **AmneziaWG 3.x** — «Адрес сервера для клиентов» (публичный IP/домен), listen UDP, DNS → Save с «вкл». Apply поднимает контейнер `amnezia-awg2` (имя образа), публикует UDP, правит ufw.
 2. **WireGuard** — plain WG; сейчас зависит от контейнера AmneziaWG (ключи/conf на его томе). Включайте после AmneziaWG.
-3. **VLESS + Reality** — endpoint, TCP listen, SNI/`dest` → Save с «вкл». Apply генерирует Reality-ключи, открывает TCP в ufw, добавляет inbound в sing-box. Клиентам — URI `vless://` / QR.
+3. **VLESS + Reality** — endpoint, TCP listen (по умолчанию 8443), SNI/`dest` → Save с «вкл». Apply генерирует Reality-ключи, открывает TCP в ufw, **пробрасывает порт на хост** (publish / `vless-tcp-map`), добавляет inbound в sing-box. Занятый порт сохранить нельзя. Клиентам — URI `vless://` / QR.
 
-В firewall — тот порт (UDP или TCP), что в модалке. Клиенты — вкладка «Клиенты». Админка из туннеля: `http://$ADMIN_VIP:8088` (нужен AWG/WG-клиент с VIP; VLESS без VPN IP в ACL админки пока не участвует).
+Порт из модалки apply поднимает сам; на панели облака (security group) при необходимости откройте его вручную. Клиенты — вкладка «Клиенты». Админка из туннеля: `http://$ADMIN_VIP:8088` (нужен AWG/WG-клиент с VIP; VLESS без VPN IP в ACL админки пока не участвует).
 
 ## 5. Выходы и закрытие WAN
 

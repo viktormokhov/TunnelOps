@@ -24,11 +24,11 @@
 
 В модалке протокола:
 
-- **Включить для клиентов** — сохранить с «вкл» запускает apply (образ → контейнер → порт; для VLESS — ключи Reality, ufw TCP, reload sing-box).
-- **Listen port (UDP/TCP)** — этот порт откройте в firewall на enter-ноде.
+- **Включить для клиентов** — сохранить с «вкл» запускает apply (образ → контейнер → порт; для VLESS — ключи Reality, ufw TCP, проброс listen-порта на хост, reload sing-box).
+- **Listen port (UDP/TCP)** — порт из модалки. При сохранении с «вкл» apply сам открывает его в **ufw** и пробрасывает на netns `vpn-core` (AWG/WG — publish UDP на `vpn-core`; VLESS — TCP publish или host-map `vless-tcp-map` → bridge IP). Занятый порт (уже LISTEN на enter) сохранить нельзя — выберите свободный из подсказки «Занято на enter».
 - **Адрес сервера для клиентов** — пишется в клиентский конфиг как `Endpoint` / host URI (публичный IP или домен). На доступ к админке не влияет.
 - **DNS primary / secondary** — для AWG/WG; обычно VIP AdGuard (`ADGUARD_VIP`) и запасной резолвер.
-- **VLESS** — SNI/`server_name` и Reality `dest`; listen TCP по умолчанию **8443** (на enter с Caddy/`HTTPS` порт **443 занят** — не ставьте VLESS туда). Один URI = одно устройство, пока не включён «разрешить шаринг».
+- **VLESS** — одно поле **SNI / server_name** (пресеты whitelist + ручной ввод); **Reality dest** подставляется как `SNI:443` при выборе пресета. Listen TCP по умолчанию **8443**. Один URI = одно устройство, пока не включён «разрешить шаринг».
 
 После успешного apply вкладка **Клиенты** становится активной (иначе серая).
 
@@ -90,10 +90,10 @@
 | TCP `ADMIN_PORT` (8088) | Bootstrap с WAN; потом закрыть или ограничить |
 | UDP listen Amnezia (напр. 997) | После включения AmneziaWG |
 | UDP listen WireGuard (напр. 51820 / 995) | После включения WireGuard |
-| TCP listen VLESS (напр. 443) | После включения VLESS + Reality |
+| TCP listen VLESS (напр. 8443) | После включения VLESS + Reality (ufw + проброс на хост) |
 | SSH enter / exit | По вашей политике |
 
-Apply Amnezia/VLESS может править ufw на хосте — всё равно проверьте правила на VPS/панели. Не ставьте VLESS на тот же TCP-порт, что уже занят другим сервисом на enter.
+Apply Amnezia/VLESS сам открывает listen-порт в **ufw** и пробрасывает его на netns `vpn-core` (для VLESS — docker publish или контейнер `vless-tcp-map`). Занятый порт UI/API отклонит. На security group облака порт иногда нужно открыть вручную.
 
 ## 9. Закрытие WAN-админки
 
@@ -123,7 +123,7 @@ HTTPS на админку не обязателен: трафик уже вну�
 | «Клиенты» серые | Включён ли хотя бы один протокол и apply дошёл до «Готово» |
 | Маршруты / geo серые | Есть ли хотя бы одна выходная нода |
 | Клиент AWG/WG не коннектится | UDP в firewall, `Endpoint`, контейнер `amnezia-awg2`, `docker ps` |
-| Клиент VLESS не коннектится | TCP в firewall, SNI/dest Reality, `endpoint_host`, inbound в sing-box после apply |
+| Клиент VLESS не коннектится | TCP в ufw/security group, `docker ps` есть `vless-tcp-map` или publish `:PORT`, SNI/dest, `endpoint_host`, inbound в sing-box после apply |
 | Второй девайс с тем же VLESS URI отваливается | Так задумано без «разрешить шаринг»; иначе создайте нового клиента или включите шаринг |
 | Админка 500 на обзоре | `CLASH_API_*` в `.env` без кириллицы в той же строке, что значение |
 | WireGuard нельзя включить | Сначала AmneziaWG (зависимость от контейнера) |

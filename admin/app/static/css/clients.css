@@ -515,6 +515,28 @@ button.is-saving::after {
   overflow: hidden;
 }
 
+.client-config-reality-wrap {
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card, #0b1220) 90%, #000);
+}
+.client-config-reality-wrap .hint { margin: 0 0 0.65rem; }
+.client-config-reality-grid {
+  display: grid;
+  gap: 0.55rem;
+}
+.client-config-reality-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  margin-top: 0.15rem;
+}
+#client-config-sni-wrap:not(.is-custom) input {
+  opacity: 0.85;
+}
 .client-config-meta #client-config-reissue {
   margin-left: auto;
   flex-shrink: 0;

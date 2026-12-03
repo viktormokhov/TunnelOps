@@ -336,7 +336,7 @@ textarea {
   color: var(--muted);
   line-height: 1.35;
 }
-.ui-field input,
+.ui-field input:not(.sni-combo-input),
 .ui-field select,
 .ui-field textarea {
   width: 100%;
@@ -348,13 +348,19 @@ textarea {
   font-size: 0.92rem;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-.ui-field input::placeholder { color: rgba(139, 156, 179, 0.55); }
-.ui-field input:focus,
+.ui-field input:not(.sni-combo-input)::placeholder { color: rgba(139, 156, 179, 0.55); }
+.ui-field input:not(.sni-combo-input):focus,
 .ui-field select:focus,
 .ui-field textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+.ui-field .sni-combo-input {
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  color: var(--text);
+  font-size: 0.92rem;
 }
 .exit-tunnel-form {
   display: grid;

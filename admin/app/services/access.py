@@ -137,6 +137,65 @@ def suggested_client_endpoint() -> str:
         return ""
 
 
+def list_host_listen_ports() -> list[dict]:
+    """Occupied TCP/UDP listen ports on enter (vpn-core netns / host view)."""
+    import re
+    import subprocess
+
+    from .singbox_util import host_netns_container
+
+    cmd = (
+        "ss -tulpnH 2>/dev/null || ss -tulpn 2>/dev/null || "
+        "netstat -tulpn 2>/dev/null || true"
+    )
+    try:
+        r = subprocess.run(
+            ["docker", "exec", host_netns_container(), "bash", "-lc", cmd],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    out = (r.stdout or "").strip()
+    if not out:
+        return []
+
+    rows: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+    # ss: tcp   LISTEN 0 4096 0.0.0.0:443 ... users:(("caddy",pid=..,fd=..))
+    port_re = re.compile(r":(\d+)\s")
+    proto_re = re.compile(r"^(tcp|udp)", re.I)
+    users_re = re.compile(r'users:\(\("([^"]+)"')
+    for line in out.splitlines():
+        s = line.strip()
+        if not s or s.lower().startswith("netid"):
+            continue
+        proto_m = proto_re.match(s)
+        if not proto_m:
+            continue
+        proto = proto_m.group(1).lower()
+        ports = [int(p) for p in port_re.findall(s) if p.isdigit()]
+        if not ports:
+            continue
+        port = ports[-1]
+        if not (1 <= port <= 65535):
+            continue
+        key = (proto, port)
+        if key in seen:
+            continue
+        seen.add(key)
+        proc_m = users_re.search(s)
+        process = proc_m.group(1) if proc_m else ""
+        # Drop anonymous high UDP/TCP sockets (ephemeral noise from peers).
+        if not process and port >= 32768:
+            continue
+        rows.append({"proto": proto, "port": port, "process": process})
+    rows.sort(key=lambda x: (x["port"], x["proto"]))
+    return rows
+
+
 def get_protocols() -> dict:
     ensure_admin_files()
     from app.clients import vless_reality_keys as vrs
@@ -145,7 +204,40 @@ def get_protocols() -> dict:
         "protocols": pcfg.read_protocols(_common.ADMIN_DIR),
         "suggested_endpoint": suggested_client_endpoint(),
         "vless_public": vrs.public_meta(_common.ADMIN_DIR),
+        "listen_ports": list_host_listen_ports(),
     }
+
+
+def _assert_listen_port_available(
+    *,
+    port: int,
+    transport: str,
+    ignore_port: int | None = None,
+) -> None:
+    """Reject bind to a port already listening on enter (except current plugin port)."""
+    try:
+        port_i = int(port)
+    except (TypeError, ValueError):
+        return
+    if not (1 <= port_i <= 65535):
+        raise ValueError(t("proto.port_invalid", port=port))
+    ignore = int(ignore_port) if ignore_port else None
+    want = str(transport or "").lower()
+    for row in list_host_listen_ports():
+        try:
+            busy = int(row.get("port") or 0)
+        except (TypeError, ValueError):
+            continue
+        if busy != port_i:
+            continue
+        if ignore is not None and busy == ignore:
+            continue
+        proto = str(row.get("proto") or "").lower()
+        if want and proto and proto != want:
+            continue
+        who = str(row.get("process") or "").strip()
+        detail = f"{proto.upper()}/{busy}" + (f" ({who})" if who else "")
+        raise ValueError(t("proto.port_busy", port=port_i, detail=detail))
 
 
 def save_protocols(body: dict) -> dict:
@@ -164,6 +256,29 @@ def save_protocols(body: dict) -> dict:
     awg_on = bool((preview.get("amnezia") or {}).get("enabled"))
     if wg_on and not awg_on:
         raise ValueError(t("proto.enable_awg_first"))
+    transport_by_key = {
+        "amnezia": "udp",
+        "wireguard": "udp",
+        "vless_reality": "tcp",
+    }
+    for key, transport in transport_by_key.items():
+        if key not in patch:
+            continue
+        nxt = preview.get(key) or {}
+        if not nxt.get("enabled"):
+            continue
+        prev = before.get(key) if isinstance(before.get(key), dict) else {}
+        ignore = None
+        if prev.get("enabled") and prev.get("listen_port"):
+            try:
+                ignore = int(prev.get("listen_port"))
+            except (TypeError, ValueError):
+                ignore = None
+        _assert_listen_port_available(
+            port=int(nxt.get("listen_port") or 0),
+            transport=transport,
+            ignore_port=ignore,
+        )
     protocols = pcfg.write_protocols(_common.ADMIN_DIR, patch)
     steps = [t("proto.saved")]
     amnezia_touched = "amnezia" in patch or before.get("amnezia") != protocols.get("amnezia")
