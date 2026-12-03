@@ -229,7 +229,7 @@ def sync_vless_inbound(cfg: dict[str, Any], admin_dir: Path) -> dict[str, Any]:
         return cfg
     clients = read_clients(admin_dir)
     inbound = build_inbound(
-        listen_port=int(block.get("listen_port") or 443),
+        listen_port=int(block.get("listen_port") or 8443),
         server_name=str(block.get("server_name") or ev.DEFAULT_SERVER_NAME),
         dest=str(block.get("dest") or f"{ev.DEFAULT_SERVER_NAME}:443"),
         private_key=secrets["private_key"],
@@ -308,7 +308,7 @@ def get_client_config(admin_dir: Path, client_id: str) -> dict[str, Any]:
     uri = build_share_uri(
         uuid_s=row["uuid"],
         host=host,
-        port=int(ib.get("listen_port") or 443),
+        port=int(ib.get("listen_port") or 8443),
         public_key=public_key,
         short_id=short_id,
         server_name=str(ib.get("server_name") or ev.DEFAULT_SERVER_NAME),

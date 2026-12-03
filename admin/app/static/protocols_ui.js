@@ -129,35 +129,86 @@ function openProtocolModal(id) {
   clearProtocolSteps();
   const awgOn = !!(protocolsState && protocolsState.amnezia && protocolsState.amnezia.enabled);
   const wgNeedsAwg = id === "wireguard" && !awgOn;
-  // Block turning WG on without AWG; if WG was already on, leave toggle so it can be turned off.
-  const enableLocked = wgNeedsAwg && !cfg.enabled;
-  const enabledToggle = `
-      <label class="client-detail-all-traffic" for="protocol-enabled">
-        <input type="checkbox" id="protocol-enabled" class="ui-toggle" ${cfg.enabled && !enableLocked ? "checked" : ""}${enableLocked ? " disabled" : ""}${t("s.86014f43f8")}${wgNeedsAwg ? t("s.1b466c1dec") : ""}`;
   const endpointVal = (cfg.endpoint_host || suggestedEndpointHost || "").trim();
   const transport = (meta.transport || "udp").toUpperCase();
+  const defaultVlessPort = 8443;
+  const disableBtn = cfg.enabled
+    ? `<button type="button" class="ghost" id="protocol-disable-btn">${escHtml(t("proto.disable"))}</button>`
+    : "";
   if (id === "vless_reality") {
-    fields.innerHTML = `${enabledToggle}
+    fields.innerHTML = `
       <label class="ui-field"><span class="ui-field-label">Listen port (${transport})</span>
-        <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || 443))}" autocomplete="off"></label>
+        <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || defaultVlessPort))}" autocomplete="off"></label>
+      <p class="hint">${escHtml(t("proto.port_must_be_free"))}</p>
       <label class="ui-field"><span class="ui-field-label">${escHtml(t("proto.endpoint_host"))}</span>
         <input type="text" id="protocol-endpoint-host" value="${escHtml(endpointVal)}" autocomplete="off"></label>
       <label class="ui-field"><span class="ui-field-label">SNI / server_name</span>
         <input type="text" id="protocol-server-name" value="${escHtml(cfg.server_name || "www.cloudflare.com")}" autocomplete="off"></label>
       <label class="ui-field"><span class="ui-field-label">Reality dest</span>
-        <input type="text" id="protocol-dest" value="${escHtml(cfg.dest || "www.cloudflare.com:443")}" autocomplete="off"></label>`;
+        <input type="text" id="protocol-dest" value="${escHtml(cfg.dest || "www.cloudflare.com:443")}" autocomplete="off"></label>
+      ${disableBtn}`;
   } else {
-    fields.innerHTML = `${enabledToggle}
+    fields.innerHTML = `
       <label class="ui-field"><span class="ui-field-label">Listen port (${transport})</span>
         <input type="number" id="protocol-listen-port" min="1" max="65535" value="${escHtml(String(cfg.listen_port || ""))}${t("s.ea94e99a65")}${escHtml(endpointVal)}${t("s.eae0f27f9c")}${escHtml(cfg.dns_primary || "")}" autocomplete="off"></label>
       <label class="ui-field"><span class="ui-field-label">DNS secondary</span>
-        <input type="text" id="protocol-dns-secondary" value="${escHtml(cfg.dns_secondary || "")}" autocomplete="off"></label>`;
+        <input type="text" id="protocol-dns-secondary" value="${escHtml(cfg.dns_secondary || "")}" autocomplete="off"></label>
+      ${disableBtn}`;
   }
   hint.textContent = wgNeedsAwg
     ? t("clients.wg_needs_awg")
-    : t("proto.save_on_hint");
+    : cfg.enabled
+      ? t("proto.save_settings_hint")
+      : t("proto.save_enables_hint");
   $("#protocol-modal-status").textContent = "";
+  $("#protocol-disable-btn")?.addEventListener("click", () => disableProtocolFromModal(id));
   modal.classList.remove("hidden");
+}
+
+async function disableProtocolFromModal(id) {
+  const title = (PROTOCOL_META[id] && PROTOCOL_META[id].title) || id;
+  const ok = confirm(
+    `${t("s.8952d5366d")}${title}?
+
+` +
+      t("s.ae5e6ff561") +
+      t("s.52ba412df4") +
+      t("s.5cbe91e63c") +
+      t("s.184a12a2f0") +
+      t("common.continue_q")
+  );
+  if (!ok) return;
+  const status = $("#protocol-modal-status");
+  const saveBtn = $("#protocol-modal-save");
+  if (status) status.textContent = t("common.applying");
+  if (saveBtn) saveBtn.disabled = true;
+  renderProtocolSteps([t("common.saving_alt")], { running: true });
+  let data;
+  try {
+    data = await api("/api/settings/protocols", {
+      method: "PUT",
+      body: JSON.stringify({ [id]: { enabled: false } }),
+    });
+  } catch (err) {
+    if (status) status.textContent = err.message || t("common.error");
+    renderProtocolSteps([err.message || t("common.error")], { failed: true });
+    if (saveBtn) saveBtn.disabled = false;
+    return;
+  }
+  if (data?.protocols) {
+    protocolsState = data.protocols;
+    if (typeof clientsSettings !== "undefined") clientsSettings.protocols = data.protocols;
+    renderProtocolsList();
+    if (typeof syncExitProtocolOptions === "function") syncExitProtocolOptions();
+    if (typeof syncClientGatedNav === "function") syncClientGatedNav();
+  }
+  if (data?.job_id) {
+    await pollProtocolJob(data.job_id, { status, saveBtn });
+    return;
+  }
+  if (saveBtn) saveBtn.disabled = false;
+  if (status) status.textContent = t("common.done");
+  setTimeout(() => closeProtocolModal(), 800);
 }
 
 function closeProtocolModal() {
@@ -240,9 +291,10 @@ async function saveProtocolModal(ev) {
   if (!id || !PROTOCOL_META[id]) return;
   const status = $("#protocol-modal-status");
   const saveBtn = $("#protocol-modal-save");
-  const enabled = !!$("#protocol-enabled")?.checked;
+  // Save always enables; disable is a separate button.
+  const enabled = true;
   const awgOn = !!(protocolsState && protocolsState.amnezia && protocolsState.amnezia.enabled);
-  if (id === "wireguard" && enabled && !awgOn) {
+  if (id === "wireguard" && !awgOn) {
     if (status) status.textContent = t("clients.enable_awg_first");
     return;
   }
@@ -256,24 +308,9 @@ async function saveProtocolModal(ev) {
     patch[id].dns_primary = ($("#protocol-dns-primary")?.value || "").trim();
     patch[id].dns_secondary = ($("#protocol-dns-secondary")?.value || "").trim();
   }
-  if (enabled && !patch[id].endpoint_host) {
+  if (!patch[id].endpoint_host) {
     if (status) status.textContent = t("clients.need_endpoint");
     return;
-  }
-  const wasOn = !!(protocolsState && protocolsState[id] && protocolsState[id].enabled);
-  if (wasOn && !enabled) {
-    const title = (PROTOCOL_META[id] && PROTOCOL_META[id].title) || id;
-    const ok = confirm(
-      `${t("s.8952d5366d")}${title}?
-
-` +
-        t("s.ae5e6ff561") +
-        t("s.52ba412df4") +
-        t("s.5cbe91e63c") +
-        t("s.184a12a2f0") +
-        t("common.continue_q")
-    );
-    if (!ok) return;
   }
   if (status) status.textContent = t("common.applying");
   if (saveBtn) saveBtn.disabled = true;
