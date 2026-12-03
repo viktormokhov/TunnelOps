@@ -7,7 +7,9 @@
 #   docker compose up -d --build
 #   sudo bash host-scripts/scripts/compose-bootstrap.sh   # /opt links + nDPI + watchers
 #
-# Admin: WAN :ADMIN_PORT (bootstrap) or VPN VIP after inbound plugin
+# Admin: host bind ADMIN_BIND (default 127.0.0.1) + VPN VIP inside netns.
+# WAN bootstrap: ADMIN_BIND=0.0.0.0 once, then back to 127.0.0.1.
+# SSH tunnel: ssh -L 8088:127.0.0.1:8088 user@host → http://127.0.0.1:8088
 
 name: tunnelops
 
@@ -36,7 +38,7 @@ services:
       - /lib/modules:/lib/modules:ro
       - ./vpn-core/start.sh:/opt/vpn-core/start.sh:ro
     ports:
-      - "${ADMIN_PORT:-8088}:8088"
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-8088}:8088"
       # Amnezia/WG UDP publish is added by host apply from protocols.json
       # (docker-compose.amnezia-ports.yml), not at greenfield up.
     networks:
@@ -134,7 +136,8 @@ services:
       SING_BOX_DIR: /opt/sing-box
       AMNEZIA_CONTAINER: amnezia-awg2
       VPN_CORE_CONTAINER: vpn-core
+      HOST_AGENT_SOCK: /var/run/tunnel-ops-agent.sock
     volumes:
       - ./sing-box:/opt/sing-box
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /usr/bin/docker:/usr/bin/docker:ro
+      # Allowlisted host-agent only (no raw docker.sock).
+      - ${TUNNEL_OPS_AGENT_SOCK:-/opt/tunnel-ops-host/agent.sock}:/var/run/tunnel-ops-agent.sock

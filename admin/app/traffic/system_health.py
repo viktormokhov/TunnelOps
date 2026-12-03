@@ -1,5 +1,7 @@
 """System health snapshot for the overview dashboard."""
 
+from app import dockerutil
+
 import json
 import re
 import shutil
@@ -45,13 +47,16 @@ def parse_adguard_version(raw: str) -> str | None:
 
 def _run_capture(cmd: list[str], *, timeout: float = 12) -> str:
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+        if cmd and cmd[0] == "docker":
+            result = dockerutil.run(cmd, timeout=int(timeout))
+        else:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return ""
     out = (result.stdout or "") + (result.stderr or "")
     return out.strip()
@@ -129,7 +134,7 @@ def _uptime_sec(started_at: str | None, *, now: datetime | None = None) -> int |
 
 def _docker_inspect_state(name: str) -> dict[str, Any] | None:
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "inspect", "--format", "{{json .State}}", name],
             capture_output=True,
             text=True,
@@ -362,8 +367,7 @@ def _ndpi_modinfo_via_host() -> dict[str, str]:
     if isinstance(cached, dict) and now - ts < 300:
         return cached
     try:
-        r = subprocess.run(
-            [
+        r = dockerutil.run([
                 "docker",
                 "run",
                 "--rm",

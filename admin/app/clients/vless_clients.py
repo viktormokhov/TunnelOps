@@ -314,9 +314,9 @@ def _peer_ip_from_ss_endpoint(raw: str) -> str:
 
 def _vless_listen_port(admin_dir: Path) -> int:
     try:
-        return int(pc.inbound(admin_dir, "vless_reality").get("listen_port") or 8443)
+        return int(pc.inbound(admin_dir, "vless_reality").get("listen_port") or 443)
     except (TypeError, ValueError):
-        return 8443
+        return 443
 
 
 def _fetch_vless_peer_ips(admin_dir: Path) -> set[str]:
@@ -335,8 +335,10 @@ def _fetch_vless_peer_ips(admin_dir: Path) -> set[str]:
         f"( sport = :{port} )",
     ]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
-    except (OSError, subprocess.TimeoutExpired):
+        from app import dockerutil
+
+        r = dockerutil.run(cmd, timeout=8)
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return set()
     if r.returncode != 0:
         return set()
@@ -753,7 +755,7 @@ def sync_vless_inbound(cfg: dict[str, Any], admin_dir: Path) -> dict[str, Any]:
         return cfg
     clients = ensure_vpn_ips(admin_dir)
     inbound = build_inbound(
-        listen_port=int(block.get("listen_port") or 8443),
+        listen_port=int(block.get("listen_port") or 443),
         server_name=str(block.get("server_name") or ev.DEFAULT_SERVER_NAME),
         dest=str(block.get("dest") or f"{ev.DEFAULT_SERVER_NAME}:443"),
         private_key=secrets["private_key"],
@@ -841,7 +843,7 @@ def get_client_config(admin_dir: Path, client_id: str) -> dict[str, Any]:
     uri = build_share_uri(
         uuid_s=row["uuid"],
         host=host,
-        port=int(ib.get("listen_port") or 8443),
+        port=int(ib.get("listen_port") or 443),
         public_key=public_key,
         short_id=short_id,
         server_name=str(ib.get("server_name") or ev.DEFAULT_SERVER_NAME),

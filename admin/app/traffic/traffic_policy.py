@@ -5,6 +5,8 @@ from typing import Any
 from app.i18n import t
 from app.traffic import ndpi_protocols as np
 
+_IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+
 BLOCK_CATEGORIES: dict[str, dict[str, Any]] = {
     "bittorrent": {
         "id": "bittorrent",
@@ -73,7 +75,7 @@ def normalize_blocks(items: list[Any]) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             continue
         vpn_ip = str(item.get("vpn_ip", "")).strip()
-        if not vpn_ip or vpn_ip in seen:
+        if not vpn_ip or not _IP_RE.match(vpn_ip) or vpn_ip in seen:
             continue
         protos: list[str] = []
         for raw in item.get("protocols", []):
@@ -141,7 +143,6 @@ def build_traffic_block_rules(blocks: list[dict[str, Any]]) -> list[dict[str, An
 _DOMAIN_RE = re.compile(
     r"^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))+$"
 )
-_IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 
 def _normalize_site_domain(raw: str) -> str | None:

@@ -100,8 +100,9 @@ def _parse_commented_cps_templates(conf: str) -> dict[str, str]:
 
 
 def _docker(args: list[str], timeout: int = 30) -> subprocess.CompletedProcess[str]:
-    cmd = ["docker", "exec", CONTAINER, *args]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    from app import dockerutil
+
+    return dockerutil.run(["docker", "exec", CONTAINER, *args], timeout=timeout)
 
 
 def _read_file(path: str) -> str:
@@ -112,9 +113,11 @@ def _read_file(path: str) -> str:
 
 
 def _write_file(path: str, content: str, mode: int = 0o644) -> None:
-    r = subprocess.run(
+    from app import dockerutil
+
+    r = dockerutil.run(
         ["docker", "exec", "-i", CONTAINER, "tee", path],
-        input=content,
+        input_text=content,
         capture_output=True,
         text=True,
         timeout=30,
@@ -133,13 +136,12 @@ def _awg_genkey() -> str:
 
 
 def _awg_pubkey(private_key: str) -> str:
-    r = subprocess.run(
+    from app import dockerutil
+
+    r = dockerutil.run(
         ["docker", "exec", "-i", CONTAINER, "awg", "pubkey"],
-        input=private_key,
-        capture_output=True,
-        text=True,
+        input_text=private_key,
         timeout=15,
-        check=False,
     )
     if r.returncode != 0:
         raise RuntimeError(f"awg pubkey failed: {r.stderr.strip()}")
@@ -192,12 +194,11 @@ def _syncconf() -> None:
     script = (
         f"awg syncconf awg0 <(awg-quick strip {AWG_CONF})"
     )
-    r = subprocess.run(
+    from app import dockerutil
+
+    r = dockerutil.run(
         ["docker", "exec", CONTAINER, "bash", "-lc", script],
-        capture_output=True,
-        text=True,
         timeout=30,
-        check=False,
     )
     if r.returncode != 0:
         raise RuntimeError(f"awg syncconf failed: {r.stderr.strip() or r.stdout.strip()}")

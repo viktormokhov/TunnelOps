@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     docker_container: str = "sing-box-router"
     vpn_core_container: str = "vpn-core"
     amnezia_container: str = "amnezia-awg2"
+    # Unix sock from to-host-agent.py; empty/off → local docker CLI (dev).
+    host_agent_sock: str = "/var/run/tunnel-ops-agent.sock"
     amnezia_clients_table: str = "/opt/amnezia/awg/clientsTable"
     adguard_ui_url: str = "http://10.8.1.252:3000/"
     # Home-LAN ACL UI + apply (personal enter-node). Off by default for generic deploys.

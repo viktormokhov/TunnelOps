@@ -133,7 +133,9 @@ def _docker_logs(
     else:
         cmd.extend(["--since", "24h"])
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        from app import dockerutil
+
+        r = dockerutil.run(cmd, timeout=60)
         text = (r.stdout or "") + (r.stderr or "")
         if r.returncode != 0 and not text.strip():
             return "", f"docker logs exit {r.returncode}: {r.stderr.strip()[:200]}"

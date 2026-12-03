@@ -30,6 +30,9 @@ adguard/conf/AdGuardHome.yaml
 _pull/
 _local/
 _moscow_sync/
+.deploy*/
+.deploy-*
+_upload_*.py
 runtime-configs.tgz
 *.tgz
 *.tar.gz

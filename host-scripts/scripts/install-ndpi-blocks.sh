@@ -55,14 +55,33 @@ if [ "$HAVE_NDPI" = "1" ]; then
   run_in_netns iptables -I FORWARD 2 -j "$CHAIN"
 fi
 
+# Только заранее известные формы строк из traffic_policy.py — без bash -c.
+apply_policy_line() {
+  local line="$1"
+  local ip proto
+  if [[ "$line" =~ ^iptables\ -A\ TO_CLIENT_DISABLED\ -i\ awg0\ -s\ ([0-9]{1,3}(\.[0-9]{1,3}){3})/32\ -j\ DROP$ ]]; then
+    ip="${BASH_REMATCH[1]}"
+    run_in_netns iptables -A TO_CLIENT_DISABLED -i awg0 -s "${ip}/32" -j DROP
+    return 0
+  fi
+  if [[ "$line" =~ ^iptables\ -A\ TO_NDPI_BLOCK\ -i\ awg0\ -s\ ([0-9]{1,3}(\.[0-9]{1,3}){3})/32\ -m\ ndpi\ --([a-z0-9_]+)\ -j\ DROP$ ]]; then
+    if [ "$HAVE_NDPI" != "1" ]; then
+      return 0
+    fi
+    ip="${BASH_REMATCH[1]}"
+    proto="${BASH_REMATCH[3]}"
+    run_in_netns iptables -A TO_NDPI_BLOCK -i awg0 -s "${ip}/32" -m ndpi --"${proto}" -j DROP
+    return 0
+  fi
+  echo "WARN: skip unsafe policy line"
+  return 0
+}
+
 while IFS= read -r line; do
   [ -z "$line" ] && continue
   [[ "$line" =~ ^# ]] && continue
   if [[ "$line" == iptables* ]]; then
-    if [[ "$line" == *TO_NDPI_BLOCK* ]] && [ "$HAVE_NDPI" != "1" ]; then
-      continue
-    fi
-    run_in_netns bash -c "$line"
+    apply_policy_line "$line"
   fi
 done < "$POLICY"
 

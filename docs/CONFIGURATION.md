@@ -6,7 +6,7 @@
 
 ## 1. Первый вход
 
-1. Откройте `http://SERVER_IP:ADMIN_PORT` (по умолчанию `:8088`).
+1. Откройте админку через SSH-туннель (`ssh -L 8088:127.0.0.1:8088 …` → `http://127.0.0.1:8088`) или `http://ADMIN_VIP:8088`. WAN только если временно `ADMIN_BIND=0.0.0.0`.
 2. Пароль — `ADMIN_PASSWORD` из `.env`.
 3. Смените пароль в меню аккаунта, когда будете готовы закрыть WAN-доступ.
 
@@ -25,7 +25,7 @@
 В модалке протокола:
 
 - **Включить для клиентов** — чекбокс; Save с «вкл» запускает apply (AWG: образ/контейнер/UDP; VLESS: Reality-ключи → ufw TCP → проброс на host → inbound sing-box).
-- **Listen port (UDP/TCP)** — под полем список «Занято на enter». Busy-порт сохранить нельзя. Default VLESS: **8443** (на хостах с Caddy **:443** обычно занят).
+- **Listen port (UDP/TCP)** — под полем список «Занято на enter». Busy-порт сохранить нельзя. Default VLESS: **443** (если занят — выберите другой, напр. 8443).
 - **Адрес сервера для клиентов** — `Endpoint` / host в URI (публичный IP или домен). На доступ к админке не влияет.
 - **DNS primary / secondary** — для AWG/WG (часто `ADGUARD_VIP`).
 - **VLESS** — **SNI / server_name** (пресеты + ручной ввод); **Reality dest** (пусто → `SNI:443`).
@@ -47,6 +47,20 @@
 
 - **AWG/WG** — алиас, блоки протоколов/сайтов (nDPI), rate limit (`tc` на `awg0`), персональные маршруты, LAN/admin ACL по VPN IP.
 - **VLESS** — свой `vpn_ip` из пула `10.8.1.0/24` (учёт/UI), алиас, exit/маршруты/блоки сайтов и портов через `auth_user` в sing-box, top sites, история внешних IP, rate limit по **текущему публичному IP** на egress (не `tc` на `awg0`). Handshake/реальный IP — по TCP ESTABLISHED на Reality-порту. Выключенный клиент убирается из inbound users. **LAN / доступ к админке по VIP** для VLESS по-прежнему нет (нужен был бы отдельный netns/путь в awg0).
+
+## 3a. nDPI, трафик и лимиты
+
+**nDPI (AWG/WG).** Bootstrap (`compose-bootstrap.sh`) ставит модуль `xt_ndpi` на хост (`install-ndpi.sh`). Блокировки с вкладки клиента пишутся в `sing-box/admin/traffic-blocks.iptables` и применяются в netns Amnezia скриптом `install-ndpi-blocks.sh` (через host-agent). Без загруженного `xt_ndpi` остаются только disable-клиента / простые DROP, DPI-чипы не сработают — смотрите «здоровье» nDPI на обзоре.
+
+**VLESS «как nDPI».** Те же чипы в UI, но без `xt_ndpi`: sing-box режет по портам/протоколам (`auth_user`). Полный DPI трафика Reality-клиента на enter нет.
+
+**Rate limit.** AWG/WG — `tc` на `awg0` по VPN IP. VLESS — шейпинг/лимит на egress по текущему реальному IP клиента (меняется при смене сети).
+
+**Трафик / top sites.** Вкладка «Трафик» — объёмы по интерфейсам и клиентам. У клиента — top sites и история внешних IP (для подсказок маршрутов и диагностики).
+
+**ACL.** Peer isolation («клиенты не видят друг друга»), флаг «админ» на пире, опциональный LAN allowlist при `ENABLE_LAN_ACCESS=1` (`ensure-lan-access.sh` / `apply-access-policy.sh`).
+
+**Host-agent.** `tunnel-ops` монтирует только unix-sock allowlist-агента (`to-host-agent.py` / `tunnel-ops-agent.service`): `exec`/`inspect`/`restart`/`logs` на свои контейнеры и whitelist host-скриптов. Raw `/var/run/docker.sock` в админку не пробрасывается.
 
 ## 4. Выходные ноды
 
@@ -90,10 +104,10 @@
 
 | Порт | Когда |
 |------|--------|
-| TCP `ADMIN_PORT` (8088) | Bootstrap с WAN; потом закрыть или ограничить |
+| TCP `ADMIN_PORT` на `127.0.0.1` | SSH `-L` / VPN VIP; не на WAN |
 | UDP listen Amnezia (напр. 997) | После включения AmneziaWG |
 | UDP listen WireGuard (напр. 51820 / 995) | После включения WireGuard |
-| TCP listen VLESS (напр. 8443) | После включения VLESS + Reality (ufw + проброс на хост) |
+| TCP listen VLESS (дефолт 443) | После включения VLESS + Reality (ufw + проброс на хост) |
 | SSH enter / exit | По вашей политике |
 
 Apply Amnezia/VLESS сам открывает listen-порт в **ufw** и пробрасывает его на netns `vpn-core` (для VLESS — docker publish или контейнер `vless-tcp-map`). Занятый порт UI/API отклонит. На security group облака порт иногда нужно открыть вручную.
@@ -101,9 +115,9 @@ Apply Amnezia/VLESS сам открывает listen-порт в **ufw** и пр
 ## 9. Закрытие WAN-админки
 
 1. Подключитесь клиентом с правом админа.
-2. Убедитесь, что открывается `http://ADMIN_VIP:8088`.
-3. Уберите `ADMIN_PORT` с публичного интерфейса (ufw / security group).
-4. Дальше админку ведите только из VPN.
+2. Убедитесь, что открывается `http://ADMIN_VIP:8088` или SSH `-L`.
+3. `ADMIN_BIND=127.0.0.1` в `.env` / compose (не `0.0.0.0`).
+4. Дальше — только SSH `-L` или VPN VIP.
 
 HTTPS на админку не обязателен: трафик уже внутри туннеля.
 
@@ -132,6 +146,8 @@ HTTPS на админку не обязателен: трафик уже вну�
 | Второй девайс с тем же VLESS URI отваливается | Так задумано без «разрешить шаринг»; иначе создайте нового клиента или включите шаринг |
 | Админка 500 на обзоре | `CLASH_API_*` в `.env` без кириллицы в той же строке, что значение |
 | WireGuard нельзя включить | Сначала AmneziaWG (зависимость от контейнера) |
+| nDPI-чипы не режут трафик | `lsmod \| grep xt_ndpi`, `install-ndpi.sh`, apply блоков, контейнер `amnezia-awg2` up |
+| Admin «docker denied» / script FAIL | `systemctl status tunnel-ops-agent`, sock `/opt/tunnel-ops-host/agent.sock` смонтирован в `tunnel-ops` |
 
 ## См. также
 

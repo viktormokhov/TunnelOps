@@ -16,17 +16,22 @@ if ! docker ps --format '{{.Names}}' | grep -qx "$CORE"; then
   exit 1
 fi
 
+AGENT_SOCK="${TUNNEL_OPS_AGENT_SOCK:-/opt/tunnel-ops-host/agent.sock}"
+if [ ! -S "$AGENT_SOCK" ]; then
+  echo "ERROR: host-agent sock missing: $AGENT_SOCK (systemctl start tunnel-ops-agent)"
+  exit 1
+fi
+
 docker rm -f tunnel-ops tunnel_ops 2>/dev/null || true
-echo "building tunnel-ops:latest from ${TUNNEL_OPS_DIR} (netns=$CORE)..."
+echo "building tunnel-ops:latest from ${TUNNEL_OPS_DIR} (netns=$CORE, host-agent)..."
 docker build --build-arg CACHE_BUST="$(date +%s)" -t tunnel-ops:latest "${TUNNEL_OPS_DIR}"
-DOCKER_BIN="$(command -v docker)"
 docker run -d --name tunnel-ops --restart unless-stopped \
   --network "container:${CORE}" \
   --env-file "${TUNNEL_OPS_DIR}/.env" \
   -e "VPN_CORE_CONTAINER=${CORE}" \
+  -e "HOST_AGENT_SOCK=/var/run/tunnel-ops-agent.sock" \
   -v "${SING_BOX_DIR}:/opt/sing-box" \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v "${DOCKER_BIN}:/usr/bin/docker:ro" \
+  -v "${AGENT_SOCK}:/var/run/tunnel-ops-agent.sock" \
   tunnel-ops:latest
 
 sleep 2

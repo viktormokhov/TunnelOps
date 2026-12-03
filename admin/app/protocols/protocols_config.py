@@ -10,6 +10,7 @@ from app.config.settings import settings
 
 DEFAULT_AMNEZIA_PORT = 997
 DEFAULT_WG_PORT = 51820
+DEFAULT_VLESS_PORT = 443
 
 
 def protocols_path(admin_dir: Path) -> Path:
@@ -51,7 +52,7 @@ def default_protocols() -> dict[str, Any]:
         },
         "vless_reality": {
             "enabled": False,
-            "listen_port": 8443,
+            "listen_port": DEFAULT_VLESS_PORT,
             "endpoint_host": "",
             "server_name": "www.cloudflare.com",
             "dest": "www.cloudflare.com:443",
@@ -66,7 +67,7 @@ def inbound(admin_dir: Path, key: str = "amnezia") -> dict[str, Any]:
     if key == "amnezia":
         default_port = DEFAULT_AMNEZIA_PORT
     elif key == "vless_reality":
-        default_port = 8443
+        default_port = DEFAULT_VLESS_PORT
     else:
         default_port = DEFAULT_WG_PORT
     dns1 = _str(block.get("dns_primary")) or (getattr(settings, "adguard_vip", None) or "1.1.1.1")
@@ -107,7 +108,7 @@ def normalize_protocols(data: dict[str, Any] | None) -> dict[str, Any]:
                 cur["dns_secondary"] = _str(block.get("dns_secondary")) or cur["dns_secondary"]
         if key == "vless_reality":
             if "listen_port" in block:
-                cur["listen_port"] = _port(block.get("listen_port"), 8443)
+                cur["listen_port"] = _port(block.get("listen_port"), DEFAULT_VLESS_PORT)
             if "endpoint_host" in block:
                 cur["endpoint_host"] = _str(block.get("endpoint_host"))
             if "server_name" in block:

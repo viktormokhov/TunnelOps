@@ -4,8 +4,6 @@ Request language lives in a ContextVar. Set it from a pure ASGI middleware
 (not BaseHTTPMiddleware) so background threads can copy_context() and keep it.
 """
 
-from __future__ import annotations
-
 import contextvars
 import json
 import re

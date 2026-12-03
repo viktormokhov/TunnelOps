@@ -11,7 +11,7 @@
 | Ubuntu 24.04+ (`amd64`), Docker Engine + Compose plugin | стек в `docker compose` |
 | `/dev/net/tun` | AmneziaWG / WG / sing-box |
 | Публичный IPv4 | клиенты и exit → enter |
-| Открытый TCP `ADMIN_PORT` (дефолт 8088) | первый вход в админку с WAN; потом закрыть |
+| TCP `ADMIN_PORT` на `ADMIN_BIND` (дефолт `127.0.0.1:8088`) | SSH-туннель или VPN VIP; WAN только если временно `ADMIN_BIND=0.0.0.0` |
 | Listen-порт из «Протоколы» | UDP (AWG/WG) или TCP (VLESS) — apply сам открывает ufw + проброс; на security group облака проверьте вручную |
 
 `ADMIN_PORT` — в `.env` (оба файла), затем `docker compose up -d`. Порт Amnezia/WG/VLESS в env не пишется — только в UI → Клиенты VPN.
@@ -50,15 +50,22 @@ Up: `vpn-core`, `sing-box-router`, `adguardhome`, `tunnel-ops`. `amnezia-awg2` �
 
 Роли контейнеров — в [README.md § Containers](README.md#containers). Кратко: `vpn-core` = сеть; остальное (кроме AdGuard) сидит в его netns; Amnezia — опциональный плагин.
 
-Bootstrap один раз (нужен `vpn-core`): линкует клон в `/opt/tunnel-ops-host`, `/opt/tunnel-ops`, `/opt/sing-box` (без копий), ставит nDPI и systemd-watchers. Marker в `sing-box/.tunnel-ops-bootstrap-v1`.
+Bootstrap один раз (нужен `vpn-core`): линкует клон в `/opt/tunnel-ops-host`, `/opt/tunnel-ops`, `/opt/sing-box` (без копий), ставит **nDPI** (`xt_ndpi` + `install-ndpi-blocks.sh` для блоков P2P/приложений на AWG/WG), host-agent (`tunnel-ops-agent`) и systemd-watchers. Marker в `sing-box/.tunnel-ops-bootstrap-v1`.
 
 AdGuard: `admin` / `changeme`. При смене VIP — `patch-adguard-config.py`.
 
 ## 3. Первый вход
 
-`http://SERVER_IP:8088` + `ADMIN_PASSWORD`.
+Host-agent (без `docker.sock` в tunnel-ops): `systemctl enable --now tunnel-ops-agent` после bootstrap; sock `/opt/tunnel-ops-host/agent.sock` → mount в admin.
 
-ACL режет только трафик с `awg0`; с WAN bootstrap-доступ открыт.
+Админка по умолчанию **не** на WAN. Доступ:
+
+```bash
+ssh -L 8088:127.0.0.1:8088 user@SERVER_IP
+# браузер → http://127.0.0.1:8088  + ADMIN_PASSWORD
+```
+
+Или после AWG/WG: `http://$ADMIN_VIP:8088`. Временный WAN-bootstrap: в `.env` `ADMIN_BIND=0.0.0.0`, `compose up -d vpn-core`, войти, вернуть `127.0.0.1`.
 
 ## 4. Вход клиентов
 
@@ -66,7 +73,7 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 1. **AmneziaWG 3.x** — endpoint, listen UDP, DNS → Save с «Включить для клиентов». Apply: контейнер `amnezia-awg2`, publish UDP, ufw.
 2. **WireGuard** — plain WG на томе Amnezia; включайте после AmneziaWG.
-3. **VLESS + Reality** — endpoint, TCP listen (default **8443**), SNI/`dest` → Save с «вкл». Apply: Reality-ключи, ufw TCP, проброс на host (`vpn-core` publish или `vless-tcp-map`), inbound sing-box. UI/API не даст сохранить занятый порт. Клиентам — `vless://` / QR.
+3. **VLESS + Reality** — endpoint, TCP listen (default **443**; если занят Caddy — UI покажет busy, выберите другой), SNI/`dest` → Save с «вкл». Apply: Reality-ключи, ufw TCP, проброс на host (`vpn-core` publish или `vless-tcp-map`), inbound sing-box. Клиентам — `vless://` / QR.
 
 Порт из модалки apply поднимает сам; security group облака при необходимости откройте вручную. Вкладка «Клиенты»: у VLESS есть `vpn_ip`, маршруты/блоки по `auth_user`, handshake/реальный IP; **LAN/admin по VIP** — только AWG/WG. Админка из туннеля: `http://$ADMIN_VIP:8088`.
 
@@ -74,14 +81,14 @@ ACL режет только трафик с `awg0`; с WAN bootstrap-досту�
 
 1. Выходы — SSH provision, глобальный exit, «Сохранить и применить».
 2. На своём клиенте включить «админ».
-3. Убрать 8088 с WAN. LAN-UI только при `ENABLE_LAN_ACCESS=1`.
+3. Держать `ADMIN_BIND=127.0.0.1`. LAN-UI только при `ENABLE_LAN_ACCESS=1`.
 
 HTTPS для админки не нужен: туннель уже шифрует.
 
 ## 6. Дальше
 
 1. [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — протоколы, клиенты, exits, firewall, бэкап.
-2. Закройте WAN `:8088`, когда админка открывается по `http://$ADMIN_VIP:8088`.
+2. `ADMIN_BIND=127.0.0.1` (compose publish только на loopback). Доступ: SSH `-L` или `http://$ADMIN_VIP:8088`.
 
 ## 7. Dev (локально)
 

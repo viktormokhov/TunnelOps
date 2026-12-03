@@ -1,4 +1,6 @@
 """Access policy and VPN protocol settings."""
+
+from app import dockerutil
 import os
 import re
 import subprocess
@@ -17,7 +19,7 @@ def _probe_live_lan_allow() -> tuple[str, list[str]]:
     cidr = ""
     container = host_netns_container()
     try:
-        acl = subprocess.run(
+        acl = dockerutil.run(
             ["docker", "exec", container, "iptables", "-S", "TO_LAN_ACL"],
             capture_output=True,
             text=True,
@@ -30,7 +32,7 @@ def _probe_live_lan_allow() -> tuple[str, list[str]]:
             m = re.search(r"\s-s\s+(\d+\.\d+\.\d+\.\d+)(?:/\d+)?", line)
             if m and m.group(1) not in allow:
                 allow.append(m.group(1))
-        fwd = subprocess.run(
+        fwd = dockerutil.run(
             ["docker", "exec", container, "iptables", "-S", "FORWARD"],
             capture_output=True,
             text=True,
@@ -88,7 +90,7 @@ def _apply_access_policy(policy: dict | None = None) -> str:
     if not _docker_running(container):
         return f"access-policy: skip (no container {container})"
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", "-i", container, "sh"],
             input=script,
             capture_output=True,
@@ -149,7 +151,7 @@ def list_host_listen_ports() -> list[dict]:
         "netstat -tulpn 2>/dev/null || true"
     )
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", host_netns_container(), "bash", "-lc", cmd],
             capture_output=True,
             text=True,

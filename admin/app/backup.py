@@ -25,15 +25,10 @@ def _admin_dir() -> Path:
 
 
 def _docker(args: list[str], *, input_text: str | None = None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    from app import dockerutil
+
     cmd = ["docker", "exec", "-i", settings.amnezia_container, *args]
-    return subprocess.run(
-        cmd,
-        input=input_text,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    return dockerutil.run(cmd, input_text=input_text, timeout=timeout)
 
 
 def _read_amnezia_file(name: str) -> str | None:
@@ -65,12 +60,11 @@ def _list_amnezia_awg_files() -> list[str]:
 
 def _sync_awg0() -> str:
     script = f"awg syncconf awg0 <(awg-quick strip {AMNEZIA_DIR}/awg0.conf)"
-    r = subprocess.run(
+    from app import dockerutil
+
+    r = dockerutil.run(
         ["docker", "exec", settings.amnezia_container, "bash", "-lc", script],
-        capture_output=True,
-        text=True,
         timeout=30,
-        check=False,
     )
     if r.returncode != 0:
         return f"awg syncconf: {(r.stderr or r.stdout)[:120]}"

@@ -107,7 +107,6 @@ def _default_dns_lookup(host: str) -> dict[str, list[str]]:
                 addrs.append(ip)
     except OSError:
         pass
-    # ponytail: no dnspython CNAME follow; getaddrinfo aliases only
     return {"cnames": [], "addrs": addrs}
 
 

@@ -47,15 +47,14 @@ def _docker_running(name: str) -> bool:
     if not name:
         return False
     try:
-        r = subprocess.run(
+        from app import dockerutil
+
+        r = dockerutil.run(
             ["docker", "inspect", "-f", "{{.State.Running}}", name],
-            capture_output=True,
-            text=True,
             timeout=5,
-            check=False,
         )
         return r.returncode == 0 and (r.stdout or "").strip().lower() == "true"
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return False
 
 

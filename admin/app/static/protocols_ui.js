@@ -169,7 +169,7 @@ function openProtocolModal(id) {
       ${wgNeedsAwg ? `<p class="hint" style="margin:0.15rem 0 0.5rem">${escHtml(t("proto.enable_awg_first"))}</p>` : ""}`;
   const endpointVal = (cfg.endpoint_host || suggestedEndpointHost || "").trim();
   const transport = (meta.transport || "udp").toUpperCase();
-  const defaultVlessPort = 8443;
+  const defaultVlessPort = 443;
   const portsHint = `<div class="ports-busy" id="protocol-ports-hint">${formatListenPortsHint(meta.transport)}</div>`;
   if (id === "vless_reality") {
     const sniVal = cfg.server_name || "www.vk.com";

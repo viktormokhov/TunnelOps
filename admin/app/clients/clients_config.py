@@ -44,13 +44,15 @@ def clients_file(admin_dir: Path) -> Path:
 
 
 def _docker_cat(remote_path: str) -> str:
+    from app import dockerutil
+
     cmd = ["docker", "exec", settings.amnezia_container, "cat", remote_path]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        r = dockerutil.run(cmd, timeout=10)
         if r.returncode != 0:
             return ""
         return r.stdout or ""
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return ""
 
 
@@ -162,12 +164,14 @@ def _load_wg_maps() -> tuple[dict[str, str], dict[str, str]]:
 
     vpn_real: dict[str, str] = {}
     peer_vpn: dict[str, str] = {}
+    from app import dockerutil
+
     cmd = ["docker", "exec", settings.amnezia_container, "wg", "show", "awg0", "dump"]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        r = dockerutil.run(cmd, timeout=10)
         if r.returncode == 0:
             _parse_wg_dump(r.stdout or "", vpn_real, peer_vpn)
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         pass
 
     _merge_wg_plain_dump_file(vpn_real, peer_vpn)
@@ -191,9 +195,11 @@ def wg_client_handshake_map() -> dict[str, dict[str, Any]]:
         return _wg_handshake
 
     result: dict[str, dict[str, Any]] = {}
+    from app import dockerutil
+
     cmd = ["docker", "exec", settings.amnezia_container, "wg", "show", "awg0", "dump"]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        r = dockerutil.run(cmd, timeout=10)
         if r.returncode != 0:
             _merge_wg_plain_dump_file({}, {}, result, now=now)
             _wg_handshake = result

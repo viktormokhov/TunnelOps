@@ -35,13 +35,9 @@ MASKED_KEY = "***"
 
 
 def _run(cmd: list[str], *, input_text: str | None = None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        cmd,
-        input=input_text,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    from app import dockerutil
+
+    return dockerutil.run(cmd, input_text=input_text, timeout=timeout)
 
 
 def _docker_exec(args: list[str], *, input_text: str | None = None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
@@ -69,8 +65,11 @@ def _host_start_sh_source() -> str | None:
 
 
 def _write_start_sh(content: str) -> None:
+    from app.dockerutil import agent_sock
+
     host_src = _host_start_sh_source()
-    if host_src:
+    # docker run needs raw sock; with host-agent use in-container tee only.
+    if host_src and agent_sock() is None:
         parent = str(Path(host_src).parent)
         name = Path(host_src).name
         r2 = _run([

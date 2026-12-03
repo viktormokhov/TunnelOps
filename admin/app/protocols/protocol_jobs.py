@@ -3,11 +3,17 @@
 import contextvars
 import json
 import os
+import re
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+_JOB_ID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
 
 
 def jobs_dir(admin_dir: Path) -> Path:
@@ -18,8 +24,15 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _safe_job_id(job_id: str) -> str:
+    text = str(job_id or "").strip()
+    if not _JOB_ID_RE.fullmatch(text):
+        raise FileNotFoundError(job_id)
+    return text
+
+
 def _path(admin_dir: Path, job_id: str) -> Path:
-    return jobs_dir(admin_dir) / f"{job_id}.json"
+    return jobs_dir(admin_dir) / f"{_safe_job_id(job_id)}.json"
 
 
 def _write(admin_dir: Path, job: dict[str, Any]) -> dict[str, Any]:

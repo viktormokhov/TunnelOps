@@ -134,7 +134,6 @@ def suggest_client_route(vpn_ip: str, seed: str) -> dict:
                     known.append(line.split()[0])
     except OSError:
         pass
-    # ponytail: dest-history is IPs; host hints come from site-stats when present
     history_hosts: list[str] = []
     try:
         stats = st.client_site_stats(_common.ADMIN_DIR, period="day", vpn_ip=vpn_ip, limit=100)

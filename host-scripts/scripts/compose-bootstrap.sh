@@ -79,5 +79,17 @@ export TUNNEL_OPS_COMPOSE_DIR="$ROOT"
 bash "$SCRIPT_DIR/install-deps-watcher.sh"
 bash "$SCRIPT_DIR/install-clients-sync.sh" || true
 
+echo "=== host-agent (allowlisted docker/scripts for tunnel-ops) ==="
+chmod +x "$SCRIPT_DIR/to-host-agent.py" 2>/dev/null || true
+if [ -d /etc/systemd/system ]; then
+  unit_src="$ROOT/host-scripts/systemd/tunnel-ops-agent.service"
+  if [ -f "$unit_src" ]; then
+    cp -f "$unit_src" /etc/systemd/system/tunnel-ops-agent.service
+    systemctl daemon-reload
+    systemctl enable --now tunnel-ops-agent.service
+    echo "tunnel-ops-agent.service active"
+  fi
+fi
+
 date -Is >"$MARKER"
 echo "Bootstrap done: $MARKER"

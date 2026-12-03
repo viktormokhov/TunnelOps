@@ -1,4 +1,6 @@
 """Apply sing-box, geo SRS, iptables, and access in one pass."""
+
+from app import dockerutil
 import hashlib
 import json
 import subprocess
@@ -42,7 +44,7 @@ def _refresh_enter_routing() -> str:
         "echo OK"
     )
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", host_netns_container(), "bash", "-lc", script],
             capture_output=True,
             text=True,
@@ -81,7 +83,7 @@ def _nudge_wg_clients() -> str:
     """Brief peer remove + syncconf to force client re-handshake (like toggling VPN)."""
     container = host_netns_container()
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", container, "wg", "show", "awg0", "dump"],
             capture_output=True,
             text=True,
@@ -100,7 +102,7 @@ def _nudge_wg_clients() -> str:
     if not peers:
         return "wg nudge: no peers"
     for peer in peers:
-        subprocess.run(
+        dockerutil.run(
             ["docker", "exec", container, "wg", "set", "awg0", "peer", peer, "remove"],
             capture_output=True,
             text=True,
@@ -109,7 +111,7 @@ def _nudge_wg_clients() -> str:
         )
     script = "awg syncconf awg0 <(awg-quick strip /opt/amnezia/awg/awg0.conf)"
     try:
-        sync = subprocess.run(
+        sync = dockerutil.run(
             ["docker", "exec", container, "bash", "-lc", script],
             capture_output=True,
             text=True,
@@ -175,8 +177,7 @@ def _reload_singbox() -> list[str]:
     """Fast reload: signal supervisor loop to restart sing-box process (no docker restart/apt)."""
     results: list[str] = []
     # Drop old tun briefly; start.sh loop brings sing-box back.
-    r = subprocess.run(
-        [
+    r = dockerutil.run([
             "docker",
             "exec",
             settings.docker_container,
@@ -194,7 +195,7 @@ def _reload_singbox() -> list[str]:
     if r.returncode not in (0, 1):
         results.append(f"reload sing-box: pkill {(r.stderr or r.stdout).strip()[:120]}")
         # Fallback for broken supervisor
-        rr = subprocess.run(
+        rr = dockerutil.run(
             ["docker", "restart", settings.docker_container],
             capture_output=True,
             text=True,

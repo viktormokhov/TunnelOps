@@ -35,11 +35,17 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 
 ## Возможности
 
-- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality (плагины вкл/выкл)
-- **Политика маршрутов** — домены, IP CIDR, geo, маршруты на клиента (sing-box; у VLESS — `auth_user`)
-- **Выходные ноды** — провижининг AWG/WG/VLESS exit из админки
-- **AdGuard DNS** для AWG/WG-клиентов
-- **Бэкап / восстановление** состояния из Настроек
+- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality (плагины вкл/выкл из UI)
+- **Выходные ноды** — SSH-провижининг AWG / WG / VLESS+Reality exit
+- **Маршруты** — домены, IP CIDR, geo-блоки, персональные маршруты на клиента (sing-box; VLESS — по `auth_user`)
+- **nDPI-блоки** — на AWG/WG: блокировка приложений/протоколов через `xt_ndpi` в netns Amnezia; у VLESS — аналогичные чипы через port/protocol matchers в sing-box
+- **Rate limit** — AWG/WG: `tc` на `awg0`; VLESS: лимит по текущему публичному IP на egress
+- **Трафик** — объём по интерфейсам и клиентам, top sites / история внешних IP
+- **Доступ** — peer isolation, опциональный LAN ACL (`ENABLE_LAN_ACCESS`), админ-флаг на клиента
+- **DNS** — AdGuard Home на VPN VIP для AWG/WG
+- **Host-agent** — allowlist exec/inspect/scripts вместо raw `docker.sock` в `tunnel-ops`
+- **Бэкап / восстановление** — конфиг, клиенты, ключи из Настроек
+- **Админка** — bind на `127.0.0.1` (SSH `-L` / VPN VIP), i18n ru/en
 
 ## Документация
 
@@ -62,15 +68,15 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 | **`adguardhome`** | да | DNS клиентов в `vpn-internal` (AWG/WG) |
 | **`amnezia-awg2`** | нет | Inbound **AmneziaWG 3.x** — из Настройки → Клиенты VPN |
 
-Выключение AmneziaWG останавливает плагин, но не `vpn-core` / админку / sing-box. Админка с WAN (`http://SERVER_IP:ADMIN_PORT`) остаётся.
+Выключение AmneziaWG останавливает плагин, но не `vpn-core` / админку / sing-box. Админка по умолчанию на `127.0.0.1:ADMIN_PORT` (SSH-туннель или VPN VIP).
 
 ## Требования
 
 - Ubuntu 24.04+ (`amd64`), Docker Engine + Compose plugin
 - `/dev/net/tun` на хосте
 - Публичный IPv4
-- Временно открытый TCP **`ADMIN_PORT`** (по умолчанию `8088`) для первого входа с WAN
-- Listen-порт должен быть свободен на enter (UI покажет занятые); default VLESS **8443** (не 443, если там Caddy). Apply: ufw + проброс на `vpn-core`
+- TCP **`ADMIN_PORT`** на **`ADMIN_BIND`** (дефолт `127.0.0.1:8088`); WAN только при временном `ADMIN_BIND=0.0.0.0`
+- Listen-порт должен быть свободен на enter (UI покажет занятые); default VLESS **443**. Apply: ufw + проброс на `vpn-core`
 
 ## Быстрый старт
 
@@ -84,8 +90,8 @@ docker compose up -d --build
 sudo bash host-scripts/scripts/compose-bootstrap.sh
 ```
 
-Откройте `http://SERVER_IP:8088` → **Настройки → Клиенты VPN** (endpoint + порт).  
-Дальше из туннеля: `http://$ADMIN_VIP:8088`.
+`ssh -L 8088:127.0.0.1:8088 user@SERVER` → `http://127.0.0.1:8088` → **Настройки → Клиенты VPN**.  
+Из VPN: `http://$ADMIN_VIP:8088`.
 
 Подробности — в [SETUP.md](SETUP.md) и [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
@@ -126,7 +132,7 @@ VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vles
 
 - Не коммитьте `.env`, `awg*.conf`, SSH-ключи exit, БД AdGuard, `sing-box/admin/*` (кроме `*.example`).
 - Для провижининга exit предпочтительны SSH-ключи.
-- После bootstrap ограничьте `:8088` (только VPN / firewall).
+- Держите `ADMIN_BIND=127.0.0.1` (SSH `-L` / VPN VIP).
 
 ## Разработка админки
 

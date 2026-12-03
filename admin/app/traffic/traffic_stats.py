@@ -57,13 +57,15 @@ def stats_path(admin_dir: Path) -> Path:
 
 
 def _docker_exec(*args: str) -> str:
+    from app import dockerutil
+
     cmd = ["docker", "exec", settings.amnezia_container, *args]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        r = dockerutil.run(cmd, timeout=15)
         if r.returncode != 0:
             return ""
         return r.stdout or ""
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return ""
 
 

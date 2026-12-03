@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app import dockerutil
 from app.i18n import t
 from app.clients import client_keys as ck
 from app.clients import clients_config as cc
@@ -30,13 +31,7 @@ def _inbound() -> dict[str, Any]:
 
 
 def _docker(args: list[str], timeout: int = 30) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["docker", "exec", CONTAINER, *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    return dockerutil.run(["docker", "exec", CONTAINER, *args], timeout=timeout)
 
 
 def _read_conf() -> str:
@@ -48,116 +43,36 @@ def _read_conf() -> str:
 
 def _write_conf(content: str) -> None:
     script = f"cat > {WG_CONF} <<'EOF'\n{content.rstrip()}\nEOF\nchmod 644 {WG_CONF}\n"
-    r = subprocess.run(
+    r = dockerutil.run(
         ["docker", "exec", "-i", CONTAINER, "sh"],
-        input=script,
-        capture_output=True,
-        text=True,
+        input_text=script,
         timeout=30,
-        check=False,
     )
     if r.returncode != 0:
         raise RuntimeError(f"cannot write {WG_CONF}: {r.stderr.strip()}")
 
 
-def _awg_host_dir() -> str:
-    """Host directory with wg-plain.conf/keys (same tree amnezia mounts)."""
-    from app.protocols.apply_host import HOST_COMPOSE, _host_repo_root
-
-    candidates: list[str] = []
-    repo = _host_repo_root()
-    if repo:
-        candidates.append(f"{repo}/amnezia/awg")
-    candidates.extend(
-        [
-            f"{HOST_COMPOSE}/amnezia/awg",
-            WG_HOST_DIR,
-        ]
-    )
-    for cand in candidates:
-        # Prefer path that docker can bind; existence probed loosely via mount later.
-        if cand:
-            return cand
-    return WG_HOST_DIR
+def _env_token(val: str | None, default: str) -> str:
+    raw = (val or default).split("#", 1)[0].strip()
+    return (raw.split() or [default])[0]
 
 
 def _host_wg_cmd(cmd: str, timeout: int = 90) -> subprocess.CompletedProcess[str]:
-    """Invoke host script via nested docker (admin has no host-scripts mount)."""
-    from app.protocols.apply_host import HOST_SCRIPTS, _resolve_sing_box_host
-
-    host_scripts = HOST_SCRIPTS
-    sing_box = _resolve_sing_box_host()
-    awg_dir = _awg_host_dir()
+    """Invoke wg-plain host script via host-agent."""
     ib = _inbound()
     port = int(ib.get("listen_port") or 51820)
-
-    def _env_token(val: str | None, default: str) -> str:
-        # .env often has "value  # comment" — take the first token only.
-        raw = (val or default).split("#", 1)[0].strip()
-        return (raw.split() or [default])[0]
-
-    core = _env_token(getattr(settings, "vpn_core_container", None), "vpn-core")
-    vpn_subnet = _env_token(getattr(settings, "vpn_subnet", None), "10.8.1.0/24")
-    wg_vip = _env_token(getattr(settings, "wg_plain_vip", None), "10.8.1.253")
-    return subprocess.run(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "--privileged",
-            "--pid=host",
-            "-v",
-            f"{host_scripts}:{host_scripts}:ro",
-            "-v",
-            f"{awg_dir}:{awg_dir}",
-            "-v",
-            f"{WG_HOST_DIR}:{WG_HOST_DIR}",
-            "-v",
-            f"{sing_box}:{sing_box}",
-            "-v",
-            "/tmp:/tmp",
-            "-v",
-            "/etc/wireguard:/etc/wireguard",
-            "-v",
-            "/var/run/docker.sock:/var/run/docker.sock",
-            "-v",
-            "/usr/bin/docker:/usr/bin/docker:ro",
-            "-v",
-            "/usr/bin/wg:/usr/bin/wg:ro",
-            "-v",
-            "/usr/bin/nsenter:/usr/bin/nsenter:ro",
-            "-v",
-            "/usr/sbin/ip:/usr/sbin/ip:ro",
-            "-v",
-            "/usr/sbin/iptables:/usr/sbin/iptables:ro",
-            "-v",
-            "/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:ro",
-            "-v",
-            "/lib64:/lib64:ro",
-            "-e",
-            "PATH=/usr/sbin:/usr/bin:/bin",
-            "-e",
-            f"VPN_CORE_CONTAINER={core}",
-            "-e",
-            f"VPN_SUBNET={vpn_subnet}",
-            "-e",
-            f"WG_PLAIN_VIP={wg_vip}",
-            "-e",
-            f"SING_BOX_DIR={sing_box}",
-            "-e",
-            f"AMNEZIA_AWG_DIR={awg_dir}",
-            "-e",
-            f"WG_PLAIN_PORT={port}",
-            "ubuntu:24.04",
-            "bash",
-            f"{host_scripts}/wg-plain-cmd.sh",
-            cmd,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    env = {
+        "VPN_CORE_CONTAINER": _env_token(getattr(settings, "vpn_core_container", None), "vpn-core"),
+        "VPN_SUBNET": _env_token(getattr(settings, "vpn_subnet", None), "10.8.1.0/24"),
+        "WG_PLAIN_VIP": _env_token(getattr(settings, "wg_plain_vip", None), "10.8.1.253"),
+        "SING_BOX_DIR": _env_token(getattr(settings, "sing_box_dir", None), "/opt/sing-box"),
+        "AMNEZIA_AWG_DIR": WG_HOST_DIR,
+        "WG_PLAIN_PORT": str(port),
+    }
+    lines = dockerutil.run_script("wg-plain-cmd.sh", argv=[cmd], env=env, timeout=timeout)
+    text = "\n".join(lines)
+    code = 1 if any("FAIL" in ln for ln in lines) else 0
+    return subprocess.CompletedProcess(args=["wg-plain-cmd.sh", cmd], returncode=code, stdout=text, stderr="")
 
 
 def _syncconf() -> None:
@@ -174,10 +89,9 @@ def _genkey() -> str:
 
 
 def _pubkey(private: str) -> str:
-    r = subprocess.run(
+    r = dockerutil.run(
         ["docker", "exec", "-i", CONTAINER, "wg", "pubkey"],
-        input=private + "\n",
-        capture_output=True,
+        input_text=private + "\n",
         text=True,
         timeout=15,
         check=False,

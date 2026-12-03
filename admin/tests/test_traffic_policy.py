@@ -2,9 +2,27 @@
 from app.traffic.traffic_policy import (
     build_disabled_client_rules,
     build_traffic_rates_script,
+    ndpi_policy_lines,
+    normalize_blocks,
     normalize_disabled,
     normalize_rate_limits,
 )
+
+
+def test_normalize_blocks_rejects_bad_ip():
+    assert normalize_blocks(
+        [
+            {"vpn_ip": "10.8.1.1; rm -rf /", "protocols": ["bittorrent"]},
+            {"vpn_ip": "10.8.1.2", "protocols": ["bittorrent", "nope"]},
+        ]
+    ) == [{"vpn_ip": "10.8.1.2", "protocols": ["bittorrent"]}]
+
+
+def test_ndpi_policy_lines_safe_ip_only():
+    lines = ndpi_policy_lines([{"vpn_ip": "10.8.1.9", "protocols": ["bittorrent"]}])
+    assert lines == [
+        "iptables -A TO_NDPI_BLOCK -i awg0 -s 10.8.1.9/32 -m ndpi --bittorrent -j DROP"
+    ]
 
 
 def test_normalize_disabled_dedupes():

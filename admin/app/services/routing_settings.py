@@ -1,4 +1,6 @@
 """Routing settings persistence and traffic scripts."""
+
+from app import dockerutil
 import subprocess
 
 from app.config.settings import settings
@@ -52,7 +54,7 @@ def _enrich_rate_limits_for_vless(rate_limits: list[dict]) -> list[dict]:
 
 def _default_mark_iface(container: str) -> str:
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", container, "sh", "-c", "ip -4 route show default | awk '{print $5; exit}'"],
             capture_output=True,
             text=True,
@@ -81,7 +83,7 @@ def _apply_traffic_rates(rate_limits: list[dict]) -> str:
     if not _docker_running(container):
         return f"traffic-rates: skip (no container {container})"
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", "-i", container, "sh"],
             input=script,
             capture_output=True,
@@ -114,7 +116,7 @@ def _apply_disabled_iptables(disabled: list[str]) -> str:
         )
     )
     try:
-        r = subprocess.run(
+        r = dockerutil.run(
             ["docker", "exec", container, "sh", "-c", script],
             capture_output=True,
             text=True,

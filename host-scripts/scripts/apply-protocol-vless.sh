@@ -30,7 +30,7 @@ PROTOCOLS_JSON="${SING_BOX_DIR}/admin/protocols.json"
 
 read_vless_cfg() {
   ENABLED=0
-  PORT=8443
+  PORT=443
   local chunk p
   chunk="$(tr -d '\n' <"$PROTOCOLS_JSON" | sed -n 's/.*"vless_reality"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p')"
   if echo "$chunk" | grep -qE '"enabled"[[:space:]]*:[[:space:]]*true'; then

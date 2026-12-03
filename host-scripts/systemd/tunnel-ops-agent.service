@@ -1,0 +1,15 @@
+[Unit]
+Description=TunnelOps host agent (allowlisted docker/scripts for admin)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+Environment=TUNNEL_OPS_HOST_DIR=/opt/tunnel-ops-host
+Environment=TUNNEL_OPS_AGENT_SOCK=/opt/tunnel-ops-host/agent.sock
+ExecStart=/usr/bin/python3 /opt/tunnel-ops-host/scripts/to-host-agent.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
