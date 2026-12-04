@@ -17,7 +17,7 @@ type Props = {
 
 export function SystemHealthGrid({ health }: Props) {
   if (!health) {
-    return <>{t("health.no_server")}</>;
+    return <p className="hint">{t("health.no_server")}</p>;
   }
 
   const containers = health.containers || [];

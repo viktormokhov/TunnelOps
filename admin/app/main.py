@@ -42,6 +42,16 @@ class NoCacheStaticFiles(StaticFiles):
         return response
 
 
+class CachedUiStaticFiles(StaticFiles):
+    """Хешированные бандлы Vite — долгий immutable cache."""
+
+    async def get_response(self, path: str, scope):
+        response: Response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 class LangMiddleware:
     def __init__(self, app):
         self.app = app
@@ -67,7 +77,7 @@ app.add_middleware(SessionMiddleware, secret_key=settings.session_secret)
 app.add_middleware(LangMiddleware)
 
 UI_STATIC.mkdir(parents=True, exist_ok=True)
-app.mount("/static/ui", NoCacheStaticFiles(directory=str(UI_STATIC), check_dir=False), name="ui")
+app.mount("/static/ui", CachedUiStaticFiles(directory=str(UI_STATIC), check_dir=False), name="ui")
 app.mount("/static/css", NoCacheStaticFiles(directory=str(WEB_STATIC / "css")), name="css")
 app.mount("/static/i18n", NoCacheStaticFiles(directory=str(WEB_STATIC / "i18n")), name="i18n")
 

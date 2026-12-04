@@ -236,7 +236,13 @@ html.i18n-boot body { visibility: hidden; }
   right: 0.85rem;
 }
 .account-lang {
-  margin: 0.1rem 0.15rem 0.35rem;
-  align-self: flex-end;
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 0.2rem;
+}
+.account-lang .lang-switch-btn {
+  flex: 1 1 0;
+  text-align: center;
 }
 

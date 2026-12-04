@@ -501,7 +501,7 @@
   "exits.none": "<span class=\"hint\">No exits</span>",
   "routes.none_both": "<span class=\"hint\">No domains or CIDRs</span>",
   "proto.none_found": "<p class=\"muted\">No protocols found</p>",
-  "health.no_server": "<p class=\"hint\">No server data</p>",
+  "health.no_server": "No server data",
   "traffic.no_iface": "<p class=\"hint\">No interface data</p>",
   "common.preset_opt": "<option value=\"\">Preset…</option>",
   "routes.no_client_opt": "<option value=\"\">No client (global)</option>",

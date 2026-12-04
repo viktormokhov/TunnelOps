@@ -9,10 +9,13 @@ export function LoginPage() {
   const code = lang();
 
   useEffect(() => {
-    document.title = t("login.title");
     document.body.classList.add("login-page");
     return () => document.body.classList.remove("login-page");
   }, []);
+
+  useEffect(() => {
+    document.title = t("login.title");
+  }, [code]);
 
   useEffect(() => {
     let cancelled = false;

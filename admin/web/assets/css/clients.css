@@ -233,9 +233,12 @@
   inset: 0;
   z-index: 100;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 1rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: max(0.75rem, 2vh) 1rem;
+  -webkit-overflow-scrolling: touch;
 }
 .modal.hidden { display: none; }
 .modal-backdrop {
@@ -315,7 +318,8 @@
   position: relative;
   z-index: 1;
   width: min(720px, 96vw);
-  max-height: 88vh;
+  max-height: min(92vh, calc(100% - 0.5rem));
+  margin-block: auto;
   display: flex;
   flex-direction: column;
   background: rgba(10, 16, 28, 0.82);

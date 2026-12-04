@@ -7,9 +7,22 @@ type Dict = Record<string, string | PluralForms>;
 
 let catalog: Dict = {};
 let currentLang: "ru" | "en" = "ru";
+const listeners = new Set<() => void>();
 
 export function lang(): "ru" | "en" {
   return currentLang;
+}
+
+/** Подписка на смену языка без reload. */
+export function subscribeLang(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+function notifyLang(): void {
+  listeners.forEach((fn) => fn());
 }
 
 export function pluralForm(n: number, code: string): string {
@@ -52,15 +65,24 @@ function writeCookie(code: string): void {
   document.cookie = `lang=${code}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
 
+async function loadCatalog(code: "ru" | "en"): Promise<void> {
+  const r = await fetch(`/static/i18n/${code}.json`);
+  if (!r.ok) throw new Error(`i18n ${code}: HTTP ${r.status}`);
+  catalog = (await r.json()) as Dict;
+  currentLang = code;
+  document.documentElement.lang = code;
+}
+
 export function setLang(code: string): void {
   if (code !== "en" && code !== "ru") return;
+  if (code === currentLang) return;
   try {
     localStorage.setItem("lang", code);
   } catch {
     /* private mode */
   }
   writeCookie(code);
-  if (code !== currentLang) location.reload();
+  void loadCatalog(code).then(notifyLang);
 }
 
 export async function loadI18n(): Promise<void> {
@@ -76,10 +98,6 @@ export async function loadI18n(): Promise<void> {
     const m = document.cookie.match(/(?:^|; )lang=(en|ru)/);
     if (m) code = m[1] as "ru" | "en";
   }
-  currentLang = code;
   writeCookie(code);
-  const r = await fetch(`/static/i18n/${code}.json`);
-  if (!r.ok) throw new Error(`i18n ${code}: HTTP ${r.status}`);
-  catalog = (await r.json()) as Dict;
-  document.documentElement.lang = code;
+  await loadCatalog(code);
 }

@@ -164,8 +164,10 @@ export function Shell() {
       let nextSuggested = "";
       let nextPorts: { proto?: string; port: number; process?: string }[] = [];
       try {
-        const protoRaw = await api("/api/settings/protocols");
-        const routingRaw = await fetchRoutingSettings(true, null);
+        const [protoRaw, routingRaw] = await Promise.all([
+          api("/api/settings/protocols"),
+          fetchRoutingSettings(true, null),
+        ]);
         if (cancelled) return;
         const protoData = protoRaw as {
           protocols?: ProtocolsMap;
