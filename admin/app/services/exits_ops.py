@@ -86,3 +86,29 @@ def list_exits_overview() -> list[dict]:
                 item["active_job"] = active
         items.append(item)
     return items
+
+
+def path_check_exit(
+    exit_id: str,
+    *,
+    throughput: bool = True,
+    size_mb: int = 5,
+) -> dict:
+    """Enter→exit speedtest (latency + optional Mbps)."""
+    from app.exits import exit_path as ep
+
+    ensure_admin_files()
+    return ep.path_check_exit(
+        _common.ADMIN_DIR,
+        exit_id,
+        throughput=throughput,
+        size_mb=size_mb,
+    )
+
+
+def path_check_exits(*, throughput: bool = False) -> dict:
+    """Latency for used exits (throughput off by default — too slow for bulk)."""
+    from app.exits import exit_path as ep
+
+    ensure_admin_files()
+    return ep.path_check_all(_common.ADMIN_DIR, throughput=throughput)

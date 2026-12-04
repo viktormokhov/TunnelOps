@@ -64,6 +64,8 @@ DEFAULT_ROUTING: dict[str, Any] = {
     "domain_routes": [],
     "ip_cidr_routes": [],
     "custom_exits": [],
+    # Dead exit → reject (no leak to direct). Settings can turn this off.
+    "fail_closed": True,
 }
 
 
@@ -346,7 +348,22 @@ def read_routing(admin_dir: Path) -> dict[str, Any]:
         custom.append(row)
     custom.sort(key=lambda row: row["id"])
     data["custom_exits"] = custom
+    data["fail_closed"] = fail_closed_enabled(data)
     return data
+
+
+def fail_closed_enabled(routing: dict[str, Any] | None) -> bool:
+    """Kill-switch: unhealthy exit routes reject instead of falling through to direct."""
+    if not routing:
+        return True
+    return routing.get("fail_closed", True) is not False
+
+
+def unhealthy_rule_action(*, fail_closed: bool) -> dict[str, Any]:
+    """Action when a rule's exit outbound is unhealthy."""
+    if fail_closed:
+        return {"action": "reject", "method": "default"}
+    return {"action": "route", "outbound": "direct"}
 
 
 def write_routing(admin_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
@@ -431,12 +448,18 @@ def read_routing_from_body(body: dict[str, Any]) -> dict[str, Any]:
     for row in custom:
         if row.get("color"):
             colors[row["id"]] = row["color"]
+    # Preserve prior value when UI omit the flag (color-only saves, etc.).
+    if "fail_closed" in body:
+        fail_closed = fail_closed_enabled(body)
+    else:
+        fail_closed = True
     return {
         "default_exit": str(default_exit or '').strip().lower(),
         "domain_routes": routes,
         "ip_cidr_routes": ip_cidr_routes,
         "custom_exits": custom,
         "exit_colors": {str(k): str(v) for k, v in colors.items() if k and v},
+        "fail_closed": fail_closed,
     }
 
 
@@ -668,6 +691,7 @@ def build_client_exit_rules(
     rules: list[dict[str, Any]] = []
     choices = route_choices(routing)
     bad = unhealthy_outbounds or set()
+    fc = fail_closed_enabled(routing)
     default_outbound = outbound_for_route(routing.get("default_exit") or pick_exit_id(routing), routing)
     templates = extract_tunnel_matchers(cfg, routing)
 
@@ -685,7 +709,7 @@ def build_client_exit_rules(
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
             elif outbound in bad:
-                rules.append({**base, "action": "reject", "method": "default"})
+                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
             continue
@@ -702,7 +726,7 @@ def build_client_exit_rules(
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
             elif outbound in bad:
-                rules.append({**base, "action": "reject", "method": "default"})
+                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
     return rules
@@ -738,8 +762,13 @@ def restore_persisted_fail_closed(cfg: dict[str, Any], routing: dict[str, Any]) 
     return cfg
 
 
-def apply_fail_closed(cfg: dict[str, Any], unhealthy_outbounds: set[str]) -> dict[str, Any]:
-    """If exit tunnel is down, reject matching routes instead of leaking to direct."""
+def apply_fail_closed(
+    cfg: dict[str, Any],
+    unhealthy_outbounds: set[str],
+    *,
+    fail_closed: bool = True,
+) -> dict[str, Any]:
+    """Rewrite routes to dead exits: reject (kill-switch) or fall back to direct."""
     if not unhealthy_outbounds:
         return cfg
     rules = cfg.get("route", {}).get("rules", [])
@@ -748,9 +777,16 @@ def apply_fail_closed(cfg: dict[str, Any], unhealthy_outbounds: set[str]) -> dic
             continue
         outbound = rule.get("outbound")
         if rule.get("action") == "route" and outbound in unhealthy_outbounds:
-            rule["action"] = "reject"
-            rule["method"] = "default"
-            rule.pop("outbound", None)
+            action = unhealthy_rule_action(fail_closed=fail_closed)
+            rule["action"] = action["action"]
+            if "outbound" in action:
+                rule["outbound"] = action["outbound"]
+            else:
+                rule.pop("outbound", None)
+            if "method" in action:
+                rule["method"] = action["method"]
+            else:
+                rule.pop("method", None)
     return cfg
 
 
@@ -765,6 +801,7 @@ def build_client_route_rules(
     """Per-vpn_ip domain/CIDR overrides; must precede global domain_routes."""
     rules: list[dict] = []
     bad = unhealthy_outbounds or set()
+    fc = fail_closed_enabled(routing)
     choices = route_choices(routing)
     for item in client_routes or []:
         vpn_ip = str(item.get("vpn_ip", "")).strip()
@@ -785,14 +822,14 @@ def build_client_route_rules(
                 "domain_suffix": [f".{domain}"],
             }
             if outbound in bad:
-                rules.append({**base, "action": "reject", "method": "default"})
+                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
         cidrs = [c for c in (item.get("cidrs") or []) if c]
         if cidrs:
             base = {"_admin": True, "_admin_client_route": True, **source, "ip_cidr": cidrs}
             if outbound in bad:
-                rules.append({**base, "action": "reject", "method": "default"})
+                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
     return rules
@@ -806,6 +843,7 @@ def build_admin_rules(
     """Domain routes before IP CIDR so SNI/host wins over broad Google ranges."""
     rules: list[dict[str, Any]] = []
     bad = unhealthy_outbounds or set()
+    fc = fail_closed_enabled(routing)
     for item in routing.get("domain_routes", []):
         domain = item["domain"]
         outbound = outbound_for_route(item["route"], routing)
@@ -815,7 +853,7 @@ def build_admin_rules(
             "domain_suffix": [f".{domain}"],
         }
         if outbound in bad:
-            rules.append({**base, "action": "reject", "method": "default"})
+            rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
         else:
             rules.append({**base, "action": "route", "outbound": outbound})
     for item in routing.get("ip_cidr_routes", []):
@@ -825,7 +863,7 @@ def build_admin_rules(
         outbound = outbound_for_route(item["route"], routing)
         base: dict[str, Any] = {"_admin": True, "ip_cidr": cidrs}
         if outbound in bad:
-            rules.append({**base, "action": "reject", "method": "default"})
+            rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
         else:
             rules.append({**base, "action": "route", "outbound": outbound})
     return rules

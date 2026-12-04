@@ -44,6 +44,8 @@ from .exits_ops import (
     get_exit_job,
     get_llm_settings,
     list_exits_overview,
+    path_check_exit,
+    path_check_exits,
     provision_exit,
     save_llm_settings,
     test_llm_settings,

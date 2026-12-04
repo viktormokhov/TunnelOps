@@ -270,7 +270,11 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
     cfg = rc.sync_outbounds(cfg, routing)
     cfg = rc.remap_orphan_exit_outbounds(cfg, routing)
     cfg = rc.apply_tunnel_default(cfg, routing)
-    cfg = rc.apply_fail_closed(cfg, unhealthy)
+    cfg = rc.apply_fail_closed(
+        cfg,
+        unhealthy,
+        fail_closed=rc.fail_closed_enabled(routing),
+    )
     client_exit_rules = rc.build_client_exit_rules(
         client_exits, routing, cfg, unhealthy_outbounds=unhealthy
     )

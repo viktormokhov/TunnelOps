@@ -1506,6 +1506,9 @@ async function loadRoutingSettings(opts = {}) {
   routingSettings.custom_exits = data.custom_exits || [];
   routingSettings.exit_colors = data.exit_colors || {};
   routingSettings.ip_cidr_routes = data.ip_cidr_routes || [];
+  routingSettings.fail_closed = data.fail_closed !== false;
+  const fcEl = $("#routing-fail-closed");
+  if (fcEl) fcEl.checked = routingSettings.fail_closed !== false;
   rebuildRoutingExitsFromState(tunnelByIface);
   renderExitServersTable();
   renderDefaultExitOptions();
@@ -1529,6 +1532,7 @@ async function saveRoutingSettings({ button, status } = {}) {
       domain_routes: routingSettings.domain_routes,
       ip_cidr_routes: routingSettings.ip_cidr_routes || [],
       custom_exits: routingSettings.custom_exits || [],
+      fail_closed: routingSettings.fail_closed !== false,
     };
     if (st) st.textContent = t("common.applying");
     const data = await api("/api/routing/settings", { method: "PUT", body: JSON.stringify(body) });

@@ -525,6 +525,7 @@ def build_policy_rules(
 
     rules: list[dict[str, Any]] = []
     bad = unhealthy_outbounds or set()
+    fc = rc.fail_closed_enabled(routing)
     choices = rc.route_choices(routing)
     default_outbound = rc.outbound_for_route(
         routing.get("default_exit") or rc.pick_exit_id(routing), routing
@@ -614,7 +615,7 @@ def build_policy_rules(
                     "domain_suffix": [f".{domain}"],
                 }
                 if outbound in bad:
-                    rules.append({**base, "action": "reject", "method": "default"})
+                    rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
                 else:
                     rules.append({**base, "action": "route", "outbound": outbound})
             cidrs = [c for c in (item.get("cidrs") or []) if c]
@@ -627,7 +628,7 @@ def build_policy_rules(
                     "ip_cidr": cidrs,
                 }
                 if outbound in bad:
-                    rules.append({**base, "action": "reject", "method": "default"})
+                    rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
                 else:
                     rules.append({**base, "action": "route", "outbound": outbound})
 
@@ -649,7 +650,7 @@ def build_policy_rules(
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
             elif outbound in bad:
-                rules.append({**base, "action": "reject", "method": "default"})
+                rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
             continue
@@ -666,7 +667,7 @@ def build_policy_rules(
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
             elif outbound in bad:
-                rules.append({**base, "action": "reject", "method": "default"})
+                rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
     return rules

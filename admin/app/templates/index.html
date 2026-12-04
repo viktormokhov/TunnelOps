@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="/static/css/traffic.css?v=20261130i18n">
   <link rel="stylesheet" href="/static/css/dashboard.css?v=20261203vless1">
   <link rel="stylesheet" href="/static/css/clients.css?v=20261203vless3">
-  <link rel="stylesheet" href="/static/css/geo_exits.css?v=20261130i18n">
+  <link rel="stylesheet" href="/static/css/geo_exits.css?v=20261204speed2">
   <link rel="stylesheet" href="/static/css/mobile.css?v=20261130i18n2">
   <link rel="stylesheet" href="/static/css/polish.css?v=20261203s7">
   <script type="module">
@@ -135,7 +135,7 @@
             <h3 class="section-subtitle" data-i18n="nav.exits">Выходные ноды</h3>
             <div class="table-scroll">
             <table class="routing-table dashboard-exits-table">
-              <thead><tr><th data-i18n="common.node">Нода</th><th data-i18n="common.type">Тип</th><th data-i18n="common.port">Порт</th><th data-i18n="common.transport">Транспорт</th><th data-i18n="common.status">Статус</th><th>Handshake</th><th>Endpoint</th></tr></thead>
+              <thead><tr><th data-i18n="common.node">Нода</th><th data-i18n="common.type">Тип</th><th data-i18n="common.port">Порт</th><th data-i18n="common.transport">Транспорт</th><th data-i18n="common.status">Статус</th><th data-i18n="common.handshake">Handshake</th><th data-i18n="common.endpoint">Endpoint</th></tr></thead>
               <tbody id="dashboard-exits-body"></tbody>
             </table>
             </div>
@@ -257,12 +257,13 @@
           <h3 data-i18n="exits.servers">Выходные серверы</h3>
           <div class="table-scroll">
           <table class="routing-table exit-servers-table">
-            <thead><tr><th>ID</th><th data-i18n="common.title">Название</th><th data-i18n="common.type">Тип</th><th>IP</th><th data-i18n="common.port">Порт</th><th data-i18n="common.transport">Транспорт</th><th data-i18n="common.global">Глобальный</th><th data-i18n="common.tunnel">Туннель</th><th data-i18n="common.color">Цвет</th><th></th></tr></thead>
+            <thead><tr><th data-i18n="common.id">ID</th><th data-i18n="common.title">Название</th><th data-i18n="common.type">Тип</th><th data-i18n="common.ip">IP</th><th data-i18n="common.port">Порт</th><th data-i18n="common.transport">Транспорт</th><th data-i18n="common.global">Глобальный</th><th data-i18n="common.tunnel">Туннель</th><th data-i18n="common.color">Цвет</th><th></th></tr></thead>
             <tbody id="exit-servers-body"></tbody>
           </table>
           </div>
           <div class="exit-servers-toolbar">
             <button type="button" id="exit-add-open" class="primary" data-i18n="exits.add">+ Добавить выходную ноду</button>
+            <button type="button" id="exits-speedtest-open" data-i18n="exits.speedtest">Speedtest</button>
             <div class="exit-servers-toolbar-right">
               <span id="routing-status" class="hint"></span>
               <button id="save-routing" class="primary" data-i18n="common.save_apply">Сохранить и применить</button>
@@ -487,6 +488,12 @@
                   <span class="toggle-ui" aria-hidden="true"></span>
                   <span class="client-detail-all-traffic-text" data-i18n="settings.clients_isolated">Клиенты не видят друг друга</span>
                 </label>
+                <label class="client-detail-all-traffic" for="routing-fail-closed" style="margin-top:0.55rem">
+                  <input type="checkbox" id="routing-fail-closed" class="ui-toggle" checked>
+                  <span class="toggle-ui" aria-hidden="true"></span>
+                  <span class="client-detail-all-traffic-text" data-i18n="settings.fail_closed">Kill-switch: мёртвый exit → reject</span>
+                </label>
+                <p class="hint" data-i18n="settings.fail_closed_hint" style="margin-top:0.35rem">Если выключено — трафик к мёртвому exit уйдёт в direct.</p>
                 <p class="hint" id="access-policy-hint" style="margin-top:0.5rem"></p>
                 <div class="settings-form-footer">
                   <button type="submit" class="primary" data-i18n="common.save">Сохранить</button>
@@ -638,6 +645,79 @@
       <footer class="modal-footer">
         <span class="hint" data-i18n="common.apply_later">Изменения применятся после «Сохранить и применить» на вкладке.</span>
         <button type="button" class="primary" id="rate-limit-modal-apply" data-i18n="common.done">Готово</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="speedtest-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="speedtest-modal-title">
+    <div class="modal-backdrop" data-close-speedtest-modal></div>
+    <div class="modal-card speedtest-card">
+      <header class="modal-header">
+        <h3 id="speedtest-modal-title" data-i18n="exits.speedtest">Speedtest</h3>
+        <button type="button" class="modal-close" data-close-speedtest-modal aria-label="Закрыть" data-i18n-aria="common.close">×</button>
+      </header>
+      <div class="speedtest-body">
+        <div class="speedtest-controls">
+          <label class="ui-field speedtest-exit-field">
+            <span class="ui-field-label" data-i18n="exits.speed_route">Маршрут</span>
+            <select id="speedtest-exit" class="ui-select"></select>
+          </label>
+          <label class="ui-field speedtest-size-field">
+            <span class="ui-field-label" data-i18n="exits.speed_size">Размер</span>
+            <select id="speedtest-size" class="ui-select">
+              <option value="5">5 MB</option>
+              <option value="10">10 MB</option>
+              <option value="25">25 MB</option>
+              <option value="50">50 MB</option>
+              <option value="100">100 MB</option>
+            </select>
+          </label>
+        </div>
+        <p class="speedtest-target hint" id="speedtest-target"></p>
+        <p class="speedtest-how hint" id="speedtest-how"></p>
+        <div class="speedtest-gauges" aria-live="polite">
+          <div class="speedtest-gauge" data-kind="down">
+            <svg viewBox="0 0 200 130" class="speedtest-dial" aria-hidden="true">
+              <path class="speedtest-arc-bg" d="M20 110 A80 80 0 0 1 180 110" fill="none"/>
+              <path class="speedtest-arc-fg" id="speedtest-arc-down" d="M20 110 A80 80 0 0 1 180 110" fill="none" pathLength="100"/>
+              <line class="speedtest-needle" id="speedtest-needle-down" x1="100" y1="110" x2="100" y2="40"/>
+              <circle cx="100" cy="110" r="5" class="speedtest-hub"/>
+            </svg>
+            <div class="speedtest-readout">
+              <strong id="speedtest-down-value">—</strong>
+              <span data-i18n="exits.speed_down">Скачивание</span>
+            </div>
+          </div>
+          <div class="speedtest-gauge" data-kind="up">
+            <svg viewBox="0 0 200 130" class="speedtest-dial" aria-hidden="true">
+              <path class="speedtest-arc-bg" d="M20 110 A80 80 0 0 1 180 110" fill="none"/>
+              <path class="speedtest-arc-fg" id="speedtest-arc-up" d="M20 110 A80 80 0 0 1 180 110" fill="none" pathLength="100"/>
+              <line class="speedtest-needle" id="speedtest-needle-up" x1="100" y1="110" x2="100" y2="40"/>
+              <circle cx="100" cy="110" r="5" class="speedtest-hub"/>
+            </svg>
+            <div class="speedtest-readout">
+              <strong id="speedtest-up-value">—</strong>
+              <span data-i18n="exits.speed_up">Отправка</span>
+            </div>
+          </div>
+          <div class="speedtest-gauge" data-kind="ping">
+            <svg viewBox="0 0 200 130" class="speedtest-dial" aria-hidden="true">
+              <path class="speedtest-arc-bg" d="M20 110 A80 80 0 0 1 180 110" fill="none"/>
+              <path class="speedtest-arc-fg" id="speedtest-arc-ping" d="M20 110 A80 80 0 0 1 180 110" fill="none" pathLength="100"/>
+              <line class="speedtest-needle" id="speedtest-needle-ping" x1="100" y1="110" x2="100" y2="40"/>
+              <circle cx="100" cy="110" r="5" class="speedtest-hub"/>
+            </svg>
+            <div class="speedtest-readout">
+              <strong id="speedtest-ping-value">—</strong>
+              <span data-i18n="exits.speed_ping">Пинг</span>
+            </div>
+          </div>
+        </div>
+        <div class="speedtest-meta" id="speedtest-meta"></div>
+      </div>
+      <footer class="modal-footer">
+        <span id="speedtest-status" class="hint" role="status"></span>
+        <button type="button" class="primary" id="speedtest-run" data-i18n="exits.speedtest_run">Запустить</button>
       </footer>
     </div>
   </div>

@@ -79,3 +79,21 @@ def test_get_client_config_with_stored_key(admin_dir, monkeypatch):
     assert result["vpn_ip"] == "10.8.1.7"
     assert result["vpn_link"].startswith("vpn://")
     assert "CLIENTPRIV=" in result["native_config"]
+
+
+def test_prune_orphan_skips_when_no_live_peers(admin_dir, monkeypatch):
+    from app.clients import clients_config as cc
+
+    cc.write_clients(
+        admin_dir,
+        {
+            **cc.DEFAULT_CLIENTS,
+            "blocks": [{"vpn_ip": "10.8.1.7", "protocols": ["youtube"]}],
+            "disabled": ["10.8.1.7"],
+        },
+    )
+    monkeypatch.setattr(cc, "live_client_vpn_ips", lambda _d: set())
+    assert cc.prune_orphan_client_meta(admin_dir) is False
+    stored = cc.read_clients_file(admin_dir)
+    assert stored["blocks"] == [{"vpn_ip": "10.8.1.7", "protocols": ["youtube"]}]
+    assert stored["disabled"] == ["10.8.1.7"]

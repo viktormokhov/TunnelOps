@@ -478,3 +478,127 @@
   .ip-cidr-field-exit { grid-column: 1; }
 }
 
+
+/* Speedtest modal */
+.speedtest-card { width: min(760px, 96vw); }
+.speedtest-body { padding: 0.35rem 1.15rem 0.75rem; display: flex; flex-direction: column; gap: 0.85rem; }
+.speedtest-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+}
+.speedtest-exit-field { flex: 1 1 14rem; max-width: 22rem; }
+.speedtest-size-field { flex: 0 0 7.5rem; }
+.speedtest-target {
+  margin: -0.35rem 0 0;
+  line-height: 1.35;
+  max-width: 42rem;
+}
+.speedtest-how {
+  margin: -0.45rem 0 0;
+  line-height: 1.35;
+  max-width: 42rem;
+  opacity: 0.85;
+  font-size: 0.82rem;
+}
+.speedtest-gauges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.speedtest-gauge {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.5rem 0.85rem;
+  text-align: center;
+}
+.speedtest-dial { width: 100%; max-width: 180px; height: auto; margin: 0 auto; display: block; }
+.speedtest-arc-bg { stroke: rgba(255,255,255,0.1); stroke-width: 12; stroke-linecap: round; }
+.speedtest-arc-fg {
+  stroke: var(--accent);
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+  transition: stroke-dasharray 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.speedtest-arc-fg.is-instant,
+.speedtest-needle.is-instant { transition: none !important; }
+.speedtest-gauge[data-kind="down"] .speedtest-arc-fg { stroke: #22c55e; }
+.speedtest-gauge[data-kind="up"] .speedtest-arc-fg { stroke: #38bdf8; }
+.speedtest-gauge[data-kind="ping"] .speedtest-arc-fg { stroke: #f59e0b; }
+.speedtest-needle {
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transform-origin: 100px 110px;
+  transform: rotate(-90deg);
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.speedtest-hub { fill: var(--text); }
+.speedtest-readout { margin-top: 0.15rem; }
+.speedtest-readout strong {
+  display: block;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.speedtest-readout span {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.speedtest-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.speedtest-chip {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 6.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.035);
+}
+.speedtest-chip-label {
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.speedtest-chip-value {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.speedtest-card.is-running .speedtest-needle {
+  animation: speedtest-sweep 1.6s ease-in-out infinite;
+}
+.speedtest-card.is-running .speedtest-arc-fg {
+  animation: speedtest-arc-pulse 1.6s ease-in-out infinite;
+}
+.speedtest-card.is-running .speedtest-gauge[data-kind="up"] .speedtest-needle { animation-delay: 0.12s; }
+.speedtest-card.is-running .speedtest-gauge[data-kind="ping"] .speedtest-needle { animation-delay: 0.24s; }
+.speedtest-card.is-running .speedtest-gauge[data-kind="up"] .speedtest-arc-fg { animation-delay: 0.12s; }
+.speedtest-card.is-running .speedtest-gauge[data-kind="ping"] .speedtest-arc-fg { animation-delay: 0.24s; }
+@keyframes speedtest-sweep {
+  0%, 100% { transform: rotate(-70deg); }
+  50% { transform: rotate(35deg); }
+}
+@keyframes speedtest-arc-pulse {
+  0%, 100% { stroke-dasharray: 18 100; }
+  50% { stroke-dasharray: 55 100; }
+}
+@media (max-width: 720px) {
+  .speedtest-gauges { grid-template-columns: 1fr; }
+}

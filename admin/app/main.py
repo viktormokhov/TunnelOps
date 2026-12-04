@@ -577,3 +577,18 @@ async def api_exits_delete(exit_id: str, _: None = Depends(require_auth)):
 async def api_exits_list(_: None = Depends(require_auth)):
     return services.list_exits_overview()
 
+
+@app.post("/api/exits/path-check")
+async def api_exits_path_check(_: None = Depends(require_auth)):
+    return services.path_check_exits(throughput=False)
+
+
+@app.post("/api/exits/{exit_id}/path-check")
+async def api_exit_path_check(
+    exit_id: str,
+    body: dict | None = None,
+    _: None = Depends(require_auth),
+):
+    size_mb = (body or {}).get("size_mb", 5)
+    return services.path_check_exit(exit_id, throughput=True, size_mb=size_mb)
+

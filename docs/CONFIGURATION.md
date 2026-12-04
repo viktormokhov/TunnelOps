@@ -62,6 +62,19 @@
 
 **Host-agent.** `tunnel-ops` монтирует только unix-sock allowlist-агента (`to-host-agent.py` / `tunnel-ops-agent.service`): `exec`/`inspect`/`restart`/`logs` на свои контейнеры и whitelist host-скриптов. Raw `/var/run/docker.sock` в админку не пробрасывается.
 
+**Kill-switch (`fail_closed`).** В Настройки → Сеть: если default/назначенный exit мёртв, маршруты на него становятся `reject` (без утечки в `direct`). Выключение — fallback в `direct`. Значение в `routing.json`.
+
+**Speedtest.** Вкладка «Выходные ноды» → Speedtest: маршрут (Direct / exit), размер зонда 5–100 МБ, спидометры ↓/↑/пинг.
+
+| Что | Как меряется |
+|-----|----------------|
+| Пинг / джиттер | Clash API delay на outbound (fallback: ICMP на `1.1.1.1`) |
+| ↓ / ↑ | curl к `speed.cloudflare.com` (`__down` / `__up`) |
+| Direct / AWG·WG exit | curl с `--interface` (или default route для Direct) |
+| VLESS exit | эфемерный SOCKS→outbound в `sing-box-router` + curl через SOCKS |
+
+Размер ↑ — ровно N МБ; ↓ — до N МБ (Cloudflare `__down?bytes=100000000` отвечает 403, поэтому 100 МБ качается как 99 999 999 байт). Большой зонд на медленном канале дольше — таймаут curl растёт с N.
+
 ## 4. Выходные ноды
 
 **Выходные ноды**

@@ -720,6 +720,9 @@ def prune_orphan_client_meta(admin_dir: Path) -> bool:
     """Drop aliases/blocks/etc for VPN IPs that no longer have a peer or reservation."""
     data = read_clients_file(admin_dir)
     live = live_client_vpn_ips(admin_dir)
+    # Peers temporarily invisible (docker/host-agent blip) → empty live would wipe all policy.
+    if not live:
+        return False
 
     def keep_ip_rows(items: list[Any]) -> list[Any]:
         kept: list[Any] = []

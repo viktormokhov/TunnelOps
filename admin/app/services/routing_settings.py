@@ -202,6 +202,7 @@ def get_routing_settings(*, include_tunnels: bool = True) -> dict:
         "domain_routes": routing["domain_routes"],
         "ip_cidr_routes": routing.get("ip_cidr_routes", []),
         "exit_colors": routing.get("exit_colors") or {},
+        "fail_closed": rc.fail_closed_enabled(routing),
         "exits": exits,
         "custom_exits": et.load_routing_tunnels(_common.ADMIN_DIR, routing),
         "route_choices": list(rc.route_choices(routing).values()),
@@ -253,6 +254,9 @@ def _merge_custom_exit_tunnels(body: dict) -> dict:
 def save_routing_settings(body: dict) -> dict:
     ensure_admin_files()
     previous = rc.read_routing(_common.ADMIN_DIR)
+    body = dict(body or {})
+    if "fail_closed" not in body:
+        body["fail_closed"] = rc.fail_closed_enabled(previous)
     body = _merge_custom_exit_tunnels(body)
     routing = rc.write_routing(_common.ADMIN_DIR, body)
     exit_changed = previous.get("default_exit") != routing.get("default_exit")
