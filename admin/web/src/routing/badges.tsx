@@ -82,6 +82,8 @@ export function TunnelStatusBadge({ status }: { status?: TunnelStatus | null }) 
 export function exitEndpointRaw(ex: ExitRow): string {
   const tunnel = ex.tunnel;
   if (tunnel?.endpoint) return String(tunnel.endpoint);
+  const fromStatus = ex.tunnel_status?.endpoint;
+  if (fromStatus) return String(fromStatus);
   return String((ex as { endpoint?: string }).endpoint || "");
 }
 
