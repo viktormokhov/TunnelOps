@@ -1,6 +1,7 @@
-/** Каркас модалки: подложка, заголовок, закрытие по × и Esc. */
+/** Каркас модалки: портал в body, подложка, закрытие по × и Esc. */
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { t } from "../i18n";
 
@@ -41,7 +42,7 @@ export function Modal({
 
   const heading = <h3 id={`${id}-title`}>{title}</h3>;
 
-  return (
+  return createPortal(
     <div
       ref={rootRef}
       id={id}
@@ -74,6 +75,7 @@ export function Modal({
         {children}
         {footer ? <footer className="modal-footer">{footer}</footer> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

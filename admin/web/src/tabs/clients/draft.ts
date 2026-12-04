@@ -21,6 +21,9 @@ export function emptyDraft(): ClientsDraft {
 export function draftFromSnapshot(snap: ClientsSnapshot): ClientsDraft {
   const draft = emptyDraft();
 
+  for (const row of snap.client_meta || []) {
+    if (row.key && row.icon) draft.icons.set(row.key, row.icon);
+  }
   for (const row of snap.clients || []) {
     const isVless = row.tunnel_type === "vless";
     const key = clientPolicyKey(row);
@@ -39,7 +42,7 @@ export function draftFromSnapshot(snap: ClientsSnapshot): ClientsDraft {
     }
     draft.enabled.set(key, row.enabled !== false);
     if (row.alias) draft.aliases.set(key, row.alias);
-    draft.icons.set(key, row.client_icon || "computer");
+    if (row.client_icon) draft.icons.set(key, row.client_icon);
   }
 
   for (const block of snap.blocks || []) {
@@ -87,9 +90,6 @@ export function draftFromSnapshot(snap: ClientsSnapshot): ClientsDraft {
   }
   for (const a of snap.aliases || []) {
     if (a.vpn_ip && a.alias) draft.aliases.set(a.vpn_ip, a.alias);
-  }
-  for (const row of snap.client_meta || []) {
-    if (row.key && row.icon) draft.icons.set(row.key, row.icon);
   }
 
   return draft;

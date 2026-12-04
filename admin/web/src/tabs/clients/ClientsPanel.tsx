@@ -45,6 +45,7 @@ type SaveResponse = Partial<
     ClientsSnapshot,
     | "clients"
     | "aliases"
+    | "client_meta"
     | "blocks"
     | "site_blocks"
     | "client_exits"
@@ -153,6 +154,7 @@ export function ClientsPanel({ active }: Props) {
         ...snap,
         clients: data.clients || snap.clients,
         aliases: data.aliases || body.aliases,
+        client_meta: data.client_meta || body.client_meta,
         blocks: data.blocks || body.blocks,
         site_blocks: data.site_blocks || body.site_blocks,
         client_exits: data.client_exits || body.client_exits,
