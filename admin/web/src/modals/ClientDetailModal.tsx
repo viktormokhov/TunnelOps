@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { api } from "../api";
 import { t } from "../i18n";
+import { routeBadgeClass } from "../routing/badges";
 import type { RoutingSnapshot } from "../routing/types";
 import { useShell } from "../shell/ShellContext";
 import { CLIENT_ICON_VALUES, ClientIconGlyph } from "../tabs/clients/clientIcons";
@@ -213,7 +214,8 @@ export function ClientDetailModal({
 
   const choices = snap.route_choices || routing?.route_choices || [];
   const defaultId = snap.default_exit || routing?.default_exit || "";
-  const defaultLabel = defaultId ? exitInfo(snap, routing, defaultId).label : "default";
+  const defaultExit = exitInfo(snap, routing, defaultId);
+  const defaultLabel = defaultId ? defaultExit.label : "default";
 
   const blockCount = draft.blocks.get(policyKey)?.size || 0;
   const siteCount = draft.siteBlocks.get(policyKey)?.length || 0;
@@ -392,22 +394,61 @@ export function ClientDetailModal({
                 ))}
               </div>
             </div>
-            <label className="ui-field">
+            <div className="ui-field cd-exit-field">
               <span className="ui-field-label">{t("common.exit")}</span>
-              <select
-                className="ui-select"
-                disabled={!policyKey}
-                value={selectedExit}
-                onChange={(e) => setSelectedExit(e.target.value)}
+              <div
+                className="domain-exit-options cd-exit-options"
+                role="radiogroup"
+                aria-label={t("common.exit")}
               >
-                <option value="">{`${t("common.default")} · ${defaultLabel}`}</option>
-                {choices.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label || c.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <label
+                  className={`domain-exit-option ${routeBadgeClass(defaultId || "direct")}`}
+                  style={
+                    defaultExit.color
+                      ? { ["--exit-color" as string]: defaultExit.color }
+                      : undefined
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="client-detail-exit"
+                    value=""
+                    disabled={!policyKey}
+                    checked={!selectedExit}
+                    onChange={() => setSelectedExit("")}
+                  />
+                  <span className="domain-exit-option-body">
+                    <span className="domain-exit-label">
+                      {`${t("common.default")} · ${defaultLabel}`}
+                    </span>
+                  </span>
+                </label>
+                {choices.map((c) => {
+                  const info = exitInfo(snap, routing, c.id);
+                  return (
+                    <label
+                      key={c.id}
+                      className={`domain-exit-option ${routeBadgeClass(c.id)}`}
+                      style={
+                        info.color ? { ["--exit-color" as string]: info.color } : undefined
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="client-detail-exit"
+                        value={c.id}
+                        disabled={!policyKey}
+                        checked={selectedExit === c.id}
+                        onChange={() => setSelectedExit(c.id)}
+                      />
+                      <span className="domain-exit-option-body">
+                        <span className="domain-exit-label">{c.label || c.id}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
           </div>
           <Toggle
             checked={allTraffic}
