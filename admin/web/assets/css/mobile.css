@@ -508,6 +508,7 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     padding: 0;
     align-items: flex-end;
     justify-content: stretch;
+    overflow: hidden;
   }
   .modal-card,
   .modal-card-wide,
