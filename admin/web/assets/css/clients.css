@@ -322,12 +322,25 @@
   margin-block: auto;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: rgba(10, 16, 28, 0.82);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--glass-shadow);
   backdrop-filter: blur(22px) saturate(1.2);
   -webkit-backdrop-filter: blur(22px) saturate(1.2);
+}
+.modal-card > .modal-header,
+.modal-card > .modal-footer {
+  flex-shrink: 0;
+}
+.modal-card > .client-detail-body,
+.modal-card > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .modal-header {
   display: flex;

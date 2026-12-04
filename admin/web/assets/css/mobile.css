@@ -515,6 +515,7 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     width: 100%;
     max-width: 100%;
     max-height: min(92dvh, 100%);
+    overflow: hidden;
     height: auto;
     border-radius: 18px 18px 0 0;
     border-left: none;
