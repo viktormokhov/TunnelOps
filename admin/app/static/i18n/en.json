@@ -415,6 +415,7 @@
   "geo.replaced_unsaved": "The list was replaced from the file (not saved yet)",
   "domains.imported_unsaved": "Domains from the file were added (not saved yet)",
   "ip.imported_unsaved": "Routes from the file were added (not saved yet)",
+  "exits.added_unsaved": "Exit added (not saved yet)",
   "ip.file_empty": "The file has no routes",
   "routes.need_one": "Select at least one domain or CIDR",
   "err.bad_json": "Invalid JSON",

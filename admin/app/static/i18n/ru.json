@@ -415,6 +415,7 @@
   "geo.replaced_unsaved": "Список заменён из файла (не сохранено)",
   "domains.imported_unsaved": "Домены из файла добавлены (не сохранено)",
   "ip.imported_unsaved": "Маршруты из файла добавлены (не сохранено)",
+  "exits.added_unsaved": "Выход добавлен (не сохранено)",
   "ip.file_empty": "В файле нет маршрутов",
   "routes.need_one": "Выберите хотя бы один домен или CIDR",
   "err.bad_json": "Некорректный JSON",

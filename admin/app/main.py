@@ -4,7 +4,7 @@ from pathlib import Path
 
 import markupsafe
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -91,6 +91,31 @@ def require_auth(request: Request):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+def boot_payload() -> dict:
+    """Поля index()-контекста, нужные React без Jinja (без словаря i18n)."""
+    from app.protocols import protocols_config as pc
+
+    ib = pc.inbound(Path(settings.sing_box_dir) / "admin", "amnezia")
+    return {
+        "enable_lan_access": bool(settings.enable_lan_access),
+        "adguard_ui_url": settings.adguard_ui_url,
+        "dns_primary": ib["dns_primary"],
+        "dns_secondary": ib["dns_secondary"],
+    }
+
+
+def _react_index() -> Path | None:
+    path = APP_DIR / "static" / "ui" / "index.html"
+    return path if path.is_file() else None
+
+
+def _serve_react_or_404():
+    path = _react_index()
+    if path is None:
+        raise HTTPException(status_code=404, detail="React UI not built")
+    return FileResponse(path)
+
+
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     return templates.TemplateResponse(request=request, name="login.html", context=_i18n_ctx({"error": None}))
@@ -119,20 +144,20 @@ async def logout(request: Request):
 async def index(request: Request):
     if not request.session.get("auth"):
         return RedirectResponse("/login", status_code=303)
-    from app.protocols import protocols_config as pc
+    # Jinja panel removed; ADMIN_UI=legacy is an alias for react.
+    return _serve_react_or_404()
 
-    ib = pc.inbound(Path(settings.sing_box_dir) / "admin", "amnezia")
-    return templates.TemplateResponse(
-        request=request,
-        name="index.html",
-        context=_i18n_ctx({
-            "stats": services.stats(),
-            "dns_primary": ib["dns_primary"],
-            "enable_lan_access": bool(settings.enable_lan_access),
-            "dns_secondary": ib["dns_secondary"],
-            "adguard_ui_url": settings.adguard_ui_url,
-        }),
-    )
+
+@app.get("/ui", response_class=HTMLResponse)
+async def react_ui(request: Request):
+    if not request.session.get("auth"):
+        return RedirectResponse("/login", status_code=303)
+    return _serve_react_or_404()
+
+
+@app.get("/api/boot")
+async def api_boot(_: None = Depends(require_auth)):
+    return boot_payload()
 
 
 @app.get("/api/stats")
