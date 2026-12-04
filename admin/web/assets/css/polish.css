@@ -299,10 +299,29 @@ body.sidebar-collapsed .nav-item.active{box-shadow:inset 0 0 0 1px rgba(56,189,2
 .cd-exit-dot.is-on {
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
 }
-.cd-exit-select {
+.cd-exit-select,
+.ui-field .cd-exit-select {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 2.35rem;
+  border-radius: 999px !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%238b9cb3' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.85rem center !important;
+  color: var(--text) !important;
+  color-scheme: dark;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.cd-exit-select:focus,
+.ui-field .cd-exit-select:focus {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+.cd-exit-select option {
+  background-color: #0c121c;
+  color: #e2e8f0;
 }
 .client-detail-grid .ui-field {
   min-width: 0;

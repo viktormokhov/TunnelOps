@@ -508,7 +508,7 @@
   "routes.none_both": "<span class=\"hint\">No domains or CIDRs</span>",
   "proto.none_found": "<p class=\"muted\">No protocols found</p>",
   "health.no_server": "No server data",
-  "traffic.no_iface": "<p class=\"hint\">No interface data</p>",
+  "traffic.no_iface": "No interface data",
   "common.preset_opt": "<option value=\"\">Preset…</option>",
   "routes.no_client_opt": "<option value=\"\">No client (global)</option>",
   "clients.no_limit": "No limit",
