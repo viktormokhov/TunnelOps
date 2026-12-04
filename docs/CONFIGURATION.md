@@ -58,7 +58,7 @@
 
 **Трафик / top sites.** Вкладка «Трафик» — объёмы по интерфейсам и клиентам. У клиента — top sites и история внешних IP (для подсказок маршрутов и диагностики).
 
-**ACL.** Peer isolation («клиенты не видят друг друга»), флаг «админ» на пире, опциональный LAN allowlist при `ENABLE_LAN_ACCESS=1` (`ensure-lan-access.sh` / `apply-access-policy.sh`).
+**ACL.** Peer isolation («клиенты не видят друг друга») — в Настройки → Сеть. Флаг «админ» и доступ в домашнюю сеть (LAN) + CIDR — в **карточке клиента** при `ENABLE_LAN_ACCESS=1` (`ensure-lan-access.sh` / `apply-access-policy.sh`).
 
 **Host-agent.** `tunnel-ops` монтирует только unix-sock allowlist-агента (`to-host-agent.py` / `tunnel-ops-agent.service`): `exec`/`inspect`/`restart`/`logs` на свои контейнеры и whitelist host-скриптов. Raw `/var/run/docker.sock` в админку не пробрасывается.
 
@@ -103,7 +103,7 @@
 **Настройки → Сеть и доступ**
 
 - **Клиенты не видят друг друга** — peer isolation.
-- При `ENABLE_LAN_ACCESS=1` — CIDR домашней сети и allowlist, кто может ходить в LAN через enter.
+- При `ENABLE_LAN_ACCESS=1` — в карточке клиента: CIDR домашней сети и тумблер LAN / admin.
 
 Скрипты на хосте: `host-scripts/scripts/ensure-lan-access.sh`, `apply-access-policy.sh`.
 

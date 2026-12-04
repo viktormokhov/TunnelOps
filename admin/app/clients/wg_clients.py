@@ -30,6 +30,21 @@ def _inbound() -> dict[str, Any]:
     return pc.inbound(admin_dir(), "wireguard")
 
 
+def _endpoint_host(ib: dict[str, Any] | None = None) -> str:
+    """Endpoint для клиентского conf: wireguard → amnezia → ENTER_PUBLIC_IP/auto."""
+    block = ib or _inbound()
+    host = str(block.get("endpoint_host") or "").strip()
+    if host:
+        return host
+    awg = pc.inbound(admin_dir(), "amnezia")
+    host = str(awg.get("endpoint_host") or "").strip()
+    if host:
+        return host
+    from app.services.access import suggested_client_endpoint
+
+    return (suggested_client_endpoint() or "").strip()
+
+
 def _docker(args: list[str], timeout: int = 30) -> subprocess.CompletedProcess[str]:
     return dockerutil.run(["docker", "exec", CONTAINER, *args], timeout=timeout)
 
@@ -248,18 +263,31 @@ def _render_client_config(
     dns_primary: str,
     dns_secondary: str,
 ) -> str:
+    ip = (client_ip or "").strip()
+    if not IP_RE.match(ip):
+        raise ValueError(t("err.vpn_ip"))
+    host = (endpoint_host or "").strip() or _endpoint_host()
+    if not host:
+        raise ValueError(t("clients.need_endpoint"))
+    dns1 = (dns_primary or "").strip()
+    dns2 = (dns_secondary or "").strip()
+    dns_line = (
+        f"DNS = {dns1}, {dns2}"
+        if dns1 and dns2 and dns1 != dns2
+        else f"DNS = {dns1 or dns2 or '1.1.1.1'}"
+    )
     return "\n".join(
         [
             "[Interface]",
+            f"Address = {ip}/32",
             f"PrivateKey = {client_private_key}",
-            f"Address = {client_ip}/32",
-            f"DNS = {dns_primary}, {dns_secondary}",
+            dns_line,
             "",
             "[Peer]",
             f"PublicKey = {server_public_key}",
             f"PresharedKey = {psk}",
             "AllowedIPs = 0.0.0.0/0, ::/0",
-            f"Endpoint = {endpoint_host}:{endpoint_port}",
+            f"Endpoint = {host}:{int(endpoint_port)}",
             "PersistentKeepalive = 25",
             "",
         ]
@@ -293,7 +321,7 @@ def get_client_config(client_id: str) -> dict[str, Any]:
         client_private_key=private_key,
         server_public_key=_read_server_public(),
         psk=_read_psk(),
-        endpoint_host=ib["endpoint_host"],
+        endpoint_host=_endpoint_host(ib),
         endpoint_port=ib["listen_port"],
         dns_primary=ib["dns_primary"],
         dns_secondary=ib["dns_secondary"],
@@ -375,7 +403,7 @@ def create_client(name: str, *, allocated_ips: set[str] | None = None) -> dict[s
         client_private_key=client_private,
         server_public_key=server_public,
         psk=psk,
-        endpoint_host=ib["endpoint_host"],
+        endpoint_host=_endpoint_host(ib),
         endpoint_port=ib["listen_port"],
         dns_primary=ib["dns_primary"],
         dns_secondary=ib["dns_secondary"],
@@ -467,7 +495,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
         client_private_key=client_private,
         server_public_key=server_public,
         psk=psk,
-        endpoint_host=ib["endpoint_host"],
+        endpoint_host=_endpoint_host(ib),
         endpoint_port=ib["listen_port"],
         dns_primary=ib["dns_primary"],
         dns_secondary=ib["dns_secondary"],

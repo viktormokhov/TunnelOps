@@ -209,7 +209,7 @@
   "backup.restored_prefix": "Восстановлено: ",
   "backup.confirm": "Восстановление перезапишет клиентов, маршрутизацию, списки и туннели AWG. Продолжить?",
   "settings.access_lan": "LAN, изоляция клиентов, админ-доступ.",
-  "settings.access_nolan": "Изоляция клиентов и админ-доступ.",
+  "settings.access_nolan": "Изоляция клиентов и kill-switch. LAN — в карточке клиента.",
   "settings.admins_empty_inline": " (пусто = bootstrap, UI открыт всем в VPN)",
   "settings.admins_prefix": "админы: ",
   "exit.auth_password": "Логин/пароль",

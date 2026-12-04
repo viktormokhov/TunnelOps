@@ -209,7 +209,7 @@
   "backup.restored_prefix": "Restored: ",
   "backup.confirm": "Restore replaces clients, routing, lists, and AWG tunnels. Continue?",
   "settings.access_lan": "LAN, client isolation, and admin access.",
-  "settings.access_nolan": "Client isolation and admin access.",
+  "settings.access_nolan": "Client isolation and kill-switch. LAN is on the client card.",
   "settings.admins_empty_inline": " (empty = bootstrap, the UI is open to everyone on the VPN)",
   "settings.admins_prefix": "admins: ",
   "exit.auth_password": "Password",

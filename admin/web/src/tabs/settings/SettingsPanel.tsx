@@ -26,8 +26,7 @@ type Props = {
 };
 
 export function SettingsPanel({ onOpenProtocol, protocolsHint }: Props) {
-  const { boot, protocols, routing, setRouting } = useShell();
-  const lanOn = !!boot?.enable_lan_access;
+  const { protocols, routing, setRouting } = useShell();
 
   return (
     <>
@@ -41,7 +40,7 @@ export function SettingsPanel({ onOpenProtocol, protocolsHint }: Props) {
             hint={protocolsHint}
             onOpen={onOpenProtocol}
           />
-          <AccessTile lanOn={lanOn} routing={routing} setRouting={setRouting} />
+          <AccessTile routing={routing} setRouting={setRouting} />
         </div>
         <div className="settings-col">
           <DnsTile />
@@ -112,11 +111,9 @@ function ProtocolsTile({
 }
 
 function AccessTile({
-  lanOn,
   routing,
   setRouting,
 }: {
-  lanOn: boolean;
   routing: ReturnType<typeof useShell>["routing"];
   setRouting: ReturnType<typeof useShell>["setRouting"];
 }) {
@@ -125,7 +122,6 @@ function AccessTile({
   const [statusOk, setStatusOk] = useState<boolean | null>(null);
   const [peer, setPeer] = useState(true);
   const [failClosed, setFailClosed] = useState(true);
-  const [cidr, setCidr] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -137,7 +133,6 @@ function AccessTile({
         if (data?.policy) {
           setPolicy(data.policy);
           setPeer(data.policy.peer_isolation !== false);
-          setCidr(data.policy.lan_cidr || "");
         }
       } catch {
         /* ignore */
@@ -151,12 +146,8 @@ function AccessTile({
 
   const hint = (() => {
     if (!policy) return "";
-    const lanN = (policy.lan_allow || []).length;
     const admN = (policy.admin_ips || []).length;
-    const parts: string[] = [];
-    if (lanOn) parts.push(t("settings.lan_allow", { n: lanN }));
-    parts.push(t("settings.admins", { n: admN }) + (admN ? "" : t("settings.admins_empty")));
-    return parts.join(" · ");
+    return t("settings.admins", { n: admN }) + (admN ? "" : t("settings.admins_empty"));
   })();
 
   async function onSubmit(e: FormEvent) {
@@ -164,11 +155,9 @@ function AccessTile({
     await withBusy(busy, setBusy, async () => {
       setStatus(t("common.saving"));
       setStatusOk(null);
-      const body: Record<string, unknown> = { peer_isolation: peer };
-      if (lanOn) body.lan_cidr = cidr.trim();
       const data = (await api("/api/settings/access-policy", {
         method: "PUT",
-        body: JSON.stringify(body),
+        body: JSON.stringify({ peer_isolation: peer }),
       })) as { ok?: boolean; policy?: AccessPolicy; steps?: string[] } | null;
       if (!data) {
         setStatus(t("common.error"));
@@ -218,24 +207,10 @@ function AccessTile({
         </span>
         <div>
           <h3 id="settings-access-title">{t("settings.network")}</h3>
-          <p className="settings-tile-desc">
-            {lanOn ? t("settings.access_lan") : t("settings.access_nolan")}
-          </p>
+          <p className="settings-tile-desc">{t("settings.access_nolan")}</p>
         </div>
       </header>
       <form className="settings-form" onSubmit={onSubmit}>
-        {lanOn ? (
-          <label className="ui-field">
-            <span className="ui-field-label">{t("settings.home_cidr")}</span>
-            <input
-              type="text"
-              value={cidr}
-              onChange={(e) => setCidr(e.target.value)}
-              placeholder="CIDR from config"
-              autoComplete="off"
-            />
-          </label>
-        ) : null}
         <label
           className="client-detail-all-traffic"
           htmlFor="access-peer-isolation"

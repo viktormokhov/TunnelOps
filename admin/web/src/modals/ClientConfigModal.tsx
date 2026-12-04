@@ -68,7 +68,9 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
 
   const apply = (next: ClientConfigData | null) => {
     setData(next);
-    setFormat(next?.vpn_link ? "vpn" : "native");
+    const wg = next?.tunnel_type === "wireguard";
+    const hasQr = !!(next?.qr_png || next?.qr_codes?.length);
+    setFormat(next?.vpn_link || (wg && hasQr) ? "vpn" : "native");
     setQrIdx(0);
     setSni(next?.server_name || "www.vk.com");
     setDest(next?.dest || (next?.server_name ? `${next.server_name}:443` : ""));
@@ -103,18 +105,20 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
 
   const isWg = data?.tunnel_type === "wireguard";
   const isVless = data?.tunnel_type === "vless";
-  let fmt: Format = isWg ? "native" : format;
-  if (fmt === "vpn" && !data?.vpn_link) fmt = data?.native_config ? "native" : "vpn";
-  if (fmt === "vpn-link" && !data?.vpn_link) fmt = "vpn";
-  const text =
-    fmt === "native"
-      ? data?.native_config || data?.vpn_link || ""
-      : data?.vpn_link || data?.native_config || "";
   const codes = data?.qr_codes?.length
     ? data.qr_codes
     : data?.qr_png
       ? [{ index: 0, total: 1, png: data.qr_png }]
       : [];
+  const hasQr = codes.length > 0;
+  let fmt: Format = format;
+  if (isWg && fmt === "vpn-link") fmt = hasQr ? "vpn" : "native";
+  if (fmt === "vpn" && !data?.vpn_link && !hasQr) fmt = data?.native_config ? "native" : "vpn";
+  if (fmt === "vpn-link" && !data?.vpn_link) fmt = hasQr ? "vpn" : "native";
+  const text =
+    fmt === "native"
+      ? data?.native_config || data?.vpn_link || ""
+      : data?.vpn_link || data?.native_config || "";
   const qr = codes[qrIdx] || codes[0];
   const qrTotal = qr?.total || codes.length;
   const key = data?.public_key || data?.client_public_key || data?.pubkey || "";
@@ -303,7 +307,7 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
             ) : null}
 
             <div className="client-config-segments" role="tablist" aria-label={t("config.format")}>
-              {segment("vpn", "▣", t("config.qr"), isWg || !data.vpn_link)}
+              {segment("vpn", "▣", t("config.qr"), !hasQr)}
               {segment("vpn-link", "⛓", "vpn://", isWg || !data.vpn_link)}
               {segment("native", "⌁", t("config.conf_file"))}
             </div>

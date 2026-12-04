@@ -193,6 +193,7 @@ export function ClientDetailModal({
   const lanAllow = new Set(policy.lan_allow || snap.lan_access?.allow || []);
   const adminIps = new Set(policy.admin_ips || []);
   const cidr = policy.lan_cidr || snap.lan_access?.cidr || "";
+  const [lanCidr, setLanCidr] = useState(cidr);
 
   const choices = snap.route_choices || routing?.route_choices || [];
   const defaultId = snap.default_exit || routing?.default_exit || "";
@@ -204,6 +205,20 @@ export function ClientDetailModal({
   const rateKey = vpnIp || policyKey;
   const rate = rateSummary(draft, rateKey);
 
+  const applyPolicyPatch = (
+    data: { policy?: AccessPolicy; lan_access?: ClientsSnapshot["lan_access"] } | null,
+  ) => {
+    if (!data) return;
+    const patch: Partial<ClientsSnapshot> = {};
+    if (data.policy) patch.access_policy = data.policy;
+    if (data.lan_access) patch.lan_access = data.lan_access;
+    else if (data.policy) {
+      patch.lan_access = { cidr: data.policy.lan_cidr, allow: data.policy.lan_allow };
+    }
+    patchSnap(patch);
+    if (data.policy?.lan_cidr) setLanCidr(data.policy.lan_cidr);
+  };
+
   const toggleAccess = async (kind: "lan-access" | "admin-access", enabled: boolean) => {
     if (!vpnIp) return;
     try {
@@ -211,16 +226,28 @@ export function ClientDetailModal({
         method: "POST",
         body: JSON.stringify({ enabled }),
       })) as { policy?: AccessPolicy; lan_access?: ClientsSnapshot["lan_access"] } | null;
-      if (!data) return;
-      const patch: Partial<ClientsSnapshot> = {};
-      if (data.policy) patch.access_policy = data.policy;
-      if (data.lan_access) patch.lan_access = data.lan_access;
-      else if (data.policy && kind === "lan-access") {
-        patch.lan_access = { cidr: data.policy.lan_cidr, allow: data.policy.lan_allow };
-      }
-      patchSnap(patch);
+      applyPolicyPatch(data);
       const key = kind === "lan-access" ? "lan" : "admin";
       onStatus(t(`clients.${key}_${enabled ? "on" : "off"}`));
+    } catch (err) {
+      showError(String(err instanceof Error ? err.message : err));
+    }
+  };
+
+  const saveLanCidr = async () => {
+    const next = lanCidr.trim();
+    if (!next || next === cidr) return;
+    try {
+      const data = (await api("/api/settings/access-policy", {
+        method: "PUT",
+        body: JSON.stringify({ lan_cidr: next }),
+      })) as { ok?: boolean; policy?: AccessPolicy } | null;
+      if (!data?.ok) {
+        showError(t("common.error"));
+        return;
+      }
+      applyPolicyPatch(data);
+      onStatus(t("common.saved"));
     } catch (err) {
       showError(String(err instanceof Error ? err.message : err));
     }
@@ -344,11 +371,30 @@ export function ClientDetailModal({
             }
           />
           {!isVless && lanFeature ? (
-            <Toggle
-              checked={lanAllow.has(vpnIp)}
-              label={t("clients.lan_access")}
-              onChange={(on) => void toggleAccess("lan-access", on)}
-            />
+            <>
+              <Toggle
+                checked={lanAllow.has(vpnIp)}
+                label={t("clients.lan_access")}
+                onChange={(on) => void toggleAccess("lan-access", on)}
+              />
+              <label className="ui-field" style={{ marginTop: "0.45rem" }}>
+                <span className="ui-field-label">{t("settings.home_cidr")}</span>
+                <input
+                  type="text"
+                  value={lanCidr}
+                  onChange={(e) => setLanCidr(e.target.value)}
+                  onBlur={() => void saveLanCidr()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void saveLanCidr();
+                    }
+                  }}
+                  placeholder="192.168.0.0/16"
+                  autoComplete="off"
+                />
+              </label>
+            </>
           ) : null}
           {!isVless && vpnIp ? (
             <Toggle

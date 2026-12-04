@@ -300,6 +300,24 @@ def _with_vpn_qr(payload: dict) -> dict:
     return payload
 
 
+def _with_conf_qr(payload: dict) -> dict:
+    """QR из native .conf (WireGuard / stock-клиенты)."""
+    conf = (payload.get("native_config") or "").strip()
+    if not conf:
+        return payload
+    from app.clients.qr_util import amnezia_qr_png_b64
+
+    out = dict(payload)
+    try:
+        png = amnezia_qr_png_b64(conf, scale=5)
+    except Exception:
+        return out
+    out["qr_png"] = png
+    out["qr_codes"] = [{"index": 0, "total": 1, "png": png}]
+    out["qr_chunk_total"] = 1
+    return out
+
+
 def create_amnezia_client(name: str) -> dict:
     cl._amnezia_cache_at = 0.0
     cl._amnezia_cache.clear()
@@ -350,7 +368,7 @@ def create_vpn_client(
         vpn_ip = (result.get("vpn_ip") or "").strip()
         if vpn_ip:
             clear_client_stats(vpn_ip, scope="all")
-        return result
+        return _with_conf_qr(result)
     if not (protos.get("amnezia") or {}).get("enabled"):
         raise ValueError(t("clients.enable_awg_settings"))
     return create_amnezia_client(name)
@@ -366,7 +384,7 @@ def get_amnezia_client_config(client_id: str) -> dict:
         return vc.get_client_config(_common.ADMIN_DIR, client_id)
     for row in wgc.list_clients():
         if row.get("client_id") == client_id:
-            return wgc.get_client_config(client_id)
+            return _with_conf_qr(wgc.get_client_config(client_id))
     return _with_vpn_qr(ac.get_client_config(client_id))
 
 
@@ -388,7 +406,7 @@ def reissue_amnezia_client(client_id: str) -> dict:
     for row in wgc.list_clients():
         if row.get("client_id") == client_id:
             allocated = cc.collect_allocated_vpn_ips(_common.ADMIN_DIR)
-            return wgc.reissue_client(client_id, allocated_ips=allocated)
+            return _with_conf_qr(wgc.reissue_client(client_id, allocated_ips=allocated))
     allocated = cc.collect_allocated_vpn_ips(_common.ADMIN_DIR)
     return _with_vpn_qr(ac.reissue_client(client_id, allocated_ips=allocated))
 

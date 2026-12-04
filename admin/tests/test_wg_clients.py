@@ -41,3 +41,21 @@ def test_render_client_config_plain():
     assert "ListenPort" not in conf
     assert "Endpoint = vpn.example.com:995" in conf
     assert "Address = 10.8.1.10/32" in conf
+    assert conf.index("Address") < conf.index("PrivateKey")
+
+
+def test_render_client_config_requires_ip():
+    try:
+        wgc._render_client_config(
+            client_ip="",
+            client_private_key="clientpriv",
+            server_public_key="serverpub",
+            psk="psk",
+            endpoint_host="vpn.example.com",
+            endpoint_port=995,
+            dns_primary="1.1.1.1",
+            dns_secondary="1.1.1.1",
+        )
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
