@@ -1,5 +1,6 @@
 /** Вкладка «Клиенты»: таблица, один черновик политик, единое сохранение. */
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../../api";
@@ -22,6 +23,7 @@ import {
 import { ClientDestModal, ClientSitesModal } from "../../modals/ClientStatsModals";
 import { ClientsHelpModal } from "../../modals/ClientsHelpModal";
 import { CreateClientModal } from "../../modals/CreateClientModal";
+import { fetchClients, qk } from "../../queryClient";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
 import { ClientTable } from "./ClientTable";
@@ -77,6 +79,7 @@ const ICON_SAVE = (
 
 export function ClientsPanel({ active }: Props) {
   const { protocols, routing, showError } = useShell();
+  const qc = useQueryClient();
   const [snap, setSnap] = useState<ClientsSnapshot | null>(null);
   const [draft, setDraft] = useState<ClientsDraft>(emptyDraft);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -87,25 +90,46 @@ export function ClientsPanel({ active }: Props) {
   const [config, setConfig] = useState<ConfigState | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const loaded = useRef(false);
+  const seeded = useRef(false);
 
   const fail = useCallback((err: unknown) => showError(errText(err)), [showError]);
 
-  const load = useCallback(async () => {
-    const data = (await api("/api/clients")) as ClientsSnapshot | null;
-    if (!data) return;
-    setSnap(data);
-    setDraft(draftFromSnapshot(data));
-  }, []);
+  const clientsQ = useQuery({
+    queryKey: qk.clients,
+    queryFn: fetchClients,
+    enabled: active,
+    staleTime: Infinity,
+  });
 
   useEffect(() => {
-    if (!active || loaded.current) return;
-    loaded.current = true;
-    load().catch((err) => {
-      loaded.current = false;
-      fail(err);
+    if (!clientsQ.data || seeded.current) return;
+    seeded.current = true;
+    setSnap(clientsQ.data);
+    setDraft(draftFromSnapshot(clientsQ.data));
+  }, [clientsQ.data]);
+
+  useEffect(() => {
+    if (!clientsQ.isError) return;
+    seeded.current = false;
+    fail(clientsQ.error);
+  }, [clientsQ.isError, clientsQ.error, fail]);
+
+  const applySnapshot = useCallback((data: ClientsSnapshot) => {
+    seeded.current = true;
+    setSnap(data);
+    setDraft(draftFromSnapshot(data));
+    qc.setQueryData(qk.clients, data);
+  }, [qc]);
+
+  const load = useCallback(async () => {
+    seeded.current = false;
+    const data = await qc.fetchQuery({
+      queryKey: qk.clients,
+      queryFn: fetchClients,
     });
-  }, [active, load, fail]);
+    if (data) applySnapshot(data);
+    else seeded.current = false;
+  }, [qc, applySnapshot]);
 
   const edit = useCallback((fn: (d: ClientsDraft) => void) => {
     setDraft((prev) => {
@@ -142,8 +166,7 @@ export function ClientsPanel({ active }: Props) {
         client_routes: data.client_routes || body.client_routes,
         rate_limits: data.rate_limits || body.rate_limits,
       };
-      setSnap(next);
-      setDraft(draftFromSnapshot(next));
+      applySnapshot(next);
       setStatus(data.steps?.join("; ") || (data.ok ? t("common.saved") : t("common.error")));
     }).catch((err) => {
       setStatus(t("common.error"));

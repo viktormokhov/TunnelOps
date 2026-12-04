@@ -1,10 +1,12 @@
 /** Оболочка: topbar, сайдбар, ворота, панели. */
 
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../api";
-import { loadBoot, type Boot } from "../boot";
+import type { Boot } from "../boot";
 import { lang, setLang, t } from "../i18n";
+import { fetchBoot, qk } from "../queryClient";
 import { ExitAddModal } from "../modals/ExitAddModal";
 import { ExitJobModal } from "../modals/ExitJobModal";
 import { PasswordModal } from "../modals/PasswordModal";
@@ -82,7 +84,8 @@ export function Shell() {
   const [error, setError] = useState("");
   const [protocols, setProtocols] = useState<ProtocolsMap>({});
   const [routing, setRouting] = useState<RoutingSnapshot | null>(null);
-  const [boot, setBoot] = useState<Boot | null>(null);
+  const bootQ = useQuery({ queryKey: qk.boot, queryFn: fetchBoot });
+  const boot: Boot | null = bootQ.data ?? null;
   const [suggestedEndpoint, setSuggestedEndpoint] = useState("");
   const [listenPorts, setListenPorts] = useState<
     { proto?: string; port: number; process?: string }[]
@@ -158,14 +161,10 @@ export function Shell() {
     (async () => {
       let nextProtocols: ProtocolsMap = {};
       let nextRouting: RoutingSnapshot | null = null;
-      let nextBoot: Boot | null = null;
       let nextSuggested = "";
       let nextPorts: { proto?: string; port: number; process?: string }[] = [];
       try {
-        const [protoRaw, bootRaw] = await Promise.all([
-          api("/api/settings/protocols"),
-          loadBoot(),
-        ]);
+        const protoRaw = await api("/api/settings/protocols");
         const routingRaw = await fetchRoutingSettings(true, null);
         if (cancelled) return;
         const protoData = protoRaw as {
@@ -181,7 +180,6 @@ export function Shell() {
           nextPorts = protoData.listen_ports;
         }
         if (routingRaw) nextRouting = routingRaw;
-        if (bootRaw) nextBoot = bootRaw;
       } catch (err) {
         if (!cancelled) {
           setError(String(err instanceof Error ? err.message : err));
@@ -196,7 +194,6 @@ export function Shell() {
       );
       setProtocols(nextProtocols);
       setRouting(nextRouting);
-      setBoot(nextBoot);
       setSuggestedEndpoint(nextSuggested);
       setListenPorts(nextPorts);
       persistTab(start);
@@ -439,6 +436,7 @@ export function Shell() {
                     <button
                       key={item.tab}
                       type="button"
+                      data-tab={item.tab}
                       className={`nav-item${tab === item.tab ? " active" : ""}${gated ? " is-disabled" : ""}`}
                       disabled={gated}
                       aria-disabled={gated}

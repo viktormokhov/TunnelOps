@@ -1,11 +1,12 @@
 /** Вкладка «Сервер»: health из dashboard. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
-import { api } from "../../api";
 import { t } from "../../i18n";
+import { fetchDashboard, qk } from "../../queryClient";
 import { withBusy } from "../../ui/busy";
-import type { DashboardData, SystemHealth } from "../overview/types";
+import type { SystemHealth } from "../overview/types";
 import { SystemHealthGrid } from "./SystemHealthGrid";
 
 type Props = {
@@ -27,24 +28,20 @@ function healthSummary(health: SystemHealth): string {
 }
 
 export function HealthPanel({ active }: Props) {
-  const [health, setHealth] = useState<SystemHealth | null>(null);
-  const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const raw = (await api("/api/dashboard")) as DashboardData | null;
-    if (!raw) return;
-    const h = raw.health ?? null;
-    setHealth(h);
-    setSummary(h ? healthSummary(h) : "");
-  }, []);
-
-  useEffect(() => {
-    if (active) void load();
-  }, [active, load]);
+  const dashQ = useQuery({
+    queryKey: qk.dashboard,
+    queryFn: fetchDashboard,
+    enabled: active,
+    staleTime: 5_000,
+  });
+  const health = dashQ.data?.health ?? null;
+  const summary = health ? healthSummary(health) : "";
 
   const onRefresh = () => {
-    withBusy(busy, setBusy, load).catch(() => {});
+    withBusy(busy, setBusy, async () => {
+      await dashQ.refetch();
+    }).catch(() => {});
   };
 
   return (

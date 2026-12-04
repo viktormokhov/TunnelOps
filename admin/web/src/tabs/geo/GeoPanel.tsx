@@ -1,7 +1,7 @@
 /** Вкладка гео-блокировок: список, импорт/экспорт, сохранение. */
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -14,6 +14,7 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 import { GeoHelpModal } from "../../modals/GeoHelpModal";
 import { GeoImportModal } from "../../modals/GeoImportModal";
+import { fetchGeoList, qk } from "../../queryClient";
 import { withBusy } from "../../ui/busy";
 import { loadGeoCache } from "../routing/journalGeo";
 import {
@@ -45,6 +46,7 @@ function highlightMatch(text: string, query: string): ReactNode {
 }
 
 export function GeoPanel({ active }: Props) {
+  const qc = useQueryClient();
   const [domains, setDomains] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [input, setInput] = useState("");
@@ -54,16 +56,20 @@ export function GeoPanel({ active }: Props) {
   const [importPending, setImportPending] = useState<string[] | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const seeded = useRef(false);
 
-  const load = useCallback(async () => {
-    const data = (await api("/api/lists/geo")) as { items?: string[] } | null;
-    if (!data) return;
-    setDomains(cleanGeoDomains(data.items || []));
-  }, []);
+  const geoQ = useQuery({
+    queryKey: qk.geo,
+    queryFn: fetchGeoList,
+    enabled: active,
+    staleTime: Infinity,
+  });
 
   useEffect(() => {
-    if (active) void load().catch(() => {});
-  }, [active, load]);
+    if (!geoQ.data || seeded.current) return;
+    seeded.current = true;
+    setDomains(cleanGeoDomains(geoQ.data));
+  }, [geoQ.data]);
 
   useEffect(() => {
     if (!helpOpen && !importOpen) return;
@@ -123,7 +129,11 @@ export function GeoPanel({ active }: Props) {
       if (data.apply?.steps?.length) setStatus(data.apply.steps.join("; "));
       else if (data.message) setStatus(data.message);
       else setStatus(`${t("common.saved_open")}${data.count ?? domains.length})`);
-      await load();
+      seeded.current = false;
+      qc.setQueryData(qk.geo, domains);
+      const fresh = await geoQ.refetch();
+      if (fresh.data) setDomains(cleanGeoDomains(fresh.data));
+      seeded.current = true;
       await loadGeoCache(true);
     }).catch((err) => {
       setStatus(String(err instanceof Error ? err.message : err));

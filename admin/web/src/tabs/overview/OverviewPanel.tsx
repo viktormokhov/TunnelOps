@@ -1,10 +1,12 @@
 /** Вкладка обзора: dashboard, схема потока, route-test. */
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FormEvent, useEffect, useState } from "react";
 
 import { api } from "../../api";
 import { formatLocaleDateTime } from "../../format";
 import { t } from "../../i18n";
+import { fetchDashboard, qk } from "../../queryClient";
 import { RouteBadge } from "../../routing/badges";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
@@ -12,7 +14,7 @@ import { DashboardExitsTable } from "./DashboardExitsTable";
 import { IfaceLiveBars } from "./IfaceLiveBars";
 import { RouteTestClientPicker } from "./RouteTestClientPicker";
 import { TrafficFlowDiagram } from "./TrafficFlowDiagram";
-import type { DashboardData, RouteTestResult } from "./types";
+import type { RouteTestResult } from "./types";
 
 type Props = {
   active: boolean;
@@ -20,7 +22,6 @@ type Props = {
 
 export function OverviewPanel({ active }: Props) {
   const { routing, showError } = useShell();
-  const [data, setData] = useState<DashboardData | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [domain, setDomain] = useState("");
@@ -29,25 +30,15 @@ export function OverviewPanel({ active }: Props) {
   const [routeHidden, setRouteHidden] = useState(true);
   const [routeBusy, setRouteBusy] = useState(false);
   const [ifacePoll, setIfacePoll] = useState(false);
-  const loadDashboard = useCallback(async () => {
-    const raw = (await api("/api/dashboard")) as DashboardData | null;
-    if (!raw) return;
-    setData(raw);
-  }, []);
 
-  useEffect(() => {
-    if (!active) {
-      setIfacePoll(false);
-      return;
-    }
-    void loadDashboard();
-  }, [active, loadDashboard]);
-
-  useEffect(() => {
-    if (!active || !autoRefresh) return;
-    const id = window.setInterval(() => void loadDashboard(), 30000);
-    return () => clearInterval(id);
-  }, [active, autoRefresh, loadDashboard]);
+  const dashQ = useQuery({
+    queryKey: qk.dashboard,
+    queryFn: fetchDashboard,
+    enabled: active,
+    staleTime: 5_000,
+    refetchInterval: active && autoRefresh ? 30_000 : false,
+  });
+  const data = dashQ.data ?? null;
 
   useEffect(() => {
     if (!active) {
@@ -64,7 +55,7 @@ export function OverviewPanel({ active }: Props) {
 
   const onRefresh = () => {
     withBusy(refreshBusy, setRefreshBusy, async () => {
-      await loadDashboard();
+      await dashQ.refetch();
     }).catch(() => {});
   };
 

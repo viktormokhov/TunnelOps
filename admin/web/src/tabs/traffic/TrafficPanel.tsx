@@ -1,14 +1,14 @@
 /** Вкладка «Трафик»: интерфейсы и WireGuard-клиенты по периодам. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
-import { api } from "../../api";
 import { formatBytes, formatLocaleDateTime } from "../../format";
 import { lang, t, uiSortLocale } from "../../i18n";
+import { fetchTraffic, qk } from "../../queryClient";
 import { withBusy } from "../../ui/busy";
 import { ColFilterTh, type ColFacet } from "../../ui/ColFilterTh";
 import type {
-  TrafficData,
   TrafficPeriod,
   TrafficRow,
   TrafficStats,
@@ -60,24 +60,23 @@ function sortClients(
 }
 
 export function TrafficPanel({ active }: Props) {
-  const [data, setData] = useState<TrafficData | null>(null);
   const [period, setPeriod] = useState<TrafficPeriod>("day");
   const [ifaceFilter, setIfaceFilter] = useState<Set<string>>(new Set());
   const [clientFilter, setClientFilter] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<Sort>({ key: "total", dir: "desc" });
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const raw = (await api("/api/traffic")) as TrafficData | null;
-    if (raw) setData(raw);
-  }, []);
-
-  useEffect(() => {
-    if (active) void load().catch(() => {});
-  }, [active, load]);
+  const trafficQ = useQuery({
+    queryKey: qk.traffic,
+    queryFn: fetchTraffic,
+    enabled: active,
+  });
+  const data = trafficQ.data ?? null;
 
   const onRefresh = () => {
-    withBusy(busy, setBusy, load).catch(() => {});
+    withBusy(busy, setBusy, async () => {
+      await trafficQ.refetch();
+    }).catch(() => {});
   };
 
   const toggle =
