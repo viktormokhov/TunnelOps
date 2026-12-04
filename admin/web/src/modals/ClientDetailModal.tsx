@@ -6,6 +6,7 @@ import { api } from "../api";
 import { t } from "../i18n";
 import type { RoutingSnapshot } from "../routing/types";
 import { useShell } from "../shell/ShellContext";
+import { CLIENT_ICON_VALUES, ClientIconGlyph } from "../tabs/clients/clientIcons";
 import { exitInfo, rateSummary, type ProtoCfg } from "../tabs/clients/facets";
 import { cloneDraft } from "../tabs/clients/draft";
 import type { AccessPolicy, ClientIcon, ClientsDraft, ClientsSnapshot } from "../tabs/clients/types";
@@ -39,7 +40,13 @@ type Props = {
   onClose: () => void;
 };
 
-const CLIENT_ICON_VALUES = ["computer", "server", "router", "phone"] as const;
+const stroke = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.8,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+};
 
 const ico = (children: ReactNode) => (
   <svg className="cd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -50,41 +57,41 @@ const ico = (children: ReactNode) => (
 const ICONS = {
   routes: ico(
     <>
-      <circle cx="6" cy="6" r="2.25" />
-      <circle cx="6" cy="18" r="2.25" />
-      <circle cx="18" cy="12" r="2.25" />
-      <path d="M8.3 7.3 15.4 11.1M8.3 16.7 15.4 12.9" />
+      <circle cx="6" cy="6" r="2.2" {...stroke} />
+      <circle cx="6" cy="18" r="2.2" {...stroke} />
+      <circle cx="18" cy="12" r="2.2" {...stroke} />
+      <path d="M8.2 7.2 15.5 11.1M8.2 16.8 15.5 12.9" {...stroke} />
     </>,
   ),
   block: ico(
     <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M7.2 7.2 16.8 16.8" />
+      <circle cx="12" cy="12" r="8" {...stroke} />
+      <path d="M7.5 7.5 16.5 16.5" {...stroke} />
     </>,
   ),
   sites: ico(
     <>
-      <path d="M9.5 14.5a4 4 0 0 1 0-5.7l1.8-1.8a4 4 0 0 1 5.7 5.7l-.9.9" />
-      <path d="M14.5 9.5a4 4 0 0 1 0 5.7l-1.8 1.8a4 4 0 1 1-5.7-5.7l.9-.9" />
+      <path d="M10 13a3.5 3.5 0 0 1 0-5l1.5-1.5a3.5 3.5 0 0 1 5 5L15 13" {...stroke} />
+      <path d="M14 11a3.5 3.5 0 0 1 0 5L12.5 17.5a3.5 3.5 0 0 1-5-5L9 11" {...stroke} />
     </>,
   ),
   rate: ico(
     <>
-      <circle cx="12" cy="13" r="7" />
-      <path d="M12 13V9.5M12 4.5v1.2M9.5 5.3l.7 1.1M14.5 5.3l-.7 1.1" />
+      <path d="M12 20a7 7 0 1 0-7-7" {...stroke} />
+      <path d="M12 13V8M12 3.5v1.5M9.2 4.5l.8 1.2M14.8 4.5l-.8 1.2" {...stroke} />
     </>,
   ),
-  top: ico(<path d="M5 19V11M10.5 19V7M16 19v-5M21 19H3" />),
+  top: ico(<path d="M4 19V10M9.5 19V6M15 19v-7M20 19H3" {...stroke} />),
   dest: ico(
     <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M4 12h16M12 4a14 14 0 0 1 0 16M12 4a14 14 0 0 0 0 16" />
+      <circle cx="12" cy="12" r="8" {...stroke} />
+      <path d="M4 12h16M12 4c2.5 2.8 2.5 13.2 0 16M12 4c-2.5 2.8-2.5 13.2 0 16" {...stroke} />
     </>,
   ),
   cfg: ico(
     <>
-      <rect x="6" y="4" width="12" height="16" rx="2" />
-      <path d="M9 9h6M9 12.5h6M9 16h4" />
+      <rect x="6" y="3.5" width="12" height="17" rx="2" {...stroke} />
+      <path d="M9 8h6M9 12h6M9 16h4" {...stroke} />
     </>,
   ),
 };
@@ -157,35 +164,6 @@ function badgeOf(count: number, warn = true): { badge: string; badgeClass: strin
     badge: String(count),
     badgeClass: count ? `has-value${warn ? " is-warn" : ""}` : "",
   };
-}
-
-function ClientIconGlyph({ icon }: { icon: ClientIcon }) {
-  if (icon === "server") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M4 4h16v6H4V4zm0 10h16v6H4v-6zm3 2a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 7 16zm0-10a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 7 6zm3 1h7v1.5h-7V7zm0 10h7v1.5h-7V17z" />
-      </svg>
-    );
-  }
-  if (icon === "router") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M5 9.5h14a3 3 0 0 1 3 3V16h-2v-1H4v1H2v-3.5a3 3 0 0 1 3-3ZM6.5 12a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm6-6h2.2A3.3 3.3 0 0 0 12 2.8 3.3 3.3 0 0 0 5.3 6h2.2a5.3 5.3 0 0 1 9 0Zm-3.5 0h-2A1.8 1.8 0 0 1 12 4.8c.4 0 .76.13 1.05.35.42.32.74.76.95 1.25Z" />
-      </svg>
-    );
-  }
-  if (icon === "phone") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M7 2.75h10A2.25 2.25 0 0 1 19.25 5v14A2.25 2.25 0 0 1 17 21.25H7A2.25 2.25 0 0 1 4.75 19V5A2.25 2.25 0 0 1 7 2.75Zm0 1.5A.75.75 0 0 0 6.25 5v14c0 .41.34.75.75.75h10c.41 0 .75-.34.75-.75V5a.75.75 0 0 0-.75-.75H7Zm4.25 13.5h1.5v.75h-1.5v-.75Z" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M4 5.25A2.25 2.25 0 0 1 6.25 3h11.5A2.25 2.25 0 0 1 20 5.25v8.5A2.25 2.25 0 0 1 17.75 16H13v2h3v1.5H8V18h3v-2H6.25A2.25 2.25 0 0 1 4 13.75v-8.5Zm2.25-.75a.75.75 0 0 0-.75.75v8.5c0 .41.34.75.75.75h11.5c.41 0 .75-.34.75-.75v-8.5a.75.75 0 0 0-.75-.75H6.25Z" />
-    </svg>
-  );
 }
 
 export function ClientDetailModal({
@@ -334,51 +312,42 @@ export function ClientDetailModal({
       ? `WG :${wgCfg.listen_port || "—"}`
       : `AWG :${awgCfg.listen_port || "—"}`;
 
-  const meta = isVless ? (
-    <div className="cd-meta-stack">
-      <div className="cd-meta-ip">
-        {vlessCfg.endpoint_host
-          ? `${vlessCfg.endpoint_host}:${vlessCfg.listen_port || "—"}`
-          : `VLESS :${vlessCfg.listen_port || "—"}`}
-      </div>
-      <div className="cd-meta-line">
-        {vlessOff ? (
+  const title = (
+    <span className="cd-title-row">
+      <span className="cd-title-name">{display}</span>
+      {isVless ? (
+        vlessOff ? (
           <span className="cd-lan-badge is-danger">{t("clients.proto_off")}</span>
         ) : (
           <span className="cd-lan-badge">VLESS :{vlessCfg.listen_port || "—"}</span>
-        )}
-        <span className="cd-lan-desc">
-          {row?.allow_share ? t("clients.share_on") : t("clients.share_off")}
-        </span>
-      </div>
-    </div>
-  ) : (lanFeature && lanAllow.has(vpnIp)) || adminIps.has(vpnIp) ? (
-    <div className="cd-meta-stack">
-      <div className="cd-meta-ip">{vpnIp}</div>
-      <div className="cd-meta-line">
+        )
+      ) : (
         <span className="cd-lan-badge">{tunnelBadge}</span>
-      </div>
-      {lanFeature && lanAllow.has(vpnIp) ? (
-        <div className="cd-meta-line" title={t("clients.lan_access_short")}>
-          <span className="cd-lan-badge">LAN</span>
-          <span className="cd-lan-desc">
-            {cidr ? `${t("clients.lan_access_sp")}${cidr}` : t("clients.lan_access_short")}
-          </span>
-        </div>
+      )}
+      {!isVless && lanFeature && lanAllow.has(vpnIp) ? (
+        <span className="cd-lan-badge">LAN</span>
       ) : null}
-      {adminIps.has(vpnIp) ? (
-        <div className="cd-meta-line">
-          <span className="cd-lan-badge">admin</span>
-          <span className="cd-lan-desc">{t("clients.admin_access_slash")}</span>
-        </div>
-      ) : null}
+      {!isVless && adminIps.has(vpnIp) ? <span className="cd-lan-badge">admin</span> : null}
+    </span>
+  );
+
+  const meta = isVless ? (
+    <div className="cd-meta-line">
+      <span className="cd-meta-ip">
+        {vlessCfg.endpoint_host
+          ? `${vlessCfg.endpoint_host}:${vlessCfg.listen_port || "—"}`
+          : `VLESS :${vlessCfg.listen_port || "—"}`}
+      </span>
+      <span className="cd-lan-desc">
+        {row?.allow_share ? t("clients.share_on") : t("clients.share_off")}
+      </span>
     </div>
   ) : (
-    <div className="cd-meta-stack">
-      <div className="cd-meta-ip">{vpnIp}</div>
-      <div className="cd-meta-line">
-        <span className="cd-lan-badge">{tunnelBadge}</span>
-      </div>
+    <div className="cd-meta-line">
+      <span className="cd-meta-ip">{vpnIp}</span>
+      {lanFeature && lanAllow.has(vpnIp) && cidr ? (
+        <span className="cd-lan-desc">{cidr}</span>
+      ) : null}
     </div>
   );
 
@@ -387,7 +356,7 @@ export function ClientDetailModal({
   return (
     <Modal
       id="client-detail-modal"
-      title={display}
+      title={title}
       meta={meta}
       cardClass={cardClass}
       onClose={onClose}
@@ -407,8 +376,8 @@ export function ClientDetailModal({
               />
             </label>
             <div className="ui-field">
-              <span className="ui-field-label">Icon</span>
-              <div className="client-icon-picker" role="group" aria-label="Client icon">
+              <span className="ui-field-label">{t("clients.device")}</span>
+              <div className="client-icon-picker" role="group" aria-label={t("clients.device")}>
                 {CLIENT_ICON_VALUES.map((value) => (
                   <button
                     key={value}

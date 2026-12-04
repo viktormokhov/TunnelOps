@@ -38,6 +38,7 @@ def clients_file(admin_dir: Path) -> Path:
 
 from app.clients.clients_live import (  # noqa: E402
     CACHE_TTL_SEC,
+    _docker_cat,
     amnezia_clients,
     wg_client_handshake_map,
     wg_plain_dump_path,
