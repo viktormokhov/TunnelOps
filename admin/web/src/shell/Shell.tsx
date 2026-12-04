@@ -25,6 +25,9 @@ import { SettingsPanel } from "../tabs/settings/SettingsPanel";
 import { TrafficPanel } from "../tabs/traffic/TrafficPanel";
 import type { ProtocolId } from "../tabs/settings/protocolMeta";
 import { animatePanelEnter, bindGlassCardMotion } from "../ui/motion";
+import { MobileTabBar } from "./MobileTabBar";
+import { isMobileMoreTab } from "./mobileNav";
+import { MoreSheet } from "./MoreSheet";
 import { NAV_GROUPS } from "./navItems";
 import {
   ShellContext,
@@ -98,6 +101,10 @@ export function Shell() {
   const [speedtestOpen, setSpeedtestOpen] = useState(false);
   const [exitJobId, setExitJobId] = useState<string | null>(null);
   const [exitJobBusy, setExitJobBusy] = useState(false);
+  const [isPhone, setIsPhone] = useState(
+    () => window.matchMedia("(max-width: 768px)").matches,
+  );
+  const [moreOpen, setMoreOpen] = useState(false);
   const routingRef = useRef<RoutingSnapshot | null>(null);
   routingRef.current = routing;
 
@@ -143,6 +150,21 @@ export function Shell() {
       closeMobileNav();
     },
     [closeMobileNav, hasExits, hasProto, persistTab],
+  );
+
+  const isGated = useCallback(
+    (id: TabId) =>
+      (EXIT_GATED_TABS.has(id) && !hasExits) ||
+      (CLIENT_GATED_TABS.has(id) && !hasProto),
+    [hasExits, hasProto],
+  );
+
+  const onMobileTab = useCallback(
+    (id: TabId) => {
+      switchTab(id);
+      setMoreOpen(false);
+    },
+    [switchTab],
   );
 
   const onProtocols = useCallback(
@@ -208,6 +230,18 @@ export function Shell() {
   }, [persistTab]);
 
   useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const apply = () => setIsPhone(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    if (!isPhone) setMoreOpen(false);
+  }, [isPhone]);
+
+  useEffect(() => {
     document.body.classList.toggle("nav-open", navOpen);
     return () => document.body.classList.remove("nav-open");
   }, [navOpen]);
@@ -229,6 +263,10 @@ export function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (moreOpen) {
+        setMoreOpen(false);
+        return;
+      }
       if (navOpen) closeMobileNav();
       if (accountOpen) setAccountOpen(false);
       if (passwordOpen) setPasswordOpen(false);
@@ -248,6 +286,7 @@ export function Shell() {
     exitAddOpen,
     exitJobBusy,
     exitJobId,
+    moreOpen,
     navOpen,
     passwordOpen,
     protocolId,
@@ -316,17 +355,19 @@ export function Shell() {
         {error}
       </div>
       <header className="topbar">
-        <button
-          type="button"
-          className="nav-toggle"
-          id="nav-toggle"
-          aria-label={t("nav.menu")}
-          aria-expanded={navOpen}
-          aria-controls="sidebar"
-          onClick={() => setNavOpen((v) => !v)}
-        >
-          <span className="nav-toggle-bars" aria-hidden="true" />
-        </button>
+        {!isPhone ? (
+          <button
+            type="button"
+            className="nav-toggle"
+            id="nav-toggle"
+            aria-label={t("nav.menu")}
+            aria-expanded={navOpen}
+            aria-controls="sidebar"
+            onClick={() => setNavOpen((v) => !v)}
+          >
+            <span className="nav-toggle-bars" aria-hidden="true" />
+          </button>
+        ) : null}
         <h1 className="topbar-title">
           <span className="topbar-brand">TunnelOps</span>
           <span className="topbar-sep" aria-hidden="true">
@@ -410,71 +451,75 @@ export function Shell() {
           </div>
         </div>
       </header>
-      <div
-        className="sidebar-backdrop"
-        id="sidebar-backdrop"
-        aria-hidden={!navOpen}
-        onClick={closeMobileNav}
-      />
+      {!isPhone ? (
+        <div
+          className="sidebar-backdrop"
+          id="sidebar-backdrop"
+          aria-hidden={!navOpen}
+          onClick={closeMobileNav}
+        />
+      ) : null}
       <div className="layout">
-        <aside className="sidebar" id="sidebar">
-          <nav className="sidebar-nav">
-            {NAV_GROUPS.map((group) => (
-              <div className="nav-group" key={group.labelKey}>
-                <div className="nav-label">{t(group.labelKey)}</div>
-                {group.items.map((item) => {
-                  const exitGate = EXIT_GATED_TABS.has(item.tab) && !hasExits;
-                  const clientGate =
-                    CLIENT_GATED_TABS.has(item.tab) && !hasProto;
-                  const gated = exitGate || clientGate;
-                  const tip = exitGate
-                    ? t("clients.need_exit")
-                    : clientGate
-                      ? t("clients.enable_proto_settings")
-                      : collapsed
-                        ? t(item.labelKey)
-                        : "";
-                  return (
-                    <button
-                      key={item.tab}
-                      type="button"
-                      data-tab={item.tab}
-                      className={`nav-item${tab === item.tab ? " active" : ""}${gated ? " is-disabled" : ""}`}
-                      disabled={gated}
-                      aria-disabled={gated}
-                      title={tip || undefined}
-                      onClick={() => switchTab(item.tab)}
-                    >
-                      {item.icon}
-                      <span className="nav-text">{t(item.labelKey)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-            <button
-              type="button"
-              className="sidebar-collapse-toggle"
-              id="sidebar-collapse-toggle"
-              aria-label={collapseLabel}
-              aria-pressed={collapsed}
-              title={collapseLabel}
-              onClick={() => applyCollapsed(!collapsed)}
-            >
-              <svg
-                className="nav-icon sidebar-collapse-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+        {!isPhone ? (
+          <aside className="sidebar" id="sidebar">
+            <nav className="sidebar-nav">
+              {NAV_GROUPS.map((group) => (
+                <div className="nav-group" key={group.labelKey}>
+                  <div className="nav-label">{t(group.labelKey)}</div>
+                  {group.items.map((item) => {
+                    const gated = isGated(item.tab);
+                    const exitGate = EXIT_GATED_TABS.has(item.tab) && !hasExits;
+                    const clientGate =
+                      CLIENT_GATED_TABS.has(item.tab) && !hasProto;
+                    const tip = exitGate
+                      ? t("clients.need_exit")
+                      : clientGate
+                        ? t("clients.enable_proto_settings")
+                        : collapsed
+                          ? t(item.labelKey)
+                          : "";
+                    return (
+                      <button
+                        key={item.tab}
+                        type="button"
+                        data-tab={item.tab}
+                        className={`nav-item${tab === item.tab ? " active" : ""}${gated ? " is-disabled" : ""}`}
+                        disabled={gated}
+                        aria-disabled={gated}
+                        title={tip || undefined}
+                        onClick={() => switchTab(item.tab)}
+                      >
+                        {item.icon}
+                        <span className="nav-text">{t(item.labelKey)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="sidebar-collapse-toggle"
+                id="sidebar-collapse-toggle"
+                aria-label={collapseLabel}
+                aria-pressed={collapsed}
+                title={collapseLabel}
+                onClick={() => applyCollapsed(!collapsed)}
               >
-                <path
-                  fill="currentColor"
-                  d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"
-                />
-              </svg>
-              <span className="nav-text">{t("nav.collapse_short")}</span>
-            </button>
-          </nav>
-        </aside>
+                <svg
+                  className="nav-icon sidebar-collapse-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"
+                  />
+                </svg>
+                <span className="nav-text">{t("nav.collapse_short")}</span>
+              </button>
+            </nav>
+          </aside>
+        ) : null}
         <main className="content">
           {TAB_IDS.map((id) => (
             <section
@@ -516,6 +561,24 @@ export function Shell() {
           ))}
         </main>
       </div>
+      {isPhone ? (
+        <>
+          <MobileTabBar
+            tab={tab}
+            moreOpen={moreOpen}
+            moreActive={isMobileMoreTab(tab)}
+            onTab={onMobileTab}
+            onMore={() => setMoreOpen(true)}
+          />
+          <MoreSheet
+            open={moreOpen}
+            tab={tab}
+            onClose={() => setMoreOpen(false)}
+            onSelect={onMobileTab}
+            isGated={isGated}
+          />
+        </>
+      ) : null}
       <PasswordModal
         open={passwordOpen}
         onClose={() => setPasswordOpen(false)}
