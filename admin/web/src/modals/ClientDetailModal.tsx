@@ -7,7 +7,8 @@ import { t } from "../i18n";
 import type { RoutingSnapshot } from "../routing/types";
 import { useShell } from "../shell/ShellContext";
 import { exitInfo, rateSummary, type ProtoCfg } from "../tabs/clients/facets";
-import type { AccessPolicy, ClientsDraft, ClientsSnapshot } from "../tabs/clients/types";
+import { cloneDraft } from "../tabs/clients/draft";
+import type { AccessPolicy, ClientIcon, ClientsDraft, ClientsSnapshot } from "../tabs/clients/types";
 import { withBusy } from "../ui/busy";
 import { Modal } from "../ui/Modal";
 
@@ -27,14 +28,18 @@ type Props = {
   draft: ClientsDraft;
   target: DetailTarget;
   vlessCfg: ProtoCfg;
-  edit: (fn: (d: ClientsDraft) => void) => void;
+  awgCfg: ProtoCfg;
+  wgCfg: ProtoCfg;
   patchSnap: (patch: Partial<ClientsSnapshot>) => void;
   onOpen: (kind: SubKind, key: string) => void;
   onConfig: () => void;
   onDeleted: (label: string) => void;
   onStatus: (msg: string) => void;
+  onDone: (source: ClientsDraft) => void;
   onClose: () => void;
 };
+
+const CLIENT_ICON_VALUES = ["computer", "server", "router", "phone"] as const;
 
 const ico = (children: ReactNode) => (
   <svg className="cd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -154,18 +159,49 @@ function badgeOf(count: number, warn = true): { badge: string; badgeClass: strin
   };
 }
 
+function ClientIconGlyph({ icon }: { icon: ClientIcon }) {
+  if (icon === "server") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d="M4 4h16v6H4V4zm0 10h16v6H4v-6zm3 2a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 7 16zm0-10a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 7 6zm3 1h7v1.5h-7V7zm0 10h7v1.5h-7V17z" />
+      </svg>
+    );
+  }
+  if (icon === "router") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d="M5 9.5h14a3 3 0 0 1 3 3V16h-2v-1H4v1H2v-3.5a3 3 0 0 1 3-3ZM6.5 12a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm6-6h2.2A3.3 3.3 0 0 0 12 2.8 3.3 3.3 0 0 0 5.3 6h2.2a5.3 5.3 0 0 1 9 0Zm-3.5 0h-2A1.8 1.8 0 0 1 12 4.8c.4 0 .76.13 1.05.35.42.32.74.76.95 1.25Z" />
+      </svg>
+    );
+  }
+  if (icon === "phone") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d="M7 2.75h10A2.25 2.25 0 0 1 19.25 5v14A2.25 2.25 0 0 1 17 21.25H7A2.25 2.25 0 0 1 4.75 19V5A2.25 2.25 0 0 1 7 2.75Zm0 1.5A.75.75 0 0 0 6.25 5v14c0 .41.34.75.75.75h10c.41 0 .75-.34.75-.75V5a.75.75 0 0 0-.75-.75H7Zm4.25 13.5h1.5v.75h-1.5v-.75Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M4 5.25A2.25 2.25 0 0 1 6.25 3h11.5A2.25 2.25 0 0 1 20 5.25v8.5A2.25 2.25 0 0 1 17.75 16H13v2h3v1.5H8V18h3v-2H6.25A2.25 2.25 0 0 1 4 13.75v-8.5Zm2.25-.75a.75.75 0 0 0-.75.75v8.5c0 .41.34.75.75.75h11.5c.41 0 .75-.34.75-.75v-8.5a.75.75 0 0 0-.75-.75H6.25Z" />
+    </svg>
+  );
+}
+
 export function ClientDetailModal({
   snap,
   routing,
   draft,
   target,
   vlessCfg,
-  edit,
+  awgCfg,
+  wgCfg,
   patchSnap,
   onOpen,
   onConfig,
   onDeleted,
   onStatus,
+  onDone,
   onClose,
 }: Props) {
   const { boot, showError } = useShell();
@@ -181,12 +217,14 @@ export function ClientDetailModal({
     target.tunnelType === "vless" || row?.tunnel_type === "vless" || (!target.vpnIp && !!clientId);
   const vpnIp = target.vpnIp || (isVless ? row?.vpn_ip || "" : "");
   const policyKey = isVless ? clientId : vpnIp;
+  const draftKey = policyKey || vpnIp || clientId;
   const display = target.name || row?.amnezia_name || row?.display_name || vpnIp || clientId;
   const vlessOff = isVless && !vlessCfg.enabled;
 
-  const [alias, setAlias] = useState(
-    isVless ? row?.alias || "" : (draft.aliases.get(vpnIp) ?? row?.alias ?? ""),
-  );
+  const [alias, setAlias] = useState(draft.aliases.get(draftKey) ?? row?.alias ?? "");
+  const [icon, setIcon] = useState<ClientIcon>(draft.icons.get(draftKey) ?? row?.client_icon ?? "computer");
+  const [selectedExit, setSelectedExit] = useState(draft.exits.get(policyKey) || "");
+  const [allTraffic, setAllTraffic] = useState(draft.allTraffic.has(policyKey));
 
   const policy = snap.access_policy || {};
   const lanFeature = !!(snap.features?.lan_access ?? boot?.enable_lan_access);
@@ -271,13 +309,30 @@ export function ClientDetailModal({
     );
   };
 
-  const onDone = () => {
-    const next = alias.trim();
-    if (!isVless && vpnIp && next !== (draft.aliases.get(vpnIp) ?? row?.alias ?? "")) {
-      edit((d) => d.aliases.set(vpnIp, next));
+  const onDoneClick = () => {
+    const next = cloneDraft(draft);
+    const nextAlias = alias.trim();
+    const baseAlias = (draft.aliases.get(draftKey) ?? row?.alias ?? "").trim();
+    if (draftKey && nextAlias !== baseAlias) {
+      if (nextAlias) next.aliases.set(draftKey, nextAlias);
+      else next.aliases.delete(draftKey);
     }
-    onClose();
+    if (draftKey) {
+      next.icons.set(draftKey, icon);
+    }
+    if (policyKey) {
+      if (selectedExit) next.exits.set(policyKey, selectedExit);
+      else next.exits.delete(policyKey);
+      if (allTraffic) next.allTraffic.add(policyKey);
+      else next.allTraffic.delete(policyKey);
+    }
+    onDone(next);
   };
+
+  const tunnelBadge =
+    row?.tunnel_type === "wireguard"
+      ? `WG :${wgCfg.listen_port || "—"}`
+      : `AWG :${awgCfg.listen_port || "—"}`;
 
   const meta = isVless ? (
     <div className="cd-meta-stack">
@@ -300,6 +355,9 @@ export function ClientDetailModal({
   ) : (lanFeature && lanAllow.has(vpnIp)) || adminIps.has(vpnIp) ? (
     <div className="cd-meta-stack">
       <div className="cd-meta-ip">{vpnIp}</div>
+      <div className="cd-meta-line">
+        <span className="cd-lan-badge">{tunnelBadge}</span>
+      </div>
       {lanFeature && lanAllow.has(vpnIp) ? (
         <div className="cd-meta-line" title={t("clients.lan_access_short")}>
           <span className="cd-lan-badge">LAN</span>
@@ -316,7 +374,12 @@ export function ClientDetailModal({
       ) : null}
     </div>
   ) : (
-    vpnIp
+    <div className="cd-meta-stack">
+      <div className="cd-meta-ip">{vpnIp}</div>
+      <div className="cd-meta-line">
+        <span className="cd-lan-badge">{tunnelBadge}</span>
+      </div>
+    </div>
   );
 
   const cardClass = `client-detail-card${isVless ? " is-vless-policy" : ""}${vlessOff ? " is-proto-offline" : ""}`;
@@ -343,13 +406,30 @@ export function ClientDetailModal({
                 onChange={(e) => setAlias(e.target.value)}
               />
             </label>
+            <div className="ui-field">
+              <span className="ui-field-label">Icon</span>
+              <div className="client-icon-picker" role="group" aria-label="Client icon">
+                {CLIENT_ICON_VALUES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`client-icon-choice${icon === value ? " is-active" : ""}`}
+                    onClick={() => setIcon(value)}
+                  >
+                    <span className={`client-device-icon is-${value}`} aria-hidden="true">
+                      <ClientIconGlyph icon={value} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <label className="ui-field">
               <span className="ui-field-label">{t("common.exit")}</span>
               <select
                 className="ui-select"
                 disabled={!policyKey}
-                value={draft.exits.get(policyKey) || ""}
-                onChange={(e) => edit((d) => d.exits.set(policyKey, e.target.value))}
+                value={selectedExit}
+                onChange={(e) => setSelectedExit(e.target.value)}
               >
                 <option value="">{`${t("common.default")} · ${defaultLabel}`}</option>
                 {choices.map((c) => (
@@ -361,14 +441,9 @@ export function ClientDetailModal({
             </label>
           </div>
           <Toggle
-            checked={draft.allTraffic.has(policyKey)}
+            checked={allTraffic}
             label={t("clients.all_traffic")}
-            onChange={(on) =>
-              edit((d) => {
-                if (on) d.allTraffic.add(policyKey);
-                else d.allTraffic.delete(policyKey);
-              })
-            }
+            onChange={setAllTraffic}
           />
           {!isVless && lanFeature ? (
             <>
@@ -476,7 +551,7 @@ export function ClientDetailModal({
             </button>
           ) : null}
         </div>
-        <button type="button" className="primary" onClick={onDone}>
+        <button type="button" className="primary" onClick={onDoneClick}>
           {t("common.done")}
         </button>
       </footer>
