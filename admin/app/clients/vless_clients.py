@@ -251,7 +251,17 @@ def list_client_rows(admin_dir: Path) -> list[dict[str, Any]]:
 
     ensure_vpn_ips(admin_dir)
     live = live_presence_map(admin_dir)
+    meta_by_key = {
+        row["key"]: row["icon"]
+        for row in cc.read_clients_file(admin_dir).get("client_meta", [])
+        if row.get("key") and row.get("icon")
+    }
     rate_map = tp.rate_limits_by_vpn(cc.read_rate_limits(admin_dir))
+    updated_at_unix = (
+        int(cc.clients_file(admin_dir).stat().st_mtime)
+        if cc.clients_file(admin_dir).exists()
+        else None
+    )
     rows: list[dict[str, Any]] = []
     for item in read_clients(admin_dir):
         enabled = bool(item.get("enabled", True))
@@ -274,6 +284,7 @@ def list_client_rows(admin_dir: Path) -> list[dict[str, Any]]:
                 "vpn_ip": vpn_ip,
                 "alias": str(item.get("alias") or ""),
                 "display_name": str(item.get("alias") or "") or item["name"],
+                "client_icon": meta_by_key.get(item["id"] or vpn_ip or "", "computer"),
                 "real_ip": real_ip,
                 "blocked_protocols": list(item.get("blocks") or []),
                 "blocked_sites": list(item.get("site_blocks") or []),
@@ -288,6 +299,7 @@ def list_client_rows(admin_dir: Path) -> list[dict[str, Any]]:
                 "max_sessions": int(item.get("max_sessions") or 0),
                 "handshake_age_sec": hs_age,
                 "latest_handshake_unix": hs_unix,
+                "updated_at_unix": updated_at_unix,
             }
         )
     return rows

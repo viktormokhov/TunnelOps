@@ -97,3 +97,39 @@ def test_prune_orphan_skips_when_no_live_peers(admin_dir, monkeypatch):
     stored = cc.read_clients_file(admin_dir)
     assert stored["blocks"] == [{"vpn_ip": "10.8.1.7", "protocols": ["youtube"]}]
     assert stored["disabled"] == ["10.8.1.7"]
+
+
+def test_write_clients_payload_persists_client_meta(admin_dir):
+    from app.clients import clients_config as cc
+
+    cc.write_clients_payload(
+        admin_dir,
+        {
+            "client_meta": [
+                {"key": "10.8.1.7", "icon": "router"},
+                {"key": "10.8.1.8", "icon": "phone"},
+            ],
+        },
+    )
+    stored = cc.read_clients_file(admin_dir)
+    assert stored["client_meta"] == [
+        {"key": "10.8.1.7", "icon": "router"},
+        {"key": "10.8.1.8", "icon": "phone"},
+    ]
+
+
+def test_write_clients_payload_drops_invalid_client_meta(admin_dir):
+    from app.clients import clients_config as cc
+
+    cc.write_clients_payload(
+        admin_dir,
+        {
+            "client_meta": [
+                {"key": "10.8.1.7", "icon": "router"},
+                {"key": "", "icon": "router"},
+                {"key": "10.8.1.8", "icon": "tv"},
+            ],
+        },
+    )
+    stored = cc.read_clients_file(admin_dir)
+    assert stored["client_meta"] == [{"key": "10.8.1.7", "icon": "router"}]
