@@ -74,7 +74,7 @@ export function ClientRoutesModal({
   routing,
   policyKey,
   suggestKey,
-  name,
+  name: _name,
   initial,
   onApply,
   onClose,
@@ -211,8 +211,7 @@ export function ClientRoutesModal({
     <>
       <Modal
         id="client-routes-modal"
-        title={`${t("nav.routes_mid")}${name || policyKey}`}
-        meta={policyKey}
+        title={t("nav.routes")}
         onClose={onClose}
         footer={
           <>

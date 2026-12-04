@@ -14,6 +14,7 @@ from app.routing.routing_config import (
     merged_exits,
     outbound_for_route,
     pick_exit_id,
+    route_choices,
     tunnel_outbounds,
     unhealthy_rule_action,
 )
