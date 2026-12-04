@@ -13,6 +13,7 @@ export function emptyDraft(): ClientsDraft {
     enabled: new Map(),
     routes: new Map(),
     aliases: new Map(),
+    icons: new Map(),
   };
 }
 
@@ -38,6 +39,7 @@ export function draftFromSnapshot(snap: ClientsSnapshot): ClientsDraft {
     }
     draft.enabled.set(key, row.enabled !== false);
     if (row.alias) draft.aliases.set(key, row.alias);
+    draft.icons.set(key, row.client_icon || "computer");
   }
 
   for (const block of snap.blocks || []) {
@@ -86,6 +88,9 @@ export function draftFromSnapshot(snap: ClientsSnapshot): ClientsDraft {
   for (const a of snap.aliases || []) {
     if (a.vpn_ip && a.alias) draft.aliases.set(a.vpn_ip, a.alias);
   }
+  for (const row of snap.client_meta || []) {
+    if (row.key && row.icon) draft.icons.set(row.key, row.icon);
+  }
 
   return draft;
 }
@@ -114,6 +119,7 @@ export function cloneDraft(draft: ClientsDraft): ClientsDraft {
       ]),
     ),
     aliases: new Map(draft.aliases),
+    icons: new Map(draft.icons),
   };
 }
 

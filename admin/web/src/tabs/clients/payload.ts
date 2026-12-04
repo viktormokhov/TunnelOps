@@ -48,6 +48,15 @@ export function collectBlocksPayload(
     .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
 }
 
+export function collectClientMetaPayload(
+  draft: ClientsDraft,
+): PutClientsBody["client_meta"] {
+  return [...draft.icons.entries()]
+    .map(([key, icon]) => ({ key, icon }))
+    .filter((row) => !!row.key && !!row.icon)
+    .sort((a, b) => a.key.localeCompare(b.key));
+}
+
 export function collectSiteBlocksPayload(
   draft: ClientsDraft,
 ): PutClientsBody["site_blocks"] {
@@ -153,6 +162,7 @@ export function buildPutClientsBody(
 ): PutClientsBody {
   return {
     aliases: collectAliases(draft, clients),
+    client_meta: collectClientMetaPayload(draft),
     blocks: collectBlocksPayload(draft),
     site_blocks: collectSiteBlocksPayload(draft),
     client_exits: collectClientExitsPayload(draft),

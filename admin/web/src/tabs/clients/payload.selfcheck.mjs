@@ -13,6 +13,13 @@ function collectBlocks(blocks) {
     .sort((a, b) => a.vpn_ip.localeCompare(b.vpn_ip));
 }
 
+function collectClientMeta(icons) {
+  return [...icons.entries()]
+    .map(([key, icon]) => ({ key, icon }))
+    .filter((row) => row.key && row.icon)
+    .sort((a, b) => a.key.localeCompare(b.key));
+}
+
 function collectExits(exits, allTraffic) {
   const ips = new Set([...exits.keys(), ...allTraffic]);
   return [...ips]
@@ -71,6 +78,15 @@ assert.deepEqual(collectBlocks(blocks), [
   { vpn_ip: "10.8.1.2", protocols: ["bittorrent", "quic"] },
 ]);
 
+const icons = new Map([
+  ["10.8.1.2", "router"],
+  ["c_abcdef123456", "phone"],
+]);
+assert.deepEqual(collectClientMeta(icons), [
+  { key: "10.8.1.2", icon: "router" },
+  { key: "c_abcdef123456", icon: "phone" },
+]);
+
 const exits = new Map([
   ["10.8.1.2", "nl"],
   ["c_abcdef123456", "de"],
@@ -100,4 +116,4 @@ assert.equal(vless[0].all_traffic, true);
 assert.deepEqual(vless[0].blocks, ["tor"]);
 assert.deepEqual(vless[0].site_blocks, [".openai.com"]);
 
-console.log("payload.selfcheck: ok");
+console.log("clients payload selfcheck: ok");
