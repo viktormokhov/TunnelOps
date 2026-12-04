@@ -1,6 +1,6 @@
 """System health snapshot for the overview dashboard."""
 
-from app import dockerutil
+from app.infra import dockerutil
 
 import json
 import re

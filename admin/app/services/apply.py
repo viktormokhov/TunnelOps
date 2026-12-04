@@ -1,6 +1,6 @@
 """Apply sing-box, geo SRS, iptables, and access in one pass."""
 
-from app import dockerutil
+from app.infra import dockerutil
 import hashlib
 import json
 import subprocess
@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 
 from app.clients import clients_config as cc
+from app.clients import clients_live as cl
 from app.config.settings import settings
 from app.exits import exit_tunnel as et
 from app.routing import routing_config as rc
@@ -120,8 +121,8 @@ def _nudge_wg_clients() -> str:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"wg nudge: {exc}"
-    cc._wg_handshake_at = 0.0
-    cc._wg_cache_at = 0.0
+    cl._wg_handshake_at = 0.0
+    cl._wg_cache_at = 0.0
     if sync.returncode != 0:
         return f"wg nudge: syncconf {(sync.stderr or sync.stdout)[:120]}"
     return f"wg nudge: {len(peers)} peer(s)"

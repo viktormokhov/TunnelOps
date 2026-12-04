@@ -29,7 +29,7 @@ Notable direct dependencies:
 | Package | License (typical) |
 |---------|-------------------|
 | FastAPI, Pydantic, pydantic-settings, python-dotenv, PyYAML | MIT |
-| Starlette, Uvicorn, Jinja2, Click, itsdangerous, anyio | BSD-3-Clause |
+| Starlette, Uvicorn, Click, itsdangerous, anyio | BSD-3-Clause |
 | cryptography | Apache-2.0 OR BSD |
 | bcrypt, python-multipart | Apache-2.0 |
 | segno | BSD-3-Clause |
@@ -37,6 +37,12 @@ Notable direct dependencies:
 
 For an exact SPDX license of an installed wheel, run `pip show <package>` or
 inspect the package metadata on [PyPI](https://pypi.org/).
+
+## Frontend (admin UI)
+
+Declared in [`admin/web/package.json`](../admin/web/package.json): React, Vite, TanStack Query and related tooling — typically MIT. Exact SPDX: inspect `node_modules/<pkg>/LICENSE` or the package metadata on npm.
+
+Стек продукта: [STACK.md](STACK.md). Каталог фич: [FEATURES.md](FEATURES.md).
 
 ## Attribution
 

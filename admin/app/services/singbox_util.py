@@ -47,7 +47,7 @@ def _docker_running(name: str) -> bool:
     if not name:
         return False
     try:
-        from app import dockerutil
+        from app.infra import dockerutil
 
         r = dockerutil.run(
             ["docker", "inspect", "-f", "{{.State.Running}}", name],

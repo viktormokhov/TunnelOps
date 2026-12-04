@@ -1,6 +1,6 @@
 """host-agent client falls back to local docker when sock missing."""
 
-from app import dockerutil
+from app.infra import dockerutil
 
 
 def test_agent_sock_none_when_missing(monkeypatch, tmp_path):

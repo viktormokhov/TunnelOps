@@ -27,6 +27,7 @@ adguard/conf/AdGuardHome.yaml
 !adguard/conf/.gitkeep
 
 # Local pulls / scratch
+.tmp/
 _pull/
 _local/
 _moscow_sync/

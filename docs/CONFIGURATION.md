@@ -2,7 +2,7 @@
 
 После установки по [SETUP.md](../SETUP.md) стек уже работает без inbound VPN. Ниже — как настроить протоколы, клиентов, маршруты и безопасность.
 
-Лицензии сторонних компонент: [THIRD_PARTY.md](THIRD_PARTY.md).
+Справочники: [FEATURES.md](FEATURES.md) (что есть в UI), [STACK.md](STACK.md) (технологии), [THIRD_PARTY.md](THIRD_PARTY.md) (лицензии).
 
 ## 1. Первый вход
 
@@ -165,5 +165,7 @@ HTTPS на админку не обязателен: трафик уже вну�
 ## См. также
 
 - [SETUP.md](../SETUP.md) — установка с нуля  
+- [FEATURES.md](FEATURES.md) — покрытие фич по вкладкам UI  
+- [STACK.md](STACK.md) — стек и поток React → API → host  
 - [README.md](../README.md) — обзор проекта  
 - `.env.example` — переменные окружения  

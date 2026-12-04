@@ -1,11 +1,17 @@
-"""Sync Amnezia clientsTable.allowedIps with awg0.conf peer IPs."""
+"""Sync Amnezia clientsTable.allowedIps with awg0.conf peer IPs.
+
+CLI: python -m app.clients.clients_table_sync [--dry-run]
+"""
 import json
 import re
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.i18n import t
 from app.clients import clients_config as cc
+from app.config.settings import settings
 
 IP_RE = cc.IP_RE
 VPN_SUBNET_PREFIX = cc.VPN_SUBNET_PREFIX
@@ -154,3 +160,99 @@ def format_sync_report(result: SyncResult, *, peer_names: dict[str, str] | None 
     if not lines:
         return "ok: no changes"
     return "\n".join(lines)
+
+
+AWG_CONF = "/opt/amnezia/awg/awg0.conf"
+
+
+def _docker(args: list[str], *, input_text: str | None = None) -> str:
+    container = settings.amnezia_container
+    base = (
+        ["docker", "exec", "-i", container]
+        if input_text is not None
+        else ["docker", "exec", container]
+    )
+    r = subprocess.run(
+        base + args,
+        input=input_text,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "docker exec failed").strip())
+    return r.stdout
+
+
+def _syncconf() -> None:
+    container = settings.amnezia_container
+    script = f"awg syncconf awg0 <(awg-quick strip {AWG_CONF})"
+    r = subprocess.run(
+        ["docker", "exec", container, "bash", "-lc", script],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if r.returncode != 0:
+        raise RuntimeError(f"awg syncconf failed: {(r.stderr or r.stdout).strip()}")
+
+
+def _apply_live(result: SyncResult) -> None:
+    for change in result.changes:
+        _docker(
+            ["wg", "set", "awg0", "peer", change.public_key, "allowed-ips", f"{change.new_ip}/32"],
+        )
+    if result.changes:
+        _syncconf()
+
+
+def _write_if_changed(path: str, content: str) -> bool:
+    current = _docker(["cat", path])
+    if current == content:
+        return False
+    subprocess.run(
+        ["docker", "exec", "-i", settings.amnezia_container, "tee", path],
+        input=content,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    return True
+
+
+def run_sync(*, dry_run: bool = False) -> SyncResult:
+    """Прочитать conf/table из amnezia-контейнера и при необходимости записать."""
+    conf = _docker(["cat", AWG_CONF])
+    raw = _docker(["cat", settings.amnezia_clients_table])
+    table = json.loads(raw or "[]")
+    result = compute_sync(conf, table)
+    if dry_run or not result.changed:
+        return result
+    conf_written = _write_if_changed(AWG_CONF, result.conf)
+    payload = json.dumps(result.table, indent=4, ensure_ascii=False) + "\n"
+    table_written = _write_if_changed(settings.amnezia_clients_table, payload)
+    if conf_written or result.changes:
+        _apply_live(result)
+    elif table_written:
+        pass
+    return result
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = list(sys.argv[1:] if argv is None else argv)
+    dry_run = "--dry-run" in args
+    try:
+        result = run_sync(dry_run=dry_run)
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    print(format_sync_report(result, peer_names=peer_names_by_id(result.table)))
+    if dry_run and result.changed:
+        print("(dry-run: no files written)")
+
+
+if __name__ == "__main__":
+    main()

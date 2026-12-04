@@ -1,6 +1,6 @@
 """Access policy and VPN protocol settings."""
 
-from app import dockerutil
+from app.infra import dockerutil
 import os
 import re
 import subprocess

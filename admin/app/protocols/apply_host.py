@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Any
 
-from app import dockerutil
+from app.infra import dockerutil
 
 LineCb = Callable[[str], None]
 

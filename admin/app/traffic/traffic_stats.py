@@ -57,7 +57,7 @@ def stats_path(admin_dir: Path) -> Path:
 
 
 def _docker_exec(*args: str) -> str:
-    from app import dockerutil
+    from app.infra import dockerutil
 
     cmd = ["docker", "exec", settings.amnezia_container, *args]
     try:

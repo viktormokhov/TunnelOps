@@ -2,7 +2,7 @@
 
 Новый enter-node. Первый `compose up` поднимает `vpn-core`, админку, AdGuard и sing-box. Amnezia, WireGuard и VLESS+Reality включаются позже из админки.
 
-После установки настройка UI (протоколы, клиенты, exits, маршруты): **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**.
+После установки: **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** (UI), **[docs/FEATURES.md](docs/FEATURES.md)** (что умеет продукт), **[docs/STACK.md](docs/STACK.md)** (технологии).
 
 ## 0. Что нужно на VPS
 
@@ -88,7 +88,8 @@ HTTPS для админки не нужен: туннель уже шифруе�
 ## 6. Дальше
 
 1. [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — протоколы, клиенты, exits, firewall, бэкап.
-2. `ADMIN_BIND=127.0.0.1` (compose publish только на loopback). Доступ: SSH `-L` или `http://$ADMIN_VIP:8088`.
+2. [docs/FEATURES.md](docs/FEATURES.md) — покрытие фич по вкладкам; [docs/STACK.md](docs/STACK.md) — стек и архитектура админки.
+3. `ADMIN_BIND=127.0.0.1` (compose publish только на loopback). Доступ: SSH `-L` или `http://$ADMIN_VIP:8088`.
 
 ## 7. Dev (локально)
 
@@ -97,4 +98,8 @@ cd admin
 poetry install   # или pip install -r requirements.txt
 poetry run pytest -q
 poetry run uvicorn app.main:app --reload --port 8088
+
+cd web && npm install && npm run dev   # Vite :5173 → proxy API :8088
 ```
+
+Сборка UI в образ: multi-stage `admin/Dockerfile` (Node → `web/dist` → Python). Подробнее — [docs/STACK.md](docs/STACK.md).

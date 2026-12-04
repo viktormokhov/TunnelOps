@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.config.settings import settings
-from app.main import boot_payload
+from app.api.overview import boot_payload
 
 
 def test_boot_payload_fields(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

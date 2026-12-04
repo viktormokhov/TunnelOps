@@ -8,6 +8,7 @@ from app.i18n import t
 
 from app.clients import amnezia_clients as ac
 from app.clients import clients_config as cc
+from app.clients import clients_live as cl
 from app.config.settings import settings
 from app.protocols import protocols_config as pcfg
 from app.routing import route_presets as rp
@@ -300,8 +301,8 @@ def _with_vpn_qr(payload: dict) -> dict:
 
 
 def create_amnezia_client(name: str) -> dict:
-    cc._amnezia_cache_at = 0.0
-    cc._amnezia_cache.clear()
+    cl._amnezia_cache_at = 0.0
+    cl._amnezia_cache.clear()
     allocated = cc.collect_allocated_vpn_ips(_common.ADMIN_DIR)
     result = ac.create_client(name, allocated_ips=allocated)
     result["tunnel_type"] = "amnezia"
@@ -342,8 +343,8 @@ def create_vpn_client(
             raise ValueError(t("clients.enable_wg_settings"))
         from app.clients import wg_clients as wgc
 
-        cc._amnezia_cache_at = 0.0
-        cc._amnezia_cache.clear()
+        cl._amnezia_cache_at = 0.0
+        cl._amnezia_cache.clear()
         allocated = cc.collect_allocated_vpn_ips(_common.ADMIN_DIR)
         result = wgc.create_client(name, allocated_ips=allocated)
         vpn_ip = (result.get("vpn_ip") or "").strip()
@@ -356,8 +357,8 @@ def create_vpn_client(
 
 
 def get_amnezia_client_config(client_id: str) -> dict:
-    cc._amnezia_cache_at = 0.0
-    cc._amnezia_cache.clear()
+    cl._amnezia_cache_at = 0.0
+    cl._amnezia_cache.clear()
     from app.clients import vless_clients as vc
     from app.clients import wg_clients as wgc
 
@@ -370,8 +371,8 @@ def get_amnezia_client_config(client_id: str) -> dict:
 
 
 def reissue_amnezia_client(client_id: str) -> dict:
-    cc._amnezia_cache_at = 0.0
-    cc._amnezia_cache.clear()
+    cl._amnezia_cache_at = 0.0
+    cl._amnezia_cache.clear()
     from app.clients import vless_clients as vc
     from app.clients import wg_clients as wgc
 
@@ -444,8 +445,8 @@ def purge_deleted_client_data(vpn_ip: str) -> dict:
 
 
 def delete_amnezia_client(client_id: str) -> dict:
-    cc._amnezia_cache_at = 0.0
-    cc._amnezia_cache.clear()
+    cl._amnezia_cache_at = 0.0
+    cl._amnezia_cache.clear()
     from app.clients import vless_clients as vc
     from app.clients import wg_clients as wgc
 

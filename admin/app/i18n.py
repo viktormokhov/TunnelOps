@@ -1,4 +1,4 @@
-"""UI strings shared with admin/app/static/i18n/{ru,en}.json.
+"""UI strings shared with admin/web/assets/i18n/{ru,en}.json.
 
 Request language lives in a ContextVar. Set it from a pure ASGI middleware
 (not BaseHTTPMiddleware) so background threads can copy_context() and keep it.
@@ -10,7 +10,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-_DIR = Path(__file__).parent / "static" / "i18n"
+_DIR = Path(__file__).resolve().parents[1] / "web" / "assets" / "i18n"
 _LANGS = ("ru", "en")
 _VAR = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 _lang: contextvars.ContextVar[str] = contextvars.ContextVar("ui_lang", default="ru")

@@ -1,6 +1,7 @@
 """Admin backup export/import."""
 from app import backup as bk
 from app.clients import clients_config as cc
+from app.clients import clients_live as cl
 from app.exits import exit_tunnel as et
 from app.routing import routing_config as rc
 
@@ -15,8 +16,8 @@ def export_backup() -> dict:
 def import_backup(body: dict) -> dict:
     ensure_admin_files()
     restored = bk.restore_files(body)
-    cc._amnezia_cache_at = 0.0
-    cc._amnezia_cache.clear()
+    cl._amnezia_cache_at = 0.0
+    cl._amnezia_cache.clear()
     routing = rc.read_routing(_common.ADMIN_DIR)
     tunnel_steps = et.sync_custom_tunnels(
         routing.get("custom_exits", []),

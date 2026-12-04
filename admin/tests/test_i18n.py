@@ -2,33 +2,24 @@
 import ast
 import json
 import re
-from html.parser import HTMLParser
 from pathlib import Path
 
 from app.i18n import _interpolate, get_lang, lang_from_cookie_header, reset_lang, set_lang, t
 
 APP = Path(__file__).resolve().parents[1] / "app"
+WEB = Path(__file__).resolve().parents[1] / "web"
 CYR = re.compile(r"[А-Яа-яЁё]")
 VAR = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
-# Job-log match tokens. Old Russian lines stay recognizable in both UI languages.
-JS_CYR_OK = {
-    "прервано (админка перезапущена)",
-    "FAIL (прервано — админка перезапущена)",
-}
 # Written into domain list files. Not UI copy.
 PY_CYR_OK = {
     "# Гео-блокировки: гнать через exit",
     "# Гео-блокировки: недоступно из РФ без VPN",
 }
-VOID = {
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
-    "meta", "param", "source", "track", "wbr",
-}
 
 
 def _catalogs():
-    ru = json.loads((APP / "static" / "i18n" / "ru.json").read_text(encoding="utf-8"))
-    en = json.loads((APP / "static" / "i18n" / "en.json").read_text(encoding="utf-8"))
+    ru = json.loads((WEB / "assets" / "i18n" / "ru.json").read_text(encoding="utf-8"))
+    en = json.loads((WEB / "assets" / "i18n" / "en.json").read_text(encoding="utf-8"))
     return ru, en
 
 
@@ -84,134 +75,9 @@ def test_interpolate_keeps_json_braces():
     assert '{"type":"geo-blocked-domains"' in body
 
 
-class _HtmlScan(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.stack = []
-        self.hits = []
-
-    def handle_starttag(self, tag, attrs):
-        self._attrs(tag, attrs)
-        if tag.lower() not in VOID:
-            self.stack.append(self._frame(tag, attrs))
-
-    def handle_startendtag(self, tag, attrs):
-        self._attrs(tag, attrs)
-
-    def handle_endtag(self, tag):
-        want = tag.lower()
-        for i in range(len(self.stack) - 1, -1, -1):
-            if self.stack[i]["tag"] == want:
-                del self.stack[i:]
-                return
-
-    def handle_data(self, data):
-        if not CYR.search(data) or not data.strip():
-            return
-        parent = self.stack[-1] if self.stack else None
-        if parent and (parent["text"] or parent["html"]):
-            return
-        if any(frame["html"] for frame in self.stack):
-            return
-        snippet = " ".join(data.split())[:120]
-        where = parent["tag"] if parent else "?"
-        self.hits.append(f"text <{where}>: {snippet}")
-
-    def _frame(self, tag, attrs):
-        keys = {k.lower() for k, _v in attrs}
-        return {"tag": tag.lower(), "text": "data-i18n" in keys, "html": "data-i18n-html" in keys}
-
-    def _attrs(self, tag, attrs):
-        keys = {k.lower() for k, _v in attrs}
-        need = {
-            "placeholder": "data-i18n-placeholder",
-            "title": "data-i18n-title",
-            "aria-label": "data-i18n-aria",
-            "alt": "data-i18n-aria",
-            "label": "data-i18n-label",
-        }
-        for name, value in attrs:
-            if not value or not CYR.search(value):
-                continue
-            cover = need.get(name.lower())
-            if cover and cover in keys:
-                continue
-            if "data-i18n-html" in keys or "data-i18n" in keys:
-                continue
-            self.hits.append(f"attr <{tag}> {name}={value[:80]!r}")
-
-
-def _html_text(path: Path) -> str:
-    text = path.read_text(encoding="utf-8")
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    text = re.sub(r"\{#.*?#\}", "", text, flags=re.S)
-    text = re.sub(r"\{%.*?%\}", "", text, flags=re.S)
-    text = re.sub(r"\{\{.*?\}\}", "", text, flags=re.S)
-    return text
-
-
-def test_templates_have_no_unkeyed_russian():
-    hits = []
-    for path in sorted((APP / "templates").glob("*.html")):
-        parser = _HtmlScan()
-        parser.feed(_html_text(path))
-        hits.extend(f"{path.name}: {hit}" for hit in parser.hits)
-    assert hits == []
-
-
-def _js_string_literals(src: str):
-    i = 0
-    n = len(src)
-    while i < n:
-        c = src[i]
-        if c == "/" and i + 1 < n and src[i + 1] == "/":
-            i = src.find("\n", i)
-            i = n if i < 0 else i
-            continue
-        if c == "/" and i + 1 < n and src[i + 1] == "*":
-            end = src.find("*/", i + 2)
-            i = n if end < 0 else end + 2
-            continue
-        if c in "'\"`":
-            q = c
-            j = i + 1
-            buf = []
-            while j < n:
-                ch = src[j]
-                if ch == "\\":
-                    buf.append(src[j:j + 2])
-                    j += 2
-                    continue
-                if ch == q:
-                    break
-                if q == "`" and ch == "$" and j + 1 < n and src[j + 1] == "{":
-                    buf.append("${}")
-                    j += 2
-                    depth = 1
-                    while j < n and depth:
-                        if src[j] == "{":
-                            depth += 1
-                        elif src[j] == "}":
-                            depth -= 1
-                        j += 1
-                    continue
-                buf.append(ch)
-                j += 1
-            yield "".join(buf)
-            i = j + 1
-            continue
-        i += 1
-
-
-def test_js_cyrillic_is_only_legacy_match_tokens():
-    hits = []
-    for path in sorted((APP / "static").glob("*.js")):
-        if path.name == "i18n.js":
-            continue
-        for lit in _js_string_literals(path.read_text(encoding="utf-8")):
-            if CYR.search(lit) and lit not in JS_CYR_OK:
-                hits.append(f"{path.name}: {lit[:120]!r}")
-    assert hits == []
+def test_no_app_static_or_templates_dir():
+    assert not (APP / "static").exists()
+    assert not (APP / "templates").exists()
 
 
 def _py_string_literals(path: Path):

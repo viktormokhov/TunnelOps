@@ -58,6 +58,8 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 | Документ | О чём |
 |----------|--------|
 | **[SETUP.md](SETUP.md)** | Установка на VPS: клон, `.env`, compose, bootstrap |
+| **[docs/STACK.md](docs/STACK.md)** | Стек: контейнеры, React → FastAPI → host-agent, auth/i18n |
+| **[docs/FEATURES.md](docs/FEATURES.md)** | Возможности по вкладкам UI и карта «tab → код» |
 | **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Настройка после установки: протоколы, клиенты, exits, Speedtest, маршруты, firewall |
 | **[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)** | Лицензии зависимостей и образов |
 
@@ -98,7 +100,7 @@ sudo bash host-scripts/scripts/compose-bootstrap.sh
 `ssh -L 8088:127.0.0.1:8088 user@SERVER` → `http://127.0.0.1:8088` → **Настройки → Клиенты VPN**.  
 Из VPN: `http://$ADMIN_VIP:8088`.
 
-Подробности — в [SETUP.md](SETUP.md) и [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+Подробности — в [SETUP.md](SETUP.md), [docs/STACK.md](docs/STACK.md), [docs/FEATURES.md](docs/FEATURES.md) и [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## Конфигурация (кратко)
 
@@ -121,10 +123,12 @@ VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vles
 ├── LICENSE                 # MIT — код TunnelOps
 ├── SETUP.md
 ├── docs/
+│   ├── STACK.md            # технологии и поток React → API → host
+│   ├── FEATURES.md         # покрытие фич по вкладкам UI
 │   ├── CONFIGURATION.md
 │   ├── THIRD_PARTY.md      # чужие компоненты
 │   └── screenshots/        # login, overview, clients, exits, speedtest, …
-├── admin/                  # tunnel-ops (API + UI)
+├── admin/                  # tunnel-ops: FastAPI + React (web/)
 ├── amnezia/                # Dockerfile → amneziawg-go (AmneziaWG 3.x)
 ├── vpn-core/
 ├── sing-box/               # бинарник не в git; скачивается скриптом
@@ -140,11 +144,16 @@ VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vles
 
 ## Разработка админки
 
+Один контейнер / один процесс API отдаёт собранный UI (`admin/web/dist`). Стек и схема пакетов — [docs/STACK.md](docs/STACK.md).
+
 ```bash
 cd admin
 poetry install
 poetry export -f requirements.txt --only main --without-hashes -o requirements.txt
 poetry run uvicorn app.main:app --reload --port 8088
+
+# UI (Vite :5173, proxy /api и POST /login → :8088)
+cd web && npm install && npm run dev
 ```
 
 ## Лицензия

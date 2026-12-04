@@ -1,6 +1,6 @@
 """Routing settings persistence and traffic scripts."""
 
-from app import dockerutil
+from app.infra import dockerutil
 import subprocess
 
 from app.config.settings import settings

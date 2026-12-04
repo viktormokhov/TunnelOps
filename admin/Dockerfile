@@ -3,7 +3,7 @@ WORKDIR /build
 COPY web/package.json web/package-lock.json ./web/
 RUN cd web && npm ci
 COPY web ./web
-RUN mkdir -p app/static && cd web && npm run build
+RUN cd web && npm run build
 
 FROM python:3.15-slim
 
@@ -16,9 +16,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 ARG CACHE_BUST=1
 COPY app ./app
-COPY scripts ./scripts
-COPY --from=web /build/app/static/ui ./app/static/ui
+COPY web/assets ./web/assets
+COPY --from=web /build/web/dist ./web/dist
 
 EXPOSE 8088
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8088"]
+
+

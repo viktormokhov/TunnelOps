@@ -35,8 +35,6 @@ class Settings(BaseSettings):
     llm_api_base: str = ""
     llm_api_key: str = ""
     llm_model: str = "gpt-4.1-mini"
-    # react = static/ui (default). legacy — устаревший алиас, тоже React.
-    admin_ui: str = "react"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
