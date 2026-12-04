@@ -30,11 +30,38 @@
 .source-vpn { color: var(--muted); }
 .client-name { font-weight: 500; color: #e2e8f0; margin-right: 0.15rem; }
 .client-name-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  max-width: 100%;
+}
+.client-name-stack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+.client-device-icon {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.3rem 0.4rem;
-  max-width: 100%;
+  justify-content: center;
+  color: var(--muted);
+}
+.client-device-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.client-device-icon.is-phone,
+.client-device-icon.is-router {
+  color: #7dd3fc;
+}
+.client-device-icon.is-server {
+  color: #c4b5fd;
 }
 .client-flags {
   display: inline-flex;
@@ -499,6 +526,45 @@ button.is-saving::after {
   color: #dbeafe;
   border-color: rgba(56, 189, 248, 0.5);
   background: rgba(56, 189, 248, 0.12);
+}
+.clients-head-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.clients-icon-btn {
+  width: 2.4rem;
+  height: 2.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, color 0.15s ease;
+}
+.clients-icon-btn:hover {
+  transform: translateY(-1px);
+  color: #f8fafc;
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+.clients-icon-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+  transform: none;
+}
+.clients-icon-btn-primary {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(56, 189, 248, 0.18);
+  color: #e2e8f0;
+}
+.clients-icon-btn-primary:hover {
+  border-color: rgba(96, 165, 250, 0.7);
+  background: rgba(56, 189, 248, 0.3);
 }
 .clients-help-body {
   padding: 0 1.15rem 1rem;
@@ -1039,6 +1105,45 @@ button.is-saving::after {
   gap: 0.45rem;
   flex-wrap: wrap;
   margin-left: 0;
+}
+.clients-panel-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+.clients-panel-status {
+  min-height: 1.2rem;
+}
+.client-icon-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.client-icon-choice {
+  width: 2.6rem;
+  height: 2.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.client-icon-choice:hover {
+  transform: translateY(-1px);
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(56, 189, 248, 0.1);
+}
+.client-icon-choice.is-active {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.16);
+  color: #f8fafc;
+}
+.client-icon-choice .client-device-icon {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 .clients-action-btn {
   display: inline-flex;
