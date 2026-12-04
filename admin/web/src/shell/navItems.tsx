@@ -91,10 +91,6 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    labelKey: "nav.reference",
-    items: [],
-  },
-  {
     labelKey: "nav.system",
     items: [
       {
