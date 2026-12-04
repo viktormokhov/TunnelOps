@@ -317,4 +317,4 @@ Motion One с jsDelivr (`window.__tunnelMotion`) и стекло карточе�
 - Перепись `exit_provision.py`, `routing_config.py`, `vless_clients.py` и остальных Python-модулей.
 - Новые URL на каждую вкладку. Хватает прежнего id и `localStorage`.
 - Замена CSS на набор компонентов.
-- Playwright: `admin/web/e2e` (manual, `TUNNELOPS_E2E_PASSWORD`). Не блокирует PR.
+- E2E-браузер не в репо; ручной чеклист + pytest на API.

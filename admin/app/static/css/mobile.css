@@ -184,8 +184,7 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
   }
   .toolbar > button,
   .clients-toolbar > button,
-  .dashboard-toolbar > button,
-  .clients-create-bar > button {
+  .dashboard-toolbar > button {
     min-height: 2.75rem;
     min-width: 2.75rem;
     padding: 0.55rem 0.9rem;
@@ -203,19 +202,6 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     flex: 1 1 100%;
     min-height: 2.75rem;
     font-size: 16px;
-  }
-  .clients-create-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    width: 100%;
-  }
-  .clients-create-bar input[type=text] {
-    min-width: 0;
-    max-width: none;
-    width: 100%;
-    flex: 1 1 100%;
-    min-height: 2.75rem;
   }
   .clients-toolbar {
     display: flex;
@@ -511,17 +497,6 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     gap: 0.35rem;
     max-width: 100%;
   }
-  .exit-add-form,
-  .domain-route-form {
-    max-width: 100%;
-  }
-  .exit-add-form input,
-  .domain-route-form input,
-  .domain-route-form select {
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-  }
   .ip-cidr-actions {
     display: flex;
     flex-wrap: wrap;
@@ -581,7 +556,6 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
   }
   .settings-tile-head > div,
   .settings-tile-desc,
-  .settings-lead,
   .settings-tile h3 {
     min-width: 0;
     max-width: 100%;
@@ -620,7 +594,7 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     font-size: 1rem;
   }
 
-  button, .nav-item, .logout, .nav-toggle, a.nav-item-ext {
+  button, .nav-item, .logout, .nav-toggle {
     cursor: pointer;
   }
   button:focus-visible,

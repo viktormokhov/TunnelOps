@@ -51,10 +51,6 @@
   background: rgba(239, 68, 68, 0.1);
   border-color: rgba(239, 68, 68, 0.25);
 }
-.logout-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-}
 .app-error {
   background: rgba(239, 68, 68, 0.15);
   border-bottom: 1px solid var(--danger);
@@ -156,24 +152,6 @@ html, body {
   opacity: 0.38;
   cursor: not-allowed;
   pointer-events: none;
-}
-a.nav-item-ext {
-  text-decoration: none;
-  box-sizing: border-box;
-  cursor: pointer;
-}
-a.nav-item-ext .nav-ext-mark {
-  margin-left: auto;
-  font-size: 0.75rem;
-  opacity: 0.55;
-}
-.dns-address-line {
-  margin: 0.35rem 0 0.75rem;
-  font-size: 1.05rem;
-}
-.dns-address-line code {
-  font-size: 1.05rem;
-  color: #7dd3fc;
 }
 
 .content {

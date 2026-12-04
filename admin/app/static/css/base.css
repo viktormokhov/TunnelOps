@@ -47,7 +47,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 code, kbd, samp, .mono,
-.exit-node-endpoint, .dns-address-line code, .health-item-code,
+.exit-node-endpoint, .health-item-code,
 textarea {
   font-family: var(--mono);
   font-weight: 400;

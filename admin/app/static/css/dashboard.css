@@ -115,17 +115,6 @@
 .health-card {
   margin-bottom: 1rem;
 }
-.health-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.75rem;
-}
-.health-card-head .section-subtitle {
-  margin: 0;
-}
 .health-grid {
   display: flex;
   flex-direction: column;
@@ -360,8 +349,6 @@
 .route-test-value code {
   font-size: 0.85em;
 }
-.dashboard-clients-table td,
-.dashboard-clients-table th { font-size: 0.8rem; padding: 0.35rem 0.5rem; }
 .handshake-age.ok { color: #4ade80; }
 .handshake-age.stale { color: #fbbf24; }
 .handshake-age.off { color: var(--muted); }

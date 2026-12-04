@@ -70,13 +70,6 @@
   letter-spacing: -0.02em;
 }
 
-.login-tagline {
-  margin: 0.5rem 0 0;
-  font-size: 0.82rem;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
 .login-form {
   padding: 1.5rem 2rem 2rem;
   display: flex;
@@ -88,12 +81,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-}
-
-.login-field-label {
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--muted);
 }
 
 .login-field input {
