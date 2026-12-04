@@ -91,6 +91,7 @@
   "clients.online": "Online",
   "clients.connected": "Connected",
   "clients.offline": "Offline",
+  "clients.disabled_state": "Disabled",
   "common.color": "Color",
   "common.global": "Global",
   "common.tunnel": "Tunnel",

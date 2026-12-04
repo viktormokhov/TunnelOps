@@ -89,7 +89,15 @@ function TypePill({ row, cfg }: { row: ClientRow; cfg: Props["cfg"] }) {
   );
 }
 
-function OnlinePill({ online }: { online: boolean }) {
+function OnlinePill({ enabled, online }: { enabled: boolean; online: boolean }) {
+  if (!enabled) {
+    return (
+      <span className="client-online-pill is-disabled">
+        <span className="client-online-dot" aria-hidden="true" />
+        {t("clients.disabled_state")}
+      </span>
+    );
+  }
   return (
     <span className={`client-online-pill${online ? " is-online" : " is-offline"}`}>
       <span className="client-online-dot" aria-hidden="true" />
@@ -148,7 +156,6 @@ export function ClientTable({
             <th>Last Handshake</th>
             {col("vpn_ip", "VPN IP")}
             {col("real_ip", t("clients.real_ip"))}
-            <th>Last Modified</th>
             <th>{t("clients.online")}</th>
             <th>{t("common.status")}</th>
           </tr>
@@ -156,7 +163,7 @@ export function ClientTable({
         <tbody id="clients-body">
           {!rows.length ? (
             <tr>
-              <td colSpan={9} className="muted">
+              <td colSpan={8} className="muted">
                 {t("common.no_data")}
               </td>
             </tr>
@@ -225,13 +232,8 @@ export function ClientTable({
                   <td data-label={t("clients.real_ip")}>
                     <RealIpCell row={row} />
                   </td>
-                  <td data-label="Last Modified">
-                    <span className={row.updated_at_unix ? "" : "muted"}>
-                      {fullDateTime(row.updated_at_unix)}
-                    </span>
-                  </td>
                   <td data-label={t("clients.online")}>
-                    <OnlinePill online={online} />
+                    <OnlinePill enabled={enabled} online={online} />
                   </td>
                   <td data-label={t("common.status")}>
                     {key ? (
