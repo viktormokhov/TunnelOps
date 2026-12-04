@@ -11,9 +11,13 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
   <img src="docs/screenshots/overview.png" alt="Обзор TunnelOps" width="900">
 </p>
 
-| Клиенты | Выходные ноды |
-|:-------:|:-------------:|
-| ![Клиенты](docs/screenshots/clients.png) | ![Выходные ноды](docs/screenshots/exits.png) |
+| Клиенты | Карточка клиента |
+|:-------:|:----------------:|
+| ![Клиенты](docs/screenshots/clients.png) | ![Клиент](docs/screenshots/client-detail.png) |
+
+| Выходные ноды | Speedtest |
+|:-------------:|:---------:|
+| ![Выходные ноды](docs/screenshots/exits.png) | ![Speedtest](docs/screenshots/speedtest.jpg) |
 
 | Маршруты по доменам | Маршруты IP |
 |:-------------------:|:-----------:|
@@ -35,10 +39,12 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 
 ## Возможности
 
-- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality (плагины вкл/выкл из UI)
+- **Клиенты VPN** — AmneziaWG 3.x, plain WireGuard и VLESS+Reality (плагины вкл/выкл из UI); карточка пира: exit, full-tunnel, LAN/admin ACL, маршруты, nDPI/сайты, rate limit, QR/конфиг
 - **Выходные ноды** — SSH-провижининг AWG / WG / VLESS+Reality exit
+- **Speedtest** — замер Direct или выбранного exit: ↓/↑ через Cloudflare (5–100 МБ), пинг/джиттер через Clash API (или ICMP)
+- **Kill-switch** — `fail_closed`: мёртвый exit → `reject`, без утечки в `direct` (тумблер в Настройки → Сеть)
 - **Маршруты** — домены, IP CIDR, geo-блоки, персональные маршруты на клиента (sing-box; VLESS — по `auth_user`)
-- **nDPI-блоки** — на AWG/WG: блокировка приложений/протоколов через `xt_ndpi` в netns Amnezia; у VLESS — аналогичные чипы через port/protocol matchers в sing-box
+- **nDPI-блоки** — AWG/WG через `xt_ndpi` в netns Amnezia; у VLESS — port/protocol matchers в sing-box
 - **Rate limit** — AWG/WG: `tc` на `awg0`; VLESS: лимит по текущему публичному IP на egress
 - **Трафик** — объём по интерфейсам и клиентам, top sites / история внешних IP
 - **Доступ** — peer isolation, опциональный LAN ACL (`ENABLE_LAN_ACCESS`), админ-флаг на клиента
@@ -52,9 +58,8 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 | Документ | О чём |
 |----------|--------|
 | **[SETUP.md](SETUP.md)** | Установка на VPS: клон, `.env`, compose, bootstrap |
-| **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Настройка после установки: протоколы, клиенты, exits, маршруты, firewall |
+| **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Настройка после установки: протоколы, клиенты, exits, Speedtest, маршруты, firewall |
 | **[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)** | Лицензии зависимостей и образов |
-| **[AGENTS.md](AGENTS.md)** | Правила для агентов/разработки: стиль, стек, карта репо |
 
 ## Контейнеры
 
@@ -114,12 +119,11 @@ VLESS-пиры и Reality-ключи: `sing-box/admin/vless_clients.json`, `vles
 ├── docker-compose.yml
 ├── .env.example
 ├── LICENSE                 # MIT — код TunnelOps
-├── AGENTS.md               # правила для агентов / стиль кода
 ├── SETUP.md
 ├── docs/
 │   ├── CONFIGURATION.md
 │   ├── THIRD_PARTY.md      # чужие компоненты
-│   └── screenshots/
+│   └── screenshots/        # login, overview, clients, exits, speedtest, …
 ├── admin/                  # tunnel-ops (API + UI)
 ├── amnezia/                # Dockerfile → amneziawg-go (AmneziaWG 3.x)
 ├── vpn-core/
