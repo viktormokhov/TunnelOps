@@ -1,6 +1,7 @@
 /** Типы снимка клиентов и черновика политик. */
 
 export type TunnelType = "amnezia" | "wireguard" | "vless" | string;
+export type ClientIcon = "computer" | "server" | "router" | "phone";
 
 export type ClientRouteRow = {
   vpn_ip?: string;
@@ -20,6 +21,8 @@ export type ClientRow = {
   display_name?: string;
   amnezia_name?: string;
   real_ip?: string;
+  client_icon?: ClientIcon;
+  updated_at_unix?: number | null;
   handshake_age_sec?: number | null;
   latest_handshake_unix?: number | null;
   enabled?: boolean;
@@ -52,6 +55,7 @@ export type RouteChoice = { id: string; label: string; color?: string };
 export type ClientsSnapshot = {
   clients: ClientRow[];
   aliases?: { vpn_ip: string; alias: string }[];
+  client_meta?: { key: string; icon: ClientIcon }[];
   blocks?: { vpn_ip: string; protocols: string[] }[];
   site_blocks?: { vpn_ip: string; domains: string[] }[];
   client_exits?: { vpn_ip: string; exit?: string; all_traffic?: boolean }[];
@@ -82,10 +86,12 @@ export type ClientsDraft = {
   enabled: Map<string, boolean>;
   routes: Map<string, ClientRouteRow[]>;
   aliases: Map<string, string>;
+  icons: Map<string, ClientIcon>;
 };
 
 export type PutClientsBody = {
   aliases: { vpn_ip: string; alias: string }[];
+  client_meta: { key: string; icon: ClientIcon }[];
   blocks: { vpn_ip: string; protocols: string[] }[];
   site_blocks: { vpn_ip: string; domains: string[] }[];
   client_exits: { vpn_ip: string; exit: string; all_traffic?: boolean }[];
