@@ -61,7 +61,7 @@ AWG_V2_PARAM_ORDER = (
 AWG_V2_CLIENT_PARAM_KEYS = frozenset((*AWG_V2_PARAM_ORDER, "MTU"))
 AWG_PROTOCOL_VERSION_V3 = "3"
 AWG_PROTOCOL_VERSION_V2 = "2"
-AWG_PROTOCOL_VERSION_LEGACY = "1.5"
+AWG_PROTOCOL_VERSION_15 = "1.5"
 DEFAULT_CLIENT_MTU = "1376"
 
 
@@ -78,7 +78,7 @@ def _detect_protocol_version(iface_params: dict[str, str]) -> str:
     h1 = (iface_params.get("H1") or "").strip()
     if s3 and s4 and "-" in h1:
         return AWG_PROTOCOL_VERSION_V2
-    return AWG_PROTOCOL_VERSION_LEGACY
+    return AWG_PROTOCOL_VERSION_15
 
 
 def _parse_commented_cps_templates(conf: str) -> dict[str, str]:

@@ -17,9 +17,9 @@ def test_detect_awg2_like_params():
     assert _detect_protocol_version(AWG2_LIKE_PARAMS) == "2"
 
 
-def test_detect_legacy_without_s3_s4():
+def test_detect_v15_without_s3_s4():
     assert _detect_protocol_version({"Jmin": "64", "Jmax": "512", "H1": "1-100"}) == "1.5"
 
 
-def test_detect_legacy_fixed_h_headers():
+def test_detect_v15_fixed_h_headers():
     assert _detect_protocol_version({"S3": "1", "S4": "2", "H1": "12345"}) == "1.5"

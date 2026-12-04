@@ -89,12 +89,7 @@ Self-hosted **enter-node**: клиенты **AmneziaWG 3.x** / WireGuard / **VLE
 
 ```bash
 git clone https://github.com/viktormokhov/TunnelOps.git tunnelops && cd tunnelops
-bash init.sh
-# задайте ADMIN_PASSWORD и SESSION_SECRET в .env и admin/.env
-
-bash host-scripts/scripts/download-sing-box.sh
-docker compose up -d --build
-sudo bash host-scripts/scripts/compose-bootstrap.sh
+sudo bash install.sh   # интерактивный пайплайн первой установки
 ```
 
 `ssh -L 8088:127.0.0.1:8088 user@SERVER` → `http://127.0.0.1:8088` → **Настройки → Клиенты VPN**.  

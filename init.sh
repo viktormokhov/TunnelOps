@@ -31,7 +31,7 @@ copy_if_missing adguard/conf/AdGuardHome.yaml.example adguard/conf/AdGuardHome.y
 mkdir -p amnezia/awg adguard/work
 
 echo
-echo "Дальше:"
+echo "Дальше (или одной командой: sudo bash install.sh):"
 echo "  1. правь ADMIN_PASSWORD и SESSION_SECRET в .env и admin/.env"
 echo "  2. bash host-scripts/scripts/download-sing-box.sh   # до compose (бинарь в ./sing-box)"
 echo "  3. docker compose up -d --build"

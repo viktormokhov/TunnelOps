@@ -22,26 +22,23 @@
 
 ```bash
 git clone https://github.com/viktormokhov/TunnelOps.git tunnelops && cd tunnelops
-bash init.sh
+sudo bash install.sh    # интерактив: пароль/bind → sing-box → compose → bootstrap
 ```
 
-`init.sh` копирует `.env` / `admin/.env` и runtime из `*.example` (только если файла ещё нет), создаёт `amnezia/awg` и `adguard/work`.
+`install.sh` вызывает `init.sh` (копия `*.example` → рабочие файлы, каталоги `amnezia/awg` / `adguard/work`), спрашивает `ADMIN_PASSWORD` / `SESSION_SECRET` / bind / порт, синхронизирует `.env` и `admin/.env`, качает sing-box, поднимает compose и (по желанию) `compose-bootstrap.sh`.
 
-В обоих `.env` обязательно:
+Только шаблоны без стека: `bash init.sh`.
 
-| Переменная | Что поставить |
-|------------|----------------|
-| `ADMIN_PASSWORD` | пароль админки |
-| `SESSION_SECRET` | длинная случайная строка |
-
-Сеть из example на первом сервере можно не трогать. Endpoint/порт/DNS (и SNI для VLESS) — в UI (шаг 5), не в env.
+Сеть из example на первом сервере можно не трогать. Endpoint/порт/DNS (и SNI для VLESS) — в UI, не в env.
 
 Зачем `*.example` → рабочие файлы: в git только шаблоны; `config.json`, routing/clients/protocols и `AdGuardHome.yaml` в ignore (живой стейт). Без копии sing-box и AdGuard не стартуют.
 
-## 2. Стек без VPN-протоколов
+## 2. Стек вручную (если без install.sh)
 
 ```bash
-bash host-scripts/scripts/download-sing-box.sh   # нужен до compose (volume ./sing-box)
+bash init.sh
+# правь ADMIN_PASSWORD / SESSION_SECRET в .env и admin/.env
+bash host-scripts/scripts/download-sing-box.sh
 docker compose up -d --build
 sudo bash host-scripts/scripts/compose-bootstrap.sh
 ```

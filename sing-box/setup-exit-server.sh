@@ -1,5 +1,5 @@
 #!/bin/bash
-# Legacy one-shot WG exit bootstrap. Prefer admin exit provision UI.
+# One-shot WG exit bootstrap (ручной). Предпочтительно: UI → провижининг exit.
 # Required: EXIT_HOST (peer public IP). Optional: EXIT_SSH_ALIAS, EXIT_TAG, EXIT_PORT.
 set -euo pipefail
 

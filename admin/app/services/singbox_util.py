@@ -17,21 +17,21 @@ def _migrate_tun_inbound(inbound: dict) -> dict:
     if inbound.get("type") != "tun":
         return inbound
     out = dict(inbound)
-    legacy: list[str] = []
+    migrated: list[str] = []
     for key in ("inet4_address", "inet6_address"):
         if key not in out:
             continue
         val = out.pop(key)
         if isinstance(val, str) and val.strip():
-            legacy.append(val.strip())
+            migrated.append(val.strip())
         elif isinstance(val, list):
-            legacy.extend(str(x).strip() for x in val if str(x).strip())
-    if not legacy:
+            migrated.extend(str(x).strip() for x in val if str(x).strip())
+    if not migrated:
         return out
     existing = out.get("address") or []
     if isinstance(existing, str):
         existing = [existing] if existing.strip() else []
-    merged = list(dict.fromkeys([*existing, *legacy]))
+    merged = list(dict.fromkeys([*existing, *migrated]))
     out["address"] = merged
     return out
 
