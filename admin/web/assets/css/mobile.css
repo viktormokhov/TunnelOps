@@ -48,11 +48,13 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
 
 @media (max-width: 768px) {
   html, body {
-    overflow-x: clip;
+    height: 100%;
+    overflow: hidden;
     overscroll-behavior-y: contain;
     touch-action: manipulation;
   }
-  body { min-height: 100dvh; }
+  body { min-height: 0; }
+  #root { height: 100%; }
 
   .nav-toggle { display: none !important; }
 
@@ -84,7 +86,16 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
 
   .sidebar-backdrop { display: none !important; }
 
-  .layout { flex-direction: column; min-height: calc(100dvh - 56px); }
+  .layout {
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .content {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   .sidebar {
     display: none !important;
     position: fixed;

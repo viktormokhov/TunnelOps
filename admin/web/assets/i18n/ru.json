@@ -508,7 +508,7 @@
   "routes.none_both": "<span class=\"hint\">Нет доменов и CIDR</span>",
   "proto.none_found": "<p class=\"muted\">Протоколы не найдены</p>",
   "health.no_server": "Нет данных о сервере",
-  "traffic.no_iface": "<p class=\"hint\">Нет данных по интерфейсам</p>",
+  "traffic.no_iface": "Нет данных по интерфейсам",
   "common.preset_opt": "<option value=\"\">Пресет…</option>",
   "routes.no_client_opt": "<option value=\"\">Без клиента (глобально)</option>",
   "clients.no_limit": "Без ограничения",

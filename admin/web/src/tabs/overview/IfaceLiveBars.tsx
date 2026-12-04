@@ -51,7 +51,7 @@ export function IfaceLiveBars({ poll }: Props) {
         aria-label={t("dash.iface_aria")}
       >
         {!sorted.length ? (
-          t("traffic.no_iface")
+          <p className="hint">{t("traffic.no_iface")}</p>
         ) : (
           sorted.map((r) => {
             const id = String(r.id || "");
