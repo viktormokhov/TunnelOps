@@ -168,6 +168,7 @@ export function ClientTable({
               const vlessOff = isVless && !cfg("vless_reality").enabled;
               const clickable = !!row.vpn_ip || (isVless && !!row.client_id);
               const online = isClientOnline(row, enabled);
+              const icon = (key && draft.icons.get(key)) || row.client_icon || "computer";
               const cls = [
                 "client-row-clickable",
                 enabled ? "" : "is-disabled",
@@ -199,11 +200,11 @@ export function ClientTable({
                   </td>
                   <td data-label={t("clients.device")} className="client-device-col">
                     <span
-                      className={`client-device-icon is-${row.client_icon || "computer"}`}
+                      className={`client-device-icon is-${icon}`}
                       aria-hidden="true"
                       title={t("clients.device")}
                     >
-                      <ClientIconGlyph icon={row.client_icon} />
+                      <ClientIconGlyph icon={icon} />
                     </span>
                   </td>
                   <td data-label={t("common.type")}>

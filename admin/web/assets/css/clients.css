@@ -379,11 +379,11 @@
   position: relative;
   z-index: 1;
   width: min(720px, 96vw);
-  max-height: min(92vh, calc(100% - 0.5rem));
+  max-height: none;
   margin-block: auto;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
   background: rgba(10, 16, 28, 0.82);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -395,7 +395,11 @@
 .modal-card > .modal-footer {
   flex-shrink: 0;
 }
-.modal-card > .client-detail-body,
+.modal-card > .client-detail-body {
+  flex: 0 0 auto;
+  min-height: 0;
+  overflow: visible;
+}
 .modal-card > .modal-body {
   flex: 1 1 auto;
   min-height: 0;
