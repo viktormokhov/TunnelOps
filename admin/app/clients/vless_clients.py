@@ -284,7 +284,11 @@ def list_client_rows(admin_dir: Path) -> list[dict[str, Any]]:
                 "vpn_ip": vpn_ip,
                 "alias": str(item.get("alias") or ""),
                 "display_name": str(item.get("alias") or "") or item["name"],
-                "client_icon": meta_by_key.get(item["id"] or vpn_ip or "", "computer"),
+                "client_icon": (
+                    meta_by_key.get(vpn_ip)
+                    or meta_by_key.get(item["id"] or "")
+                    or "computer"
+                ),
                 "real_ip": real_ip,
                 "blocked_protocols": list(item.get("blocks") or []),
                 "blocked_sites": list(item.get("site_blocks") or []),

@@ -91,6 +91,7 @@
   "clients.online": "Онлайн",
   "clients.connected": "Подключён",
   "clients.offline": "Офлайн",
+  "clients.disabled_state": "Выключен",
   "common.color": "Цвет",
   "common.global": "Глобальный",
   "common.tunnel": "Туннель",

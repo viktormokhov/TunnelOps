@@ -364,6 +364,11 @@ def _display_name(amnezia_name: str, alias: str) -> str:
     return alias or amnezia_name
 
 
+def _icon_for(meta_by_key: dict[str, str], *, vpn_ip: str = "", client_id: str = "") -> str:
+    """Иконка по vpn_ip (основной ключ AWG/WG) или client_id (VLESS)."""
+    return meta_by_key.get(vpn_ip) or meta_by_key.get(client_id) or "computer"
+
+
 def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
     aliases = read_aliases(admin_dir)
     meta_by_key = {
@@ -412,7 +417,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
             "vpn_ip": vpn_ip,
             "alias": alias,
             "display_name": _display_name(amnezia_name, alias),
-            "client_icon": meta_by_key.get(item.get("client_id") or vpn_ip or "", "computer"),
+            "client_icon": _icon_for(
+                meta_by_key,
+                vpn_ip=vpn_ip,
+                client_id=str(item.get("client_id") or ""),
+            ),
             "real_ip": wg_map.get(vpn_ip, "") if vpn_ip else "",
             "blocked_protocols": block_map.get(vpn_ip, []),
             "blocked_sites": site_map.get(vpn_ip, []),
@@ -443,7 +452,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "vpn_ip": vpn_ip,
                 "alias": alias,
                 "display_name": _display_name(amnezia_name, alias),
-                "client_icon": meta_by_key.get(item.get("client_id") or vpn_ip or "", "computer"),
+                "client_icon": _icon_for(
+                    meta_by_key,
+                    vpn_ip=vpn_ip,
+                    client_id=str(item.get("client_id") or ""),
+                ),
                 "real_ip": wg_map.get(vpn_ip, "") if vpn_ip else "",
                 "blocked_protocols": block_map.get(vpn_ip, []),
                 "blocked_sites": site_map.get(vpn_ip, []),
@@ -472,7 +485,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "vpn_ip": vpn_ip,
                 "alias": aliases.get(vpn_ip, ""),
                 "display_name": aliases.get(vpn_ip) or t("clients.reserve", vpn_ip=vpn_ip),
-                "client_icon": meta_by_key.get(item.get("client_id") or vpn_ip or "", "computer"),
+                "client_icon": _icon_for(
+                    meta_by_key,
+                    vpn_ip=vpn_ip,
+                    client_id=str(item.get("client_id") or ""),
+                ),
                 "real_ip": wg_map.get(vpn_ip, ""),
                 "blocked_protocols": block_map.get(vpn_ip, []),
                 "blocked_sites": site_map.get(vpn_ip, []),

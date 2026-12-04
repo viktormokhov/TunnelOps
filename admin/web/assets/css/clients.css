@@ -39,9 +39,16 @@
 .client-name-stack {
   min-width: 0;
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.35rem 0.45rem;
+}
+.client-name-stack .client-name {
+  flex: 0 0 auto;
+}
+.client-name-stack .client-flags {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .client-device-col {
   width: 2.5rem;
@@ -77,6 +84,11 @@
   color: #94a3b8;
   background: rgba(148, 163, 184, 0.08);
   border-color: rgba(148, 163, 184, 0.28);
+}
+.client-online-pill.is-disabled {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.32);
 }
 .client-online-dot {
   width: 0.45rem;

@@ -282,9 +282,27 @@ body.sidebar-collapsed .nav-item.active{box-shadow:inset 0 0 0 1px rgba(56,189,2
 .client-detail-grid .cd-exit-field {
   grid-column: 1 / -1;
 }
-.cd-exit-options {
-  grid-area: auto;
-  margin-top: 0.15rem;
+.cd-exit-select-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.cd-exit-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: rgba(148, 163, 184, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+.cd-exit-dot.is-on {
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+}
+.cd-exit-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.35rem;
 }
 .client-detail-grid .ui-field {
   min-width: 0;
@@ -589,13 +607,13 @@ body.sidebar-collapsed .nav-item.active{box-shadow:inset 0 0 0 1px rgba(56,189,2
 #clients-help-modal { z-index: 160; }
 
 #panel-clients.active {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  display: block;
 }
 #panel-clients.active > .table-scroll {
-  flex: 1 1 auto;
-  min-height: 12rem;
+  flex: none;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: visible;
 }
 .clients-panel-footer {
   position: sticky;
