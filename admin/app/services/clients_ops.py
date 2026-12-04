@@ -71,6 +71,7 @@ def get_clients_settings() -> dict:
     return {
         "clients": cc.list_merged_clients(_common.ADMIN_DIR),
         "aliases": stored.get("aliases", []),
+        "client_meta": stored.get("client_meta", []),
         "blocks": stored.get("blocks", []),
         "site_blocks": stored.get("site_blocks", []),
         "client_exits": stored.get("client_exits", []),
@@ -264,6 +265,7 @@ def save_clients_settings(body: dict) -> dict:
         "ok": result.get("ok", True),
         "clients": cc.list_merged_clients(_common.ADMIN_DIR),
         "aliases": stored.get("aliases", []),
+        "client_meta": stored.get("client_meta", []),
         "blocks": stored.get("blocks", []),
         "site_blocks": stored.get("site_blocks", []),
         "client_exits": stored.get("client_exits", []),
