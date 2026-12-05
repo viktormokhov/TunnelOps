@@ -3,7 +3,7 @@
 # Skip if already present (same version), unless SING_BOX_FORCE=1.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VER="${SING_BOX_VERSION:-1.14.6}"
+VER="${SING_BOX_VERSION:-1.14.7}"
 ARCH="${SING_BOX_ARCH:-linux-amd64}"
 DEST="${ROOT}/sing-box/sing-box"
 URL="https://github.com/SagerNet/sing-box/releases/download/v${VER}/sing-box-${VER}-${ARCH}.tar.gz"

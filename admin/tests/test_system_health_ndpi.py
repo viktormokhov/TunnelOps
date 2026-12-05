@@ -1,6 +1,61 @@
 from app.traffic import system_health as sh
 
 
+def test_parse_container_network_ips_ports_and_vip():
+    inspect = {
+        "HostConfig": {"NetworkMode": "vpn-internal"},
+        "NetworkSettings": {
+            "Networks": {"vpn-internal": {"IPAddress": "172.30.0.53"}},
+            "Ports": {"53/udp": None, "53/tcp": None, "3000/tcp": None},
+        },
+        "Config": {"ExposedPorts": {"53/udp": {}}},
+    }
+    net = sh.parse_container_network(inspect, vip="10.8.1.252")
+    assert net["ips"] == ["10.8.1.252", "172.30.0.53"]
+    assert "53/udp" in net["ports"]
+    assert "3000/tcp" in net["ports"]
+    assert net["shared_netns"] is None
+    assert net["net_ips"] == [{"network": "vpn-internal", "ip": "172.30.0.53"}]
+    access = sh._access_rows("adguardhome", net)
+    assert access == [
+        {"label": "dns", "value": "10.8.1.252"},
+        {"label": "dns", "value": "172.30.0.53"},
+    ]
+
+
+def test_vpn_core_access_skips_bridge_and_admin(monkeypatch):
+    monkeypatch.setattr(sh, "_vless_listen_port", lambda: 8443)
+    net = {
+        "ports_obj": {
+            "8088/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8088"}],
+            "997/udp": [{"HostIp": "0.0.0.0", "HostPort": "997"}],
+        },
+        "net_ips": [
+            {"network": "bridge", "ip": "172.17.0.2"},
+            {"network": "vpn-internal", "ip": "172.30.0.3"},
+        ],
+        "ips": ["172.17.0.2", "172.30.0.3"],
+    }
+    access = sh._access_rows("vpn-core", net)
+    assert access == [
+        {"label": "awg", "value": "997/udp"},
+        {"label": "vless", "value": "8443/tcp"},
+        {"label": "vpn-internal", "value": "172.30.0.3"},
+    ]
+
+
+def test_parse_container_network_shared_netns():
+    net = sh.parse_container_network(
+        {
+            "HostConfig": {"NetworkMode": "container:abc"},
+            "NetworkSettings": {"Networks": {}, "Ports": {}},
+            "Config": {},
+        }
+    )
+    assert net["shared_netns"] == "vpn-core"
+    assert net["ips"] == []
+
+
 def test_ndpi_health_missing_module(monkeypatch):
     monkeypatch.setattr(sh, "_kernel_release", lambda: "7.0.0-44-generic")
     monkeypatch.setattr(sh, "_ndpi_module_loaded", lambda: False)

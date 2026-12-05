@@ -15,6 +15,39 @@ type Props = {
   health: SystemHealth | null | undefined;
 };
 
+type AccessLine = { key: string; text: string };
+
+function accessLines(
+  access: { label?: string; value: string }[],
+): AccessLine[] {
+  const ports: string[] = [];
+  const dns: string[] = [];
+  const other: AccessLine[] = [];
+  for (const row of access) {
+    const label = (row.label || "").trim();
+    const value = row.value.trim();
+    if (!value) continue;
+    if (label === "awg" || label === "vless") {
+      ports.push(`${label}: ${value}`);
+    } else if (label === "dns") {
+      dns.push(value);
+    } else {
+      other.push({
+        key: `${label}:${value}`,
+        text: label ? `${label}: ${value}` : value,
+      });
+    }
+  }
+  const lines: AccessLine[] = [];
+  if (ports.length) {
+    lines.push({ key: "ports", text: ports.join(" | ") });
+  }
+  if (dns.length) {
+    lines.push({ key: "dns", text: `dns: ${dns.join(" | ")}` });
+  }
+  return [...lines, ...other];
+}
+
 export function SystemHealthGrid({ health }: Props) {
   if (!health) {
     return <p className="hint">{t("health.no_server")}</p>;
@@ -29,39 +62,41 @@ export function SystemHealthGrid({ health }: Props) {
   const containerCards = containers.map((c) => {
     const ok = !!c.running;
     const tone = ok ? "ok" : "bad";
-    const status = ok ? "running" : c.status || "down";
     const version = (c.version || "").trim();
     const latest = (c.latest_version || "").trim();
     const update = c.update_available;
-    const metaParts: string[] = [];
-    if (version) metaParts.push(version);
-    if (ok) metaParts.push(`uptime ${formatUptime(c.uptime_sec)}`);
-    else if (c.status === "missing") metaParts.push(t("apply.container_down"));
-    else metaParts.push(String(c.status || "down"));
+    const role =
+      c.name === "vpn-core"
+        ? t("health.vpn_core_role")
+        : c.name === "vless-tcp-map"
+          ? t("health.vless_map_role")
+          : null;
+    const statusText = ok
+      ? null
+      : c.status === "missing"
+        ? t("apply.container_down")
+        : String(c.status || "down");
 
-    let verPill: ReactNode = null;
-    if (update === true && latest) {
-      verPill = (
+    const access = (c.access || []).filter((row) => row?.value);
+    const ips = (c.ips || []).filter(Boolean);
+    const ports = (c.ports || []).filter(Boolean);
+    const showPorts = ports.slice(0, 8);
+    const morePorts = ports.length - showPorts.length;
+
+    const verPill =
+      update === true && latest ? (
         <span
           className="health-pill warn health-pill-sm"
           title={`${t("s.0e4ef76766").replace(/<[^>]+>/g, "")} ${latest}`}
         >
           {latest}
         </span>
-      );
-    } else if (update === false && version) {
-      verPill = (
-        <span
-          dangerouslySetInnerHTML={{ __html: t("s.c07af7823b") }}
-        />
-      );
-    } else if (latest && version) {
-      verPill = (
-        <span className="health-pill health-pill-sm" title={`latest ${latest}`}>
-          latest {latest}
-        </span>
-      );
-    }
+      ) : null;
+    const viaChip = c.shared_netns ? (
+      <span className="health-net-chip health-net-chip-muted">
+        via {c.shared_netns}
+      </span>
+    ) : null;
 
     return (
       <div key={c.name} className={`health-item health-${tone}`}>
@@ -69,18 +104,80 @@ export function SystemHealthGrid({ health }: Props) {
           <span className="health-item-title">
             {containerDisplayName(c.name)}
           </span>
-          <span className={`health-pill ${tone} health-pill-sm`}>{status}</span>
+          {viaChip || verPill ? (
+            <span className="health-item-pills">
+              {viaChip}
+              {verPill}
+            </span>
+          ) : null}
         </div>
-        <div className="health-item-meta">{metaParts.join(" · ")}</div>
-        {verPill ? <div className="health-item-ver">{verPill}</div> : null}
-        <code className="health-item-code">{c.name}</code>
+        <div className="health-item-meta">
+          {role ? <div>{role}</div> : null}
+          {version ? (
+            <div>
+              {t("health.version")} {version}
+            </div>
+          ) : null}
+          {ok ? (
+            <div>
+              {t("health.uptime")} {formatUptime(c.uptime_sec)}
+            </div>
+          ) : statusText ? (
+            <div>{statusText}</div>
+          ) : null}
+        </div>
+        {access.length ? (
+          <div className="health-item-access">
+            {accessLines(access).map((line) => (
+              <div key={line.key} className="health-access-row">
+                {line.text}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {!access.length && ips.length ? (
+          <div className="health-item-net">
+            {ips.map((ip) => (
+              <span key={ip} className="health-net-chip health-net-chip-ip">
+                {ip}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {!access.length && showPorts.length ? (
+          <div className="health-item-ports" title={ports.join(" · ")}>
+            {showPorts.map((p) => (
+              <span key={p} className="health-port-chip">
+                {p}
+              </span>
+            ))}
+            {morePorts > 0 ? (
+              <span className="health-port-chip health-port-chip-more">
+                +{morePorts}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        <code className="health-item-code">
+          {t("health.container_name")} {c.name}
+        </code>
       </div>
     );
   });
 
   const exitCards = exits.map((ex, i) => {
     const ok = !!ex.healthy;
+    const proto = String(ex.protocol || "").toLowerCase();
+    const isVless = proto === "vless-reality" || proto.startsWith("vless");
     const hs = formatHandshakeAge(ex.handshake_age_sec);
+    const meta = isVless
+      ? ["VLESS", ex.transport || "tcp", ex.endpoint || null]
+          .filter(Boolean)
+          .join(" · ")
+      : `handshake ${hs.text}`;
+    const code = isVless
+      ? ex.outbound || ex.endpoint || ex.id || "—"
+      : ex.interface || "—";
     return (
       <div
         key={ex.id || ex.interface || String(i)}
@@ -90,12 +187,9 @@ export function SystemHealthGrid({ health }: Props) {
           <span className="health-item-title">
             {ex.label || ex.id || "exit"}
           </span>
-          <span className={`health-pill ${ok ? "ok" : "bad"} health-pill-sm`}>
-            {ok ? "OK" : "down"}
-          </span>
         </div>
-        <div className="health-item-meta">handshake {hs.text}</div>
-        <code className="health-item-code">{ex.interface || "—"}</code>
+        <div className="health-item-meta">{meta}</div>
+        <code className="health-item-code">{code}</code>
       </div>
     );
   });
@@ -165,12 +259,11 @@ export function SystemHealthGrid({ health }: Props) {
     const ok = !!ndpi.running || (!!ndpi.loaded && ndpi.kernel_ok !== false);
     const tone =
       ok ? "ok" : ndpi.status === "mismatch" ? "warn" : "bad";
-    const status = ndpi.status || (ndpi.loaded ? "loaded" : "missing");
     const version = (ndpi.version || "").trim();
     const latest = (ndpi.latest_version || "").trim();
     const update = ndpi.update_available;
     const metaParts: string[] = [];
-    if (version) metaParts.push(version);
+    if (version) metaParts.push(`${t("health.version")} ${version}`);
     if (ndpi.kernel) {
       metaParts.push(
         `kernel ${ndpi.kernel}${ndpi.kernel_ok === false ? " ≠ module" : ""}`,
@@ -178,39 +271,27 @@ export function SystemHealthGrid({ health }: Props) {
     }
     if (ndpi.protocols) metaParts.push(`${ndpi.protocols} proto`);
 
-    let verPill: ReactNode = null;
-    if (update === true && latest) {
-      verPill = (
+    const verPill =
+      update === true && latest ? (
         <span
           className="health-pill warn health-pill-sm"
-          dangerouslySetInnerHTML={{ __html: t("s.05b8cea988") }}
-        />
-      );
-    } else if (update === false && version) {
-      verPill = (
-        <span dangerouslySetInnerHTML={{ __html: t("s.c07af7823b") }} />
-      );
-    } else if (latest && version) {
-      verPill = (
-        <span
-          className="health-pill health-pill-sm"
-          title={`upstream ${latest}`}
+          title={`update → ${latest}`}
         >
-          upstream {latest}
+          {latest}
         </span>
-      );
-    }
+      ) : null;
 
     ndpiCard = (
       <div className={`health-item health-${tone}`}>
         <div className="health-item-top">
           <span className="health-item-title">nDPI</span>
-          <span className={`health-pill ${tone} health-pill-sm`}>{status}</span>
+          {verPill ? (
+            <span className="health-item-pills">{verPill}</span>
+          ) : null}
         </div>
         <div className="health-item-meta">
           {metaParts.join(" · ") || t("s.cd658201bc")}
         </div>
-        {verPill ? <div className="health-item-ver">{verPill}</div> : null}
         <code className="health-item-code">
           {ndpi.module_path || ndpi.name || "xt_ndpi"}
         </code>

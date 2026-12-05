@@ -104,9 +104,46 @@ def _container_version(name: str) -> str | None:
             ]
         )
         ver = (raw or "").splitlines()[0].strip() if raw else ""
-        return f"Python {ver}" if ver else None
+        parts: list[str] = []
+        if ver:
+            parts.append(f"Python {ver}")
+        react = _react_version()
+        if react:
+            parts.append(f"React {react}")
+        return " · ".join(parts) if parts else None
 
     return None
+
+
+def _react_version() -> str | None:
+    """Версия React из web/package.json (образ или /opt/tunnel-ops)."""
+    for path in (
+        Path("/app/web/package.json"),
+        Path("/opt/tunnel-ops/web/package.json"),
+    ):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        ver = str((data.get("dependencies") or {}).get("react") or "").strip()
+        if ver:
+            return ver.lstrip("^~>=<")
+    return None
+
+
+def _vless_listen_port() -> int | None:
+    """listen_port клиентского VLESS, если плагин включён."""
+    try:
+        from app.protocols import protocols_config as pcfg
+
+        admin = Path(settings.sing_box_dir) / "admin"
+        block = pcfg.inbound(admin, "vless_reality")
+        if not block.get("enabled"):
+            return None
+        port = int(block.get("listen_port") or 0)
+        return port if 1 <= port <= 65535 else None
+    except Exception:
+        return None
 
 
 def _parse_docker_time(raw: str) -> datetime | None:
@@ -132,15 +169,16 @@ def _uptime_sec(started_at: str | None, *, now: datetime | None = None) -> int |
     return max(0, int((current - started).total_seconds()))
 
 
-def _docker_inspect_state(name: str) -> dict[str, Any] | None:
+def _docker_inspect(name: str) -> dict[str, Any] | None:
+    """Полный docker inspect объекта контейнера."""
     try:
         r = dockerutil.run(
-            ["docker", "inspect", "--format", "{{json .State}}", name],
+            ["docker", "inspect", name],
             capture_output=True,
             text=True,
             timeout=15,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return None
     if r.returncode != 0:
         return None
@@ -148,7 +186,107 @@ def _docker_inspect_state(name: str) -> dict[str, Any] | None:
         data = json.loads((r.stdout or "").strip() or "null")
     except json.JSONDecodeError:
         return None
+    if isinstance(data, list) and data and isinstance(data[0], dict):
+        return data[0]
     return data if isinstance(data, dict) else None
+
+
+def parse_container_network(
+    inspect: dict[str, Any],
+    *,
+    vip: str | None = None,
+) -> dict[str, Any]:
+    """IP/порты/shared netns из docker inspect."""
+    mode = str((inspect.get("HostConfig") or {}).get("NetworkMode") or "")
+    shared: str | None = None
+    if mode.startswith("container:"):
+        shared = "vpn-core"
+    nets = (inspect.get("NetworkSettings") or {}).get("Networks") or {}
+    ips: list[str] = []
+    net_ips: list[dict[str, str]] = []
+    if isinstance(nets, dict):
+        for net_name, net in nets.items():
+            if not isinstance(net, dict):
+                continue
+            ip = str(net.get("IPAddress") or "").strip()
+            if not ip:
+                continue
+            if ip not in ips:
+                ips.append(ip)
+            net_ips.append({"network": str(net_name), "ip": ip})
+    if vip and vip not in ips:
+        ips.insert(0, vip)
+    ports_obj = (inspect.get("NetworkSettings") or {}).get("Ports") or {}
+    exposed = (inspect.get("Config") or {}).get("ExposedPorts") or {}
+    port_keys: set[str] = set()
+    if isinstance(ports_obj, dict):
+        port_keys.update(str(k) for k in ports_obj.keys())
+    if isinstance(exposed, dict):
+        port_keys.update(str(k) for k in exposed.keys())
+    ports = sorted(port_keys, key=lambda p: (p.split("/")[0].zfill(5), p))
+    return {
+        "ips": ips,
+        "ports": ports,
+        "shared_netns": shared,
+        "net_ips": net_ips,
+        "ports_obj": ports_obj if isinstance(ports_obj, dict) else {},
+    }
+
+
+def _access_rows(name: str, net: dict[str, Any]) -> list[dict[str, str]]:
+    """Понятные адреса доступа (dns/admin/listen) для карточек health."""
+    rows: list[dict[str, str]] = []
+    if name == "adguardhome":
+        addrs: list[str] = []
+        vip = (settings.adguard_vip or "").strip()
+        if vip:
+            addrs.append(vip)
+        for ip in net.get("ips") or []:
+            ip_s = str(ip).strip()
+            if ip_s and ip_s not in addrs:
+                addrs.append(ip_s)
+        for addr in addrs:
+            rows.append({"label": "dns", "value": addr})
+        return rows
+    if name in ("tunnel-ops", "tunnel_ops"):
+        vip = (settings.admin_vip or "").strip()
+        if vip:
+            rows.append({"label": "admin", "value": f"http://{vip}:8088/"})
+        return rows
+    if name == "vpn-core":
+        seen_ports: set[str] = set()
+        ports_obj = net.get("ports_obj") or {}
+        if isinstance(ports_obj, dict):
+            for key, binds in ports_obj.items():
+                parts = str(key).split("/", 1)
+                cport = parts[0]
+                proto = parts[1] if len(parts) > 1 else "tcp"
+                if cport == "8088":
+                    continue
+                if not isinstance(binds, list) or not binds:
+                    continue
+                value = f"{cport}/{proto}"
+                if value in seen_ports:
+                    continue
+                seen_ports.add(value)
+                label = "awg" if proto == "udp" else "vless" if proto == "tcp" else proto
+                rows.append({"label": label, "value": value})
+        vless_port = _vless_listen_port()
+        if vless_port:
+            value = f"{vless_port}/tcp"
+            if value not in seen_ports:
+                rows.append({"label": "vless", "value": value})
+        for item in net.get("net_ips") or []:
+            if not isinstance(item, dict):
+                continue
+            net_name = str(item.get("network") or "").strip() or "net"
+            if net_name == "bridge":
+                continue
+            ip = str(item.get("ip") or "").strip()
+            if ip:
+                rows.append({"label": net_name, "value": ip})
+        return rows
+    return rows
 
 
 _LATEST_CACHE: dict[str, Any] = {"ts": 0.0, "sing-box": None}
@@ -204,8 +342,9 @@ def _update_available(current: str | None, latest: str | None) -> bool | None:
 
 
 def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any]:
-    state = _docker_inspect_state(name)
-    if not state:
+    info = _docker_inspect(name)
+    state = (info or {}).get("State") if info else None
+    if not isinstance(state, dict):
         return {
             "name": name,
             "exists": False,
@@ -217,6 +356,10 @@ def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any
             "version": None,
             "latest_version": None,
             "update_available": None,
+            "ips": [],
+            "ports": [],
+            "shared_netns": None,
+            "access": [],
         }
     status = str(state.get("Status") or "unknown")
     started_at = str(state.get("StartedAt") or "") or None
@@ -241,6 +384,12 @@ def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any
         # local control plane — no upstream release channel
         latest = None
         update = False if version else None
+    vip = settings.adguard_vip if name == "adguardhome" else None
+    net = parse_container_network(info or {}, vip=vip)
+    access = _access_rows(name, net)
+    ips = [] if access else net["ips"]
+    ports = [] if access else net["ports"]
+    shared = net["shared_netns"]
     return {
         "name": name,
         "exists": True,
@@ -252,6 +401,10 @@ def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any
         "version": version,
         "latest_version": latest,
         "update_available": update,
+        "ips": ips,
+        "ports": ports,
+        "shared_netns": shared,
+        "access": access,
     }
 
 
@@ -455,6 +608,16 @@ def _amnezia_plugin_enabled() -> bool:
         return False
 
 
+def _vless_plugin_enabled() -> bool:
+    try:
+        from app.protocols import protocols_config as pcfg
+
+        admin = Path(settings.sing_box_dir) / "admin"
+        return bool(pcfg.inbound(admin, "vless_reality").get("enabled"))
+    except Exception:
+        return False
+
+
 def collect_system_health(
     *,
     exits: list[dict[str, Any]] | None = None,
@@ -469,6 +632,8 @@ def collect_system_health(
         amnezia = settings.amnezia_container or "amnezia-awg2"
         if amnezia not in names:
             names.append(amnezia)
+    if _vless_plugin_enabled() and "vless-tcp-map" not in names:
+        names.append("vless-tcp-map")
     containers = [container_health(name, now=current) for name in names]
 
     exit_rows = exits or []
@@ -488,6 +653,10 @@ def collect_system_health(
                 "healthy": bool(row.get("healthy")),
                 "handshake_age_sec": row.get("handshake_age_sec"),
                 "interface": row.get("interface"),
+                "protocol": row.get("protocol"),
+                "endpoint": row.get("endpoint"),
+                "transport": row.get("transport"),
+                "outbound": row.get("outbound"),
             }
             for row in exit_rows
         ],

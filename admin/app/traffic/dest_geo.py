@@ -1,46 +1,21 @@
-"""Cached IP → ISP / country lookup (ip-api.com, batch)."""
+"""Cached IP → ISP / country / coords (ipinfo.io)."""
 
-import http.client
 import ipaddress
 import json
-import socket
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-CACHE_FILE = "dest-geo-cache.json"
-BATCH_SIZE = 80
-BATCH_MIN_INTERVAL_SEC = 0.4
-LOOKUP_FIELDS = "status,message,query,isp,org,country,countryCode"
+CACHE_FILE = "dest-geo-cache-v3.json"
+CHUNK_SIZE = 40
+REQUEST_GAP_SEC = 0.12
+LOOKUP_URL = "https://ipinfo.io/{ip}/json"
 RETRY_EMPTY_AFTER_SEC = 6 * 3600
-_SO_BINDTODEVICE = 25
-_EXIT_IFACE = b"awg-exit\0"
+_UA = "tunnel-ops/1.0"
 
-_last_batch_at = 0.0
-
-
-class _ExitHTTPConnection(http.client.HTTPConnection):
-    def connect(self) -> None:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        if self.timeout is not None:
-            sock.settimeout(self.timeout)
-        try:
-            sock.setsockopt(socket.SOL_SOCKET, _SO_BINDTODEVICE, _EXIT_IFACE)
-        except OSError:
-            pass
-        sock.connect((self.host, self.port if self.port is not None else 80))
-        self.sock = sock
-
-
-class _ExitHTTPHandler(urllib.request.HTTPHandler):
-    def http_open(self, req):
-        return self.do_open(_ExitHTTPConnection, req)
-
-
-def _urlopen(req: urllib.request.Request, timeout: int):
-    return urllib.request.build_opener(_ExitHTTPHandler()).open(req, timeout=timeout)
+_last_request_at = 0.0
 
 
 def cache_path(admin_dir: Path) -> Path:
@@ -98,53 +73,78 @@ def is_public_ip(ip: str) -> bool:
     )
 
 
-def _fetch_batch(ips: list[str]) -> dict[str, dict[str, str]]:
-    global _last_batch_at
-    if not ips:
-        return {}
-    now = time.time()
-    wait = BATCH_MIN_INTERVAL_SEC - (now - _last_batch_at)
+def _throttle() -> None:
+    global _last_request_at
+    wait = REQUEST_GAP_SEC - (time.time() - _last_request_at)
     if wait > 0:
         time.sleep(wait)
-    payload = json.dumps([{"query": ip, "fields": LOOKUP_FIELDS} for ip in ips]).encode("utf-8")
-    req = urllib.request.Request(
-        "http://ip-api.com/batch",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    out: dict[str, dict[str, str]] = {}
-    try:
-        with _urlopen(req, 8) as resp:
-            rows = json.loads(resp.read().decode("utf-8", errors="ignore"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
-        return out
-    finally:
-        _last_batch_at = time.time()
 
-    if not isinstance(rows, list):
-        return out
-    for row in rows:
-        if not isinstance(row, dict) or row.get("status") != "success":
-            continue
-        ip = str(row.get("query", "")).strip()
-        if not ip:
-            continue
-        isp = str(row.get("isp") or row.get("org") or "").strip()
-        country = str(row.get("country") or "").strip()
-        out[ip] = {
-            "isp": isp or "—",
-            "country": country or "—",
-            "country_code": str(row.get("countryCode") or "").strip(),
-        }
+
+def _fetch_one(ip: str) -> dict[str, Any] | None:
+    """Один IP через ipinfo.io; None при ошибке."""
+    global _last_request_at
+    _throttle()
+    req = urllib.request.Request(
+        LOOKUP_URL.format(ip=ip),
+        headers={"User-Agent": _UA, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            row = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        return None
+    finally:
+        _last_request_at = time.time()
+
+    if not isinstance(row, dict) or row.get("bogon") or row.get("error"):
+        return None
+    city = str(row.get("city") or "").strip()
+    region = str(row.get("region") or "").strip()
+    code = str(row.get("country") or "").strip()
+    org = str(row.get("org") or "").strip()
+    if org.upper().startswith("AS") and " " in org:
+        org = org.split(" ", 1)[1].strip() or org
+    info: dict[str, Any] = {
+        "isp": org or "—",
+        "country": city or region or code or "—",
+        "country_code": code,
+        "city": city,
+    }
+    loc = str(row.get("loc") or "").strip()
+    try:
+        lat_s, lon_s = loc.split(",", 1)
+        info["lat"] = float(lat_s)
+        info["lon"] = float(lon_s)
+    except (ValueError, TypeError):
+        return None
+    return info
+
+
+def _fetch_chunk(ips: list[str]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for ip in ips:
+        info = _fetch_one(ip)
+        if info:
+            out[ip] = info
     return out
 
 
-def enrich_ips(admin_dir: Path, ips: list[str]) -> dict[str, dict[str, str]]:
+def _cache_has_coords(cached: dict[str, Any] | None) -> bool:
+    if not cached:
+        return False
+    try:
+        float(cached.get("lat"))
+        float(cached.get("lon"))
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def enrich_ips(admin_dir: Path, ips: list[str]) -> dict[str, dict[str, Any]]:
     """Return geo map for IPs; fills cache for unknown public IPs."""
     cache = _load_cache(admin_dir)
-    stored: dict[str, dict[str, str]] = cache.get("ips") or {}
-    result: dict[str, dict[str, str]] = {}
+    stored: dict[str, dict[str, Any]] = cache.get("ips") or {}
+    result: dict[str, dict[str, Any]] = {}
     missing: list[str] = []
 
     now = time.time()
@@ -153,21 +153,34 @@ def enrich_ips(admin_dir: Path, ips: list[str]) -> dict[str, dict[str, str]]:
         if not ip or not is_public_ip(ip):
             continue
         cached = stored.get(ip)
-        if cached and str(cached.get("country_code") or "").strip():
+        if (
+            cached
+            and str(cached.get("country_code") or "").strip()
+            and _cache_has_coords(cached)
+        ):
             result[ip] = cached
             continue
         checked_at = float((cached or {}).get("checked_at") or 0)
-        if cached and (now - checked_at) < RETRY_EMPTY_AFTER_SEC:
+        if (
+            cached
+            and (now - checked_at) < RETRY_EMPTY_AFTER_SEC
+            and _cache_has_coords(cached)
+        ):
             result[ip] = cached
             continue
         if ip not in missing:
             missing.append(ip)
 
-    for offset in range(0, len(missing), BATCH_SIZE):
-        chunk = missing[offset : offset + BATCH_SIZE]
-        fetched = _fetch_batch(chunk)
+    for offset in range(0, len(missing), CHUNK_SIZE):
+        chunk = missing[offset : offset + CHUNK_SIZE]
+        fetched = _fetch_chunk(chunk)
         for ip in chunk:
-            info = fetched.get(ip) or {"isp": "—", "country": "—", "country_code": ""}
+            info = fetched.get(ip) or {
+                "isp": "—",
+                "country": "—",
+                "country_code": "",
+                "city": "",
+            }
             info["checked_at"] = now
             stored[ip] = info
             result[ip] = info

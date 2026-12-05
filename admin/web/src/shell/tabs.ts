@@ -4,12 +4,14 @@ export const TAB_IDS = [
   "overview",
   "routing",
   "traffic",
+  "geomap",
   "clients",
   "exits",
   "ip-cidr",
   "domains",
   "geo",
   "health",
+  "firewall",
   "settings",
 ] as const;
 
@@ -19,12 +21,14 @@ export const TAB_TITLE_KEYS: Record<TabId, string> = {
   overview: "nav.overview",
   routing: "nav.logs",
   traffic: "nav.traffic",
+  geomap: "nav.geomap",
   clients: "nav.clients",
   exits: "nav.exits",
   "ip-cidr": "nav.ip",
   domains: "nav.domains",
   geo: "nav.geo",
   health: "nav.server",
+  firewall: "nav.firewall",
   settings: "nav.settings",
 };
 

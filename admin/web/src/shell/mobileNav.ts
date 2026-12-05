@@ -13,9 +13,11 @@ export const MOBILE_PRIMARY_TABS: TabId[] = [
 export const MOBILE_MORE_TABS: TabId[] = [
   "routing",
   "traffic",
+  "geomap",
   "domains",
   "ip-cidr",
   "geo",
+  "firewall",
   "settings",
 ];
 

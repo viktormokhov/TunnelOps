@@ -13,6 +13,7 @@ import type { TabId } from "./tabs";
 const TAB_ICONS = new Map<TabId, ReactNode>();
 for (const group of NAV_GROUPS) {
   for (const item of group.items) {
+    if (item.kind === "link" || !("tab" in item)) continue;
     TAB_ICONS.set(item.tab, item.icon);
   }
 }

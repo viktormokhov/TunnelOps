@@ -28,6 +28,7 @@ SCRIPT_ALLOW = frozenset(
                 "publish-wg-plain-port.sh",
                 "ensure-lan-access.sh",
                 "sync-clients-table.sh",
+                "firewall-ufw.sh",
             ]
         ),
     ).split(",")

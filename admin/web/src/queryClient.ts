@@ -6,6 +6,7 @@ import { api } from "./api";
 import type { Boot } from "./boot";
 import type { ClientsSnapshot } from "./tabs/clients/types";
 import type { DashboardData } from "./tabs/overview/types";
+import type { GeoMapData } from "./tabs/geomap/types";
 import type { TrafficData } from "./tabs/traffic/types";
 
 export const queryClient = new QueryClient({
@@ -23,6 +24,7 @@ export const qk = {
   dashboard: ["dashboard"] as const,
   traffic: ["traffic"] as const,
   geo: ["lists", "geo"] as const,
+  geomap: ["geomap"] as const,
   clients: ["clients"] as const,
 };
 
@@ -45,4 +47,8 @@ export async function fetchGeoList(): Promise<string[]> {
 
 export async function fetchClients(): Promise<ClientsSnapshot | null> {
   return (await api("/api/clients")) as ClientsSnapshot | null;
+}
+
+export async function fetchGeomap(): Promise<GeoMapData | null> {
+  return (await api("/api/geomap")) as GeoMapData | null;
 }

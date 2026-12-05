@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { t } from "../../i18n";
 import { fetchDashboard, qk } from "../../queryClient";
+import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
 import type { SystemHealth } from "../overview/types";
 import { SystemHealthGrid } from "./SystemHealthGrid";
@@ -28,6 +29,7 @@ function healthSummary(health: SystemHealth): string {
 }
 
 export function HealthPanel({ active }: Props) {
+  const { showError } = useShell();
   const [busy, setBusy] = useState(false);
   const dashQ = useQuery({
     queryKey: qk.dashboard,
@@ -40,8 +42,10 @@ export function HealthPanel({ active }: Props) {
 
   const onRefresh = () => {
     withBusy(busy, setBusy, async () => {
-      await dashQ.refetch();
-    }).catch(() => {});
+      await dashQ.refetch({ throwOnError: true });
+    }).catch((err) =>
+      showError(String(err instanceof Error ? err.message : err)),
+    );
   };
 
   return (
@@ -53,7 +57,9 @@ export function HealthPanel({ active }: Props) {
         <button
           type="button"
           id="refresh-health"
-          disabled={busy}
+          className={busy || dashQ.isFetching ? "is-saving" : undefined}
+          disabled={busy || dashQ.isFetching}
+          aria-busy={busy || dashQ.isFetching}
           onClick={onRefresh}
         >
           {t("common.refresh")}

@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 ARG CACHE_BUST=1
 COPY app ./app
 COPY web/assets ./web/assets
+COPY web/package.json ./web/package.json
 COPY --from=web /build/web/dist ./web/dist
 
 EXPOSE 8088

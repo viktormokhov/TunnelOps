@@ -47,6 +47,8 @@ _moscow_*.sh
 
 # Agent / internal planning notes (not for public repo)
 docs/superpowers/
+docs/plans/
+docs/specs/
 .superpowers/
 
 # Python / IDE

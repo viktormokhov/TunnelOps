@@ -256,6 +256,11 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
+  a.mobile-more-item {
+    text-decoration: none;
+    color: inherit;
+    box-sizing: border-box;
+  }
   .mobile-more-item {
     display: flex;
     align-items: center;
@@ -366,6 +371,7 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
   }
   .dashboard-card-wide { min-width: 0; }
   .health-section-grid { grid-template-columns: 1fr; }
+  .health-item-wide { grid-column: span 1; }
   .traffic-flow-legend {
     flex-wrap: wrap;
     gap: 0.35rem 0.65rem;

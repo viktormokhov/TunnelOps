@@ -1,14 +1,24 @@
-/** Пункты сайдбара: группы, svg, tab id. */
+/** Пункты сайдбара: группы, svg, tab id или внешняя ссылка. */
 
 import type { ReactNode } from "react";
 
 import type { TabId } from "./tabs";
 
-type NavItem = {
+type NavTabItem = {
+  kind?: "tab";
   tab: TabId;
   labelKey: string;
   icon: ReactNode;
 };
+
+type NavLinkItem = {
+  kind: "link";
+  href: "adguard";
+  labelKey: string;
+  icon: ReactNode;
+};
+
+export type NavItem = NavTabItem | NavLinkItem;
 
 type NavGroup = {
   labelKey: string;
@@ -46,6 +56,13 @@ export const NAV_GROUPS: NavGroup[] = [
         labelKey: "nav.traffic",
         icon: (
           <Icon d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z" />
+        ),
+      },
+      {
+        tab: "geomap",
+        labelKey: "nav.geomap",
+        icon: (
+          <Icon d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z" />
         ),
       },
     ],
@@ -98,6 +115,21 @@ export const NAV_GROUPS: NavGroup[] = [
         labelKey: "nav.server",
         icon: (
           <Icon d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+        ),
+      },
+      {
+        kind: "link",
+        href: "adguard",
+        labelKey: "nav.dns",
+        icon: (
+          <Icon d="M12 2l7.5 3.2v5.3c0 4.7-3.1 9-7.5 10.5C7.6 19.5 4.5 15.2 4.5 10.5V5.2L12 2zm0 2.2L6.5 6.5v4c0 3.7 2.4 7.1 5.5 8.4 3.1-1.3 5.5-4.7 5.5-8.4v-4L12 4.2z" />
+        ),
+      },
+      {
+        tab: "firewall",
+        labelKey: "nav.firewall",
+        icon: (
+          <Icon d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
         ),
       },
       {

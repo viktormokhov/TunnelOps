@@ -108,6 +108,11 @@ html, body {
   letter-spacing: 0.08em;
   color: var(--muted);
 }
+a.nav-item {
+  text-decoration: none;
+  color: inherit;
+  box-sizing: border-box;
+}
 .nav-item {
   display: flex;
   align-items: center;

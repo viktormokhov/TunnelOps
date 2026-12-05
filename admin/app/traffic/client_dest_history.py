@@ -129,7 +129,7 @@ def client_dest_history(
             code = str(geo.get("country_code") or "").strip()
             flag = dg.country_flag(code)
             country_label = f"{flag} {country}".strip() if flag else country
-            items.append({
+            item: dict[str, Any] = {
                 "address": ip,
                 "provider": isp,
                 "country": country,
@@ -140,7 +140,13 @@ def client_dest_history(
                 "hits": int(row.get("hits", 0)),
                 "first_seen": row.get("first_seen", ""),
                 "last_seen": row.get("last_seen", ""),
-            })
+            }
+            try:
+                item["lat"] = float(geo["lat"])
+                item["lon"] = float(geo["lon"])
+            except (KeyError, TypeError, ValueError):
+                pass
+            items.append(item)
         clients_out.append({
             "vpn_ip": src,
             "name": name_map.get(src, src),

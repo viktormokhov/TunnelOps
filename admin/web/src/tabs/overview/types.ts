@@ -42,6 +42,11 @@ export type SystemHealth = {
   ndpi?: HealthNdpi | null;
 };
 
+export type HealthAccess = {
+  label?: string;
+  value: string;
+};
+
 export type HealthContainer = {
   name: string;
   running?: boolean;
@@ -50,6 +55,10 @@ export type HealthContainer = {
   latest_version?: string;
   update_available?: boolean;
   uptime_sec?: number;
+  ips?: string[];
+  ports?: string[];
+  shared_netns?: string | null;
+  access?: HealthAccess[];
 };
 
 export type HealthDisk = {
@@ -72,6 +81,10 @@ export type HealthExit = {
   healthy?: boolean;
   handshake_age_sec?: number | null;
   interface?: string;
+  protocol?: string;
+  endpoint?: string;
+  transport?: string;
+  outbound?: string;
 };
 
 export type HealthNdpi = {

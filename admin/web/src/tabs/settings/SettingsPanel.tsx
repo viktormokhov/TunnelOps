@@ -43,7 +43,6 @@ export function SettingsPanel({ onOpenProtocol, protocolsHint }: Props) {
           <AccessTile routing={routing} setRouting={setRouting} />
         </div>
         <div className="settings-col">
-          <DnsTile />
           <LlmTile />
         </div>
         <BackupTile />
@@ -261,46 +260,6 @@ function AccessTile({
           </span>
         </div>
       </form>
-    </article>
-  );
-}
-
-function DnsTile() {
-  const { boot } = useShell();
-  if (!boot) return null;
-  const showSecondary =
-    !!boot.dns_secondary && boot.dns_secondary !== boot.dns_primary;
-  return (
-    <article className="settings-tile settings-tile-compact" aria-labelledby="settings-dns-title">
-      <header className="settings-tile-head">
-        <span className="settings-tile-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" focusable="false">
-            <path
-              fill="currentColor"
-              d="M12 2l7.5 3.2v5.3c0 4.7-3.1 9-7.5 10.5C7.6 19.5 4.5 15.2 4.5 10.5V5.2L12 2zm0 2.2L6.5 6.5v4c0 3.7 2.4 7.1 5.5 8.4 3.1-1.3 5.5-4.7 5.5-8.4v-4L12 4.2zm0 3.3a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"
-            />
-          </svg>
-        </span>
-        <div>
-          <h3 id="settings-dns-title">{t("settings.dns_title")}</h3>
-          <p className="settings-tile-desc">{t("settings.dns_clients")}</p>
-        </div>
-      </header>
-      <div className="settings-dns-row">
-        <code className="settings-dns-code">{boot.dns_primary}</code>
-        {showSecondary ? (
-          <code className="settings-dns-code">{boot.dns_secondary}</code>
-        ) : null}
-      </div>
-      <a
-        className="settings-link-btn"
-        href={boot.adguard_ui_url}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <span>{t("settings.open_adguard")}</span>
-        <span aria-hidden="true">↗</span>
-      </a>
     </article>
   );
 }

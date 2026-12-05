@@ -57,6 +57,7 @@ export function containerDisplayName(name: string): string {
   if (name === "amnezia-awg2") return "Amnezia";
   if (name === "adguardhome") return "AdGuard";
   if (name === "tunnel-ops" || name === "tunnel_ops") return "Admin";
+  if (name === "vless-tcp-map") return "VLESS map";
   return name;
 }
 

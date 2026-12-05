@@ -8,11 +8,7 @@ ADGUARD_REAL="${ADGUARD_REAL:-}"
 
 echo "Container startup"
 awg-quick down /opt/amnezia/awg/awg0.conf 2>/dev/null || true
-awg-quick down /opt/amnezia/awg/awg-exit.conf 2>/dev/null || true
-awg-quick down /opt/amnezia/awg/awg-exit-alt.conf 2>/dev/null || true 2>/dev/null || true
 if [ -f /opt/amnezia/awg/awg0.conf ]; then awg-quick up /opt/amnezia/awg/awg0.conf; fi
-if [ -f /opt/amnezia/awg/awg-exit.conf ]; then awg-quick up /opt/amnezia/awg/awg-exit.conf; fi
-if [ -f /opt/amnezia/awg/awg-exit-alt.conf ]; then awg-quick up /opt/amnezia/awg/awg-exit-alt.conf; fi
 if [ -z "$VPN_SUBNET" ] && [ -f /opt/amnezia/awg/awg0.conf ]; then
   VPN_SUBNET="$(sed -n 's/^Address[[:space:]]*=[[:space:]]*//p' /opt/amnezia/awg/awg0.conf | head -1 | tr -d ' ')"
 fi
@@ -20,11 +16,7 @@ if [ -n "$ADMIN_VIP" ]; then
   ip addr add "${ADMIN_VIP}/32" dev awg0 2>/dev/null || true
 fi
 iptables -C INPUT -i awg0 -j ACCEPT 2>/dev/null || iptables -A INPUT -i awg0 -j ACCEPT
-iptables -C INPUT -i awg-exit-alt -j ACCEPT 2>/dev/null || iptables -A INPUT -i awg-exit-alt -j ACCEPT
-iptables -C INPUT -i awg-exit -j ACCEPT 2>/dev/null || iptables -A INPUT -i awg-exit -j ACCEPT
 iptables -C FORWARD -i awg0 -j ACCEPT 2>/dev/null || iptables -A FORWARD -i awg0 -j ACCEPT
-iptables -C FORWARD -i awg-exit-alt -j ACCEPT 2>/dev/null || iptables -A FORWARD -i awg-exit-alt -j ACCEPT
-iptables -C FORWARD -i awg-exit -j ACCEPT 2>/dev/null || iptables -A FORWARD -i awg-exit -j ACCEPT
 if [ -n "$VPN_SUBNET" ]; then
   iptables -C FORWARD -i awg0 -o eth0 -s "$VPN_SUBNET" -j ACCEPT 2>/dev/null || iptables -A FORWARD -i awg0 -o eth0 -s "$VPN_SUBNET" -j ACCEPT
 fi

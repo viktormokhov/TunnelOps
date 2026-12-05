@@ -1,7 +1,15 @@
 /** Оболочка: topbar, сайдбар, ворота, панели. */
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { api } from "../api";
 import type { Boot } from "../boot";
@@ -16,8 +24,13 @@ import { fetchRoutingSettings } from "../routing/save";
 import { ClientsPanel } from "../tabs/clients/ClientsPanel";
 import { DomainsPanel } from "../tabs/domains/DomainsPanel";
 import { ExitsPanel } from "../tabs/exits/ExitsPanel";
+import { FirewallPanel } from "../tabs/firewall/FirewallPanel";
 import { GeoPanel } from "../tabs/geo/GeoPanel";
 import { HealthPanel } from "../tabs/health/HealthPanel";
+
+const GeoMapPanel = lazy(() =>
+  import("../tabs/geomap/GeoMapPanel").then((m) => ({ default: m.GeoMapPanel })),
+);
 import { IpCidrPanel } from "../tabs/ipCidr/IpCidrPanel";
 import { OverviewPanel } from "../tabs/overview/OverviewPanel";
 import { RoutingPanel } from "../tabs/routing/RoutingPanel";
@@ -467,6 +480,30 @@ export function Shell() {
                 <div className="nav-group" key={group.labelKey}>
                   <div className="nav-label">{t(group.labelKey)}</div>
                   {group.items.map((item) => {
+                    if (item.kind === "link") {
+                      const href =
+                        item.href === "adguard"
+                          ? boot?.adguard_ui_url || ""
+                          : "";
+                      return (
+                        <a
+                          key={item.labelKey}
+                          className={`nav-item${href ? "" : " is-disabled"}`}
+                          href={href || undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={collapsed ? t(item.labelKey) : undefined}
+                          aria-disabled={!href}
+                          onClick={(e) => {
+                            if (!href) e.preventDefault();
+                            closeMobileNav();
+                          }}
+                        >
+                          {item.icon}
+                          <span className="nav-text">{t(item.labelKey)}</span>
+                        </a>
+                      );
+                    }
                     const gated = isGated(item.tab);
                     const exitGate = EXIT_GATED_TABS.has(item.tab) && !hasExits;
                     const clientGate =
@@ -546,10 +583,16 @@ export function Shell() {
                 <OverviewPanel active={tab === "overview"} />
               ) : id === "health" ? (
                 <HealthPanel active={tab === "health"} />
+              ) : id === "firewall" ? (
+                <FirewallPanel active={tab === "firewall"} />
               ) : id === "routing" ? (
                 <RoutingPanel active={tab === "routing"} />
               ) : id === "traffic" ? (
                 <TrafficPanel active={tab === "traffic"} />
+              ) : id === "geomap" ? (
+                <Suspense fallback={<p className="hint">{t("geomap.loading")}</p>}>
+                  <GeoMapPanel active={tab === "geomap"} />
+                </Suspense>
               ) : id === "geo" ? (
                 <GeoPanel active={tab === "geo"} />
               ) : id === "clients" ? (
