@@ -1,10 +1,10 @@
-/** Таблица клиентов: фильтры колонок, тип, handshake, тумблер статуса. */
-
+﻿/** Таблица клиентов: тип, даты, устройство, онлайн и тумблер статуса. */
 import { formatHandshakeAge } from "../../format";
 import { t, uiLocale } from "../../i18n";
 import type { RoutingSnapshot } from "../../routing/types";
 import { ColFilterTh } from "../../ui/ColFilterTh";
 import { ClientFlags } from "./clientFlags";
+import { ClientIconGlyph } from "./clientIcons";
 import {
   buildFacets,
   clientMatchesFilters,
@@ -26,9 +26,21 @@ type Props = {
   onOpen: (row: ClientRow) => void;
 };
 
+function fullDateTime(unix: number | null | undefined): string {
+  if (!unix) return t("time.none");
+  return new Date(unix * 1000).toLocaleString(uiLocale());
+}
+
 function handshakeTitle(unix: number | null | undefined): string | undefined {
   if (!unix) return undefined;
   return `${t("common.handshake")}: ${new Date(unix * 1000).toLocaleString(uiLocale())}`;
+}
+
+function isClientOnline(row: ClientRow, enabled: boolean): boolean {
+  if (!enabled) return false;
+  const age = row.handshake_age_sec;
+  if (age == null || age === undefined) return false;
+  return age < 300;
 }
 
 function RealIpCell({ row }: { row: ClientRow }) {
@@ -73,6 +85,23 @@ function TypePill({ row, cfg }: { row: ClientRow; cfg: Props["cfg"] }) {
       title={`AmneziaWG :${cfg("amnezia").listen_port || "—"}`}
     >
       Amnezia
+    </span>
+  );
+}
+
+function OnlinePill({ enabled, online }: { enabled: boolean; online: boolean }) {
+  if (!enabled) {
+    return (
+      <span className="client-online-pill is-disabled">
+        <span className="client-online-dot" aria-hidden="true" />
+        {t("clients.disabled_state")}
+      </span>
+    );
+  }
+  return (
+    <span className={`client-online-pill${online ? " is-online" : " is-offline"}`}>
+      <span className="client-online-dot" aria-hidden="true" />
+      {online ? t("clients.connected") : t("clients.offline")}
     </span>
   );
 }
@@ -122,17 +151,19 @@ export function ClientTable({
         <thead>
           <tr id="clients-head-row">
             {col("amnezia", label)}
+            <th>{t("clients.device")}</th>
             <th>{t("common.type")}</th>
-            <th>{t("common.handshake")}</th>
+            <th>Last Handshake</th>
             {col("vpn_ip", "VPN IP")}
             {col("real_ip", t("clients.real_ip"))}
+            <th>{t("clients.online")}</th>
             <th>{t("common.status")}</th>
           </tr>
         </thead>
         <tbody id="clients-body">
           {!rows.length ? (
             <tr>
-              <td colSpan={6} className="muted">
+              <td colSpan={8} className="muted">
                 {t("common.no_data")}
               </td>
             </tr>
@@ -143,7 +174,8 @@ export function ClientTable({
               const enabled = key ? draft.enabled.get(key) !== false : true;
               const vlessOff = isVless && !cfg("vless_reality").enabled;
               const clickable = !!row.vpn_ip || (isVless && !!row.client_id);
-              const hs = formatHandshakeAge(row.handshake_age_sec);
+              const online = isClientOnline(row, enabled);
+              const icon = (key && draft.icons.get(key)) || row.client_icon || "computer";
               const cls = [
                 "client-row-clickable",
                 enabled ? "" : "is-disabled",
@@ -158,7 +190,7 @@ export function ClientTable({
                   onClick={clickable ? () => onOpen(row) : undefined}
                 >
                   <td data-label={t("common.client")}>
-                    <span className="client-name-cell">
+                    <span className="client-name-stack">
                       {row.amnezia_name ? (
                         <span className="client-name">{row.amnezia_name}</span>
                       ) : (
@@ -173,20 +205,24 @@ export function ClientTable({
                       />
                     </span>
                   </td>
+                  <td data-label={t("clients.device")} className="client-device-col">
+                    <span
+                      className={`client-device-icon is-${icon}`}
+                      aria-hidden="true"
+                      title={t("clients.device")}
+                    >
+                      <ClientIconGlyph icon={icon} />
+                    </span>
+                  </td>
                   <td data-label={t("common.type")}>
                     <TypePill row={row} cfg={cfg} />
                   </td>
-                  <td data-label={t("common.handshake")}>
+                  <td data-label="Last Handshake">
                     {vlessOff ? (
                       <span className="muted">{t("clients.proto_off")}</span>
-                    ) : row.handshake_age_sec == null ? (
-                      <span className="handshake-age off">{t("time.none")}</span>
                     ) : (
-                      <span
-                        className={`handshake-age ${hs.cls}`}
-                        title={handshakeTitle(row.latest_handshake_unix)}
-                      >
-                        {hs.text}
+                      <span className={row.latest_handshake_unix ? "" : "muted"}>
+                        {fullDateTime(row.latest_handshake_unix)}
                       </span>
                     )}
                   </td>
@@ -195,6 +231,9 @@ export function ClientTable({
                   </td>
                   <td data-label={t("clients.real_ip")}>
                     <RealIpCell row={row} />
+                  </td>
+                  <td data-label={t("clients.online")}>
+                    <OnlinePill enabled={enabled} online={online} />
                   </td>
                   <td data-label={t("common.status")}>
                     {key ? (

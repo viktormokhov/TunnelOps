@@ -18,6 +18,7 @@ VPN_IP_HOST_MAX = 253
 
 DEFAULT_CLIENTS: dict[str, Any] = {
     "aliases": [],
+    "client_meta": [],
     "blocks": [],
     "site_blocks": [],
     "client_exits": [],
@@ -28,6 +29,7 @@ DEFAULT_CLIENTS: dict[str, Any] = {
 }
 
 IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+CLIENT_ICON_VALUES = {"computer", "server", "router", "phone"}
 
 
 def clients_file(admin_dir: Path) -> Path:
@@ -36,6 +38,7 @@ def clients_file(admin_dir: Path) -> Path:
 
 from app.clients.clients_live import (  # noqa: E402
     CACHE_TTL_SEC,
+    _docker_cat,
     amnezia_clients,
     wg_client_handshake_map,
     wg_plain_dump_path,
@@ -208,6 +211,22 @@ def read_aliases_file(admin_dir: Path) -> dict[str, Any]:
     )}
 
 
+def _normalize_client_meta(items: list[Any]) -> list[dict[str, str]]:
+    cleaned: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("key", "")).strip()
+        icon = str(item.get("icon", "")).strip().lower()
+        if not key or icon not in CLIENT_ICON_VALUES or key in seen:
+            continue
+        seen.add(key)
+        cleaned.append({"key": key, "icon": icon})
+    cleaned.sort(key=lambda row: row["key"])
+    return cleaned
+
+
 def _read_clients_raw(admin_dir: Path) -> dict[str, Any]:
     path = clients_file(admin_dir)
     if not path.exists():
@@ -286,6 +305,7 @@ def read_clients_file(admin_dir: Path) -> dict[str, Any]:
     data = _read_clients_raw(admin_dir)
     return {
         "aliases": _normalize_aliases(data.get("aliases", [])),
+        "client_meta": _normalize_client_meta(data.get("client_meta", [])),
         "blocks": read_blocks(admin_dir),
         "site_blocks": read_site_blocks(admin_dir),
         "client_exits": read_client_exits(admin_dir),
@@ -304,6 +324,7 @@ def write_clients(admin_dir: Path, body: dict[str, Any]) -> dict[str, Any]:
     admin_dir.mkdir(parents=True, exist_ok=True)
     current = read_clients_file(admin_dir)
     aliases = _normalize_aliases(body.get("aliases", current.get("aliases", [])))
+    client_meta = _normalize_client_meta(body.get("client_meta", current.get("client_meta", [])))
     blocks = tp.normalize_blocks(body.get("blocks", current.get("blocks", [])))
     site_blocks = tp.normalize_site_blocks(
         body.get("site_blocks", current.get("site_blocks", []))
@@ -323,6 +344,7 @@ def write_clients(admin_dir: Path, body: dict[str, Any]) -> dict[str, Any]:
     )
     normalized = {
         "aliases": aliases,
+        "client_meta": client_meta,
         "blocks": blocks,
         "site_blocks": site_blocks,
         "client_exits": client_exits,
@@ -342,8 +364,18 @@ def _display_name(amnezia_name: str, alias: str) -> str:
     return alias or amnezia_name
 
 
+def _icon_for(meta_by_key: dict[str, str], *, vpn_ip: str = "", client_id: str = "") -> str:
+    """Иконка по vpn_ip (основной ключ AWG/WG) или client_id (VLESS)."""
+    return meta_by_key.get(vpn_ip) or meta_by_key.get(client_id) or "computer"
+
+
 def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
     aliases = read_aliases(admin_dir)
+    meta_by_key = {
+        row["key"]: row["icon"]
+        for row in read_clients_file(admin_dir).get("client_meta", [])
+        if row.get("key") and row.get("icon")
+    }
     block_map = tp.blocks_by_vpn(read_blocks(admin_dir))
     site_map = tp.site_blocks_by_vpn(read_site_blocks(admin_dir))
     exit_map = exits_by_vpn(admin_dir)
@@ -355,6 +387,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
     hs_map = wg_client_handshake_map()
     merged: list[dict[str, str]] = []
     seen_vpn: set[str] = set()
+    updated_at_unix = (
+        int(clients_file(admin_dir).stat().st_mtime)
+        if clients_file(admin_dir).exists()
+        else None
+    )
 
     def _handshake_fields(vpn_ip: str) -> dict[str, Any]:
         hs = hs_map.get(vpn_ip, {}) if vpn_ip else {}
@@ -380,6 +417,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
             "vpn_ip": vpn_ip,
             "alias": alias,
             "display_name": _display_name(amnezia_name, alias),
+            "client_icon": _icon_for(
+                meta_by_key,
+                vpn_ip=vpn_ip,
+                client_id=str(item.get("client_id") or ""),
+            ),
             "real_ip": wg_map.get(vpn_ip, "") if vpn_ip else "",
             "blocked_protocols": block_map.get(vpn_ip, []),
             "blocked_sites": site_map.get(vpn_ip, []),
@@ -390,6 +432,7 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
             "rate_limit_upload": rate_map.get(vpn_ip, {}).get("upload_mbit"),
             "enabled": vpn_ip not in disabled_set if vpn_ip else True,
             "tunnel_type": "amnezia",
+            "updated_at_unix": updated_at_unix,
             **_handshake_fields(vpn_ip),
         }
         merged.append(row)
@@ -409,6 +452,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "vpn_ip": vpn_ip,
                 "alias": alias,
                 "display_name": _display_name(amnezia_name, alias),
+                "client_icon": _icon_for(
+                    meta_by_key,
+                    vpn_ip=vpn_ip,
+                    client_id=str(item.get("client_id") or ""),
+                ),
                 "real_ip": wg_map.get(vpn_ip, "") if vpn_ip else "",
                 "blocked_protocols": block_map.get(vpn_ip, []),
                 "blocked_sites": site_map.get(vpn_ip, []),
@@ -419,6 +467,7 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "rate_limit_upload": rate_map.get(vpn_ip, {}).get("upload_mbit"),
                 "enabled": vpn_ip not in disabled_set if vpn_ip else True,
                 "tunnel_type": "wireguard",
+                "updated_at_unix": updated_at_unix,
                 **_handshake_fields(vpn_ip),
             }
         )
@@ -436,6 +485,11 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "vpn_ip": vpn_ip,
                 "alias": aliases.get(vpn_ip, ""),
                 "display_name": aliases.get(vpn_ip) or t("clients.reserve", vpn_ip=vpn_ip),
+                "client_icon": _icon_for(
+                    meta_by_key,
+                    vpn_ip=vpn_ip,
+                    client_id=str(item.get("client_id") or ""),
+                ),
                 "real_ip": wg_map.get(vpn_ip, ""),
                 "blocked_protocols": block_map.get(vpn_ip, []),
                 "blocked_sites": site_map.get(vpn_ip, []),
@@ -447,6 +501,7 @@ def list_merged_clients(admin_dir: Path) -> list[dict[str, str]]:
                 "enabled": False,
                 "reserved": True,
                 "tunnel_type": "amnezia",
+                "updated_at_unix": updated_at_unix,
                 **_handshake_fields(vpn_ip),
             }
         )
@@ -519,6 +574,7 @@ def prune_orphan_client_meta(admin_dir: Path) -> bool:
 
     changed = (
         aliases != data.get("aliases", [])
+        or _normalize_client_meta(data.get("client_meta", [])) != data.get("client_meta", [])
         or blocks != data.get("blocks", [])
         or site_blocks != data.get("site_blocks", [])
         or client_exits != data.get("client_exits", [])
@@ -530,6 +586,7 @@ def prune_orphan_client_meta(admin_dir: Path) -> bool:
         return False
 
     data["aliases"] = aliases
+    data["client_meta"] = _normalize_client_meta(data.get("client_meta", []))
     data["blocks"] = blocks
     data["site_blocks"] = site_blocks
     data["client_exits"] = client_exits
@@ -601,6 +658,8 @@ def write_clients_payload(admin_dir: Path, body: dict[str, Any]) -> dict[str, An
         ]
     if "blocks" in body:
         payload["blocks"] = body.get("blocks", [])
+    if "client_meta" in body:
+        payload["client_meta"] = body.get("client_meta", [])
     if "site_blocks" in body:
         payload["site_blocks"] = body.get("site_blocks", [])
     if "client_exits" in body:

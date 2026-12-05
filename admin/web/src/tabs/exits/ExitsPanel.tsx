@@ -13,7 +13,7 @@ import {
   TunnelStatusBadge,
 } from "../../routing/badges";
 import { fetchRoutingSettings, putRoutingSettings } from "../../routing/save";
-import { draftFromSnapshot, rebuildRoutingExitsFromState } from "../../routing/state";
+import { draftFromSnapshot } from "../../routing/state";
 import type { ExitRow, RoutingSnapshot } from "../../routing/types";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
@@ -24,19 +24,8 @@ type Props = {
   onJobStarted: (jobId: string) => void;
 };
 
-const RESCUE_EMPTY = {
-  id: "",
-  label: "",
-  endpoint: "",
-  peer_public_key: "",
-  private_key: "",
-  address: "",
-  hint: "",
-};
-
 export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) {
   const { routing, setRouting, showError } = useShell();
-  const [rescueForm, setRescueForm] = useState(RESCUE_EMPTY);
   const [draft, setDraft] = useState<RoutingSnapshot | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,61 +94,6 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
         setStatus(String(err instanceof Error ? err.message : err));
       }
     });
-  };
-
-  const setRescue = (patch: Partial<typeof RESCUE_EMPTY>) =>
-    setRescueForm((f) => ({ ...f, ...patch }));
-
-  const onGenKey = async () => {
-    setRescue({ hint: t("common.generating") });
-    try {
-      const data = (await api("/api/routing/tunnels/generate-key", {
-        method: "POST",
-        body: "{}",
-      })) as { private_key?: string; public_key?: string } | null;
-      if (!data) return;
-      setRescue({
-        private_key: data.private_key || "",
-        hint: data.public_key ? `Public key (enter_node): ${data.public_key}` : "",
-      });
-    } catch (err) {
-      setRescue({ hint: String(err instanceof Error ? err.message : err) });
-    }
-  };
-
-  const onAddManual = () => {
-    const f = rescueForm;
-    const id = f.id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
-    const outbound = `exit-${id}`;
-    if (!id || !/^exit-[a-z0-9_-]+$/.test(outbound)) {
-      showError(t("exit.need_outbound"));
-      return;
-    }
-    const endpoint = f.endpoint.trim();
-    const peer = f.peer_public_key.trim();
-    const priv = f.private_key.trim();
-    const address = f.address.trim();
-    const row: ExitRow = {
-      id,
-      label: f.label.trim() || id,
-      outbound,
-      interface: `awg-exit-${id}`,
-      protocol: "awg",
-    };
-    if (endpoint || peer || priv) {
-      row.tunnel = { endpoint, peer_public_key: peer };
-      if (priv) row.tunnel.private_key = priv;
-      if (address) row.tunnel.address = address;
-    }
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const custom_exits = [...(prev.custom_exits || []).filter((r) => r.id !== id), row].sort(
-        (a, b) => a.id.localeCompare(b.id),
-      );
-      return rebuildRoutingExitsFromState({ ...prev, custom_exits });
-    });
-    setRescueForm(RESCUE_EMPTY);
-    setStatus(t("exits.added_unsaved"));
   };
 
   const onDelete = async (id: string) => {
@@ -312,61 +246,6 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
             </button>
           </div>
         </div>
-        <details className="exit-tunnel-details" id="exit-tunnel-details">
-          <summary>{t("exits.manual")}</summary>
-          <p className="hint">{t("exits.keys_hint")}</p>
-          <div className="exit-tunnel-form">
-            {(
-              [
-                ["id", "ID", "exit-tunnel-id", "tokyo"],
-                ["label", t("common.title"), "exit-tunnel-label", ""],
-                ["endpoint", "Endpoint (IP:port)", "exit-tunnel-endpoint", "host:port"],
-                [
-                  "peer_public_key",
-                  t("exits.pub"),
-                  "exit-tunnel-peer-key",
-                  t("exits.peer_pub_ph"),
-                ],
-                [
-                  "private_key",
-                  "Private Key enter_node",
-                  "exit-tunnel-private-key",
-                  t("exits.awg_priv_ph"),
-                ],
-                [
-                  "address",
-                  t("exits.address"),
-                  "exit-tunnel-address",
-                  "enter-tunnel-ip/32",
-                ],
-              ] as const
-            ).map(([key, label, id, ph]) => (
-              <label className="ui-field" key={key}>
-                <span className="ui-field-label">{label}</span>
-                <input
-                  type="text"
-                  id={id}
-                  placeholder={ph}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={rescueForm[key]}
-                  onChange={(e) => setRescue({ [key]: e.target.value })}
-                />
-              </label>
-            ))}
-            <div className="exit-tunnel-actions">
-              <button type="button" id="exit-tunnel-gen-key" onClick={onGenKey}>
-                {t("exits.gen_keys")}
-              </button>
-              <button type="button" id="exit-add-btn" onClick={onAddManual}>
-                {t("exits.add_manual")}
-              </button>
-              <span id="exit-tunnel-pub-hint" className="hint">
-                {rescueForm.hint}
-              </span>
-            </div>
-          </div>
-        </details>
       </div>
     </>
   );

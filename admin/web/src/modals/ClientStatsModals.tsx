@@ -52,7 +52,7 @@ function useClearStats(policyKey: string, scope: "sites" | "dest", reload: () =>
   return { hint, setHint, clear };
 }
 
-export function ClientSitesModal({ policyKey, name, onClose }: Props) {
+export function ClientSitesModal({ policyKey, name: _name, onClose }: Props) {
   const { showError } = useShell();
   const [period, setPeriod] = useState<Period>("day");
   const [sites, setSites] = useState<SiteRow[] | null>(null);
@@ -83,7 +83,6 @@ export function ClientSitesModal({ policyKey, name, onClose }: Props) {
     <Modal
       id="sites-modal"
       title={t("clients.top_sites")}
-      subtitle={name}
       cardClass="modal-card-wide"
       onClose={onClose}
       footer={
@@ -155,7 +154,7 @@ function CountryCell({ row }: { row: DestRow }) {
   );
 }
 
-export function ClientDestModal({ policyKey, name, onClose }: Props) {
+export function ClientDestModal({ policyKey, name: _name, onClose }: Props) {
   const { showError } = useShell();
   const [rows, setRows] = useState<DestRow[] | null>(null);
   const [page, setPage] = useState(0);
@@ -187,7 +186,6 @@ export function ClientDestModal({ policyKey, name, onClose }: Props) {
     <Modal
       id="dest-modal"
       title={t("clients.dest_title")}
-      subtitle={name}
       cardClass="modal-card-wide"
       onClose={onClose}
       footer={

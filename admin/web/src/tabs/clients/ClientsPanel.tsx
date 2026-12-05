@@ -45,6 +45,7 @@ type SaveResponse = Partial<
     ClientsSnapshot,
     | "clients"
     | "aliases"
+    | "client_meta"
     | "blocks"
     | "site_blocks"
     | "client_exits"
@@ -67,13 +68,6 @@ const ICON_REFRESH = (
 const ICON_CREATE = (
   <svg className="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-  </svg>
-);
-
-const ICON_SAVE = (
-  <svg className="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M6 3h10l4 4v14H6V3z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-    <path d="M8 3v6h8V3M8 21v-7h8v7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
   </svg>
 );
 
@@ -160,6 +154,7 @@ export function ClientsPanel({ active }: Props) {
         ...snap,
         clients: data.clients || snap.clients,
         aliases: data.aliases || body.aliases,
+        client_meta: data.client_meta || body.client_meta,
         blocks: data.blocks || body.blocks,
         site_blocks: data.site_blocks || body.site_blocks,
         client_exits: data.client_exits || body.client_exits,
@@ -242,11 +237,37 @@ export function ClientsPanel({ active }: Props) {
   const closeSub = () => setSub(null);
   const detailVless =
     !!detail && (detail.tunnelType === "vless" || (!detail.vpnIp && !!detail.clientId));
+  const onDetailDone = (source: ClientsDraft) => {
+    setDetail(null);
+    setDraft(source);
+    save(source);
+  };
 
   return (
     <>
       <div className="panel-title-row">
         <h2 className="panel-title">{t("nav.clients")}</h2>
+        <div className="clients-head-actions" role="group" aria-label={t("clients.actions")}>
+          <button
+            type="button"
+            className="clients-icon-btn"
+            title={t("clients.refresh_list")}
+            aria-label={t("common.refresh")}
+            disabled={busy}
+            onClick={onRefresh}
+          >
+            {ICON_REFRESH}
+          </button>
+          <button
+            type="button"
+            className="clients-icon-btn clients-icon-btn-primary"
+            title={t("clients.create")}
+            aria-label={t("clients.create_peer")}
+            onClick={() => setCreateOpen(true)}
+          >
+            {ICON_CREATE}
+          </button>
+        </div>
         <button
           type="button"
           className="clients-help-btn"
@@ -275,37 +296,6 @@ export function ClientsPanel({ active }: Props) {
         <span className="hint clients-panel-status" role="status">
           {status}
         </span>
-        <div className="clients-toolbar-actions" role="group" aria-label={t("clients.actions")}>
-          <button
-            type="button"
-            className="clients-action-btn"
-            title={t("clients.refresh_list")}
-            disabled={busy}
-            onClick={onRefresh}
-          >
-            {ICON_REFRESH}
-            <span>{t("common.refresh")}</span>
-          </button>
-          <button
-            type="button"
-            className="clients-action-btn clients-action-btn-primary"
-            title={t("clients.create")}
-            onClick={() => setCreateOpen(true)}
-          >
-            {ICON_CREATE}
-            <span>{t("common.create")}</span>
-          </button>
-          <button
-            type="button"
-            className={`clients-action-btn clients-action-btn-accent${busy ? " is-saving" : ""}`}
-            title={t("common.save_apply")}
-            disabled={busy || !snap}
-            onClick={() => save(draft)}
-          >
-            {ICON_SAVE}
-            <span>{t("common.save")}</span>
-          </button>
-        </div>
       </footer>
 
       {snap && detail ? (
@@ -315,12 +305,14 @@ export function ClientsPanel({ active }: Props) {
           draft={draft}
           target={detail}
           vlessCfg={cfg("vless_reality")}
-          edit={edit}
+          awgCfg={cfg("amnezia")}
+          wgCfg={cfg("wireguard")}
           patchSnap={patchSnap}
           onOpen={(kind, key) => setSub({ kind, key, name: detail.name || key })}
           onConfig={() => setConfig({ clientId: detail.clientId, name: detail.name })}
           onDeleted={onDeleted}
           onStatus={setStatus}
+          onDone={onDetailDone}
           onClose={() => setDetail(null)}
         />
       ) : null}

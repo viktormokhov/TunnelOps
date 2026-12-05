@@ -26,14 +26,8 @@ type Base = {
   onClose: () => void;
 };
 
-function subtitle(name: string, key: string): string {
-  return key ? `${name} · ${key}` : name;
-}
-
 export function BlockModal({
   snap,
-  name,
-  policyKey,
   initial,
   onApply,
   onClose,
@@ -70,7 +64,6 @@ export function BlockModal({
     <Modal
       id="block-modal"
       title={t("blocks.title")}
-      subtitle={subtitle(name, policyKey)}
       onClose={onClose}
       footer={
         <>
@@ -153,8 +146,6 @@ function normalizeSiteDomain(raw: string): string | null {
 }
 
 export function SiteBlockModal({
-  name,
-  policyKey,
   initial,
   onApply,
   onClose,
@@ -180,7 +171,6 @@ export function SiteBlockModal({
     <Modal
       id="site-block-modal"
       title={t("blocks.site_title")}
-      subtitle={subtitle(name, policyKey)}
       onClose={onClose}
       footer={
         <>
@@ -238,8 +228,6 @@ export function SiteBlockModal({
 type Field = keyof RateLimitDraft;
 
 export function RateLimitModal({
-  name,
-  policyKey,
   initial,
   isVless,
   onApply,
@@ -316,7 +304,6 @@ export function RateLimitModal({
     <Modal
       id="rate-limit-modal"
       title={t("clients.rate_limit")}
-      subtitle={subtitle(name, policyKey)}
       onClose={onClose}
       footer={
         <>
