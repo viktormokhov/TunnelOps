@@ -6,6 +6,7 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
+import { RefreshButton } from "../../ui/RefreshButton";
 
 type FwRule = {
   num: number;
@@ -263,15 +264,7 @@ export function FirewallPanel({ active }: Props) {
         </div>
         <p className="hint">{t("firewall.lead")}</p>
         <div className="toolbar dashboard-toolbar">
-          <button
-            type="button"
-            className={busy ? "is-saving" : undefined}
-            disabled={busy}
-            aria-busy={busy}
-            onClick={onRefresh}
-          >
-            {t("common.refresh")}
-          </button>
+          <RefreshButton busy={busy} onClick={onRefresh} />
           <span className="hint">{enabledLabel}</span>
           {hint ? <span className="hint">{hint}</span> : null}
         </div>

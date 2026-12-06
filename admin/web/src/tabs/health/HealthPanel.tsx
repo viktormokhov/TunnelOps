@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { fetchDashboard, qk } from "../../queryClient";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
+import { RefreshButton } from "../../ui/RefreshButton";
 import type { SystemHealth } from "../overview/types";
 import { SystemHealthGrid } from "./SystemHealthGrid";
 
@@ -54,16 +55,11 @@ export function HealthPanel({ active }: Props) {
         <h2 className="panel-title">{t("nav.server")}</h2>
       </div>
       <div className="toolbar dashboard-toolbar">
-        <button
-          type="button"
+        <RefreshButton
           id="refresh-health"
-          className={busy || dashQ.isFetching ? "is-saving" : undefined}
-          disabled={busy || dashQ.isFetching}
-          aria-busy={busy || dashQ.isFetching}
+          busy={busy || dashQ.isFetching}
           onClick={onRefresh}
-        >
-          {t("common.refresh")}
-        </button>
+        />
         <span id="health-summary" className="hint">
           {summary}
         </span>

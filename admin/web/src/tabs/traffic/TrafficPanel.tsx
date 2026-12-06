@@ -8,6 +8,7 @@ import { lang, t, uiSortLocale } from "../../i18n";
 import { fetchTraffic, qk } from "../../queryClient";
 import { withBusy } from "../../ui/busy";
 import { ColFilterTh, type ColFacet } from "../../ui/ColFilterTh";
+import { RefreshButton } from "../../ui/RefreshButton";
 import type {
   TrafficPeriod,
   TrafficRow,
@@ -157,14 +158,11 @@ export function TrafficPanel({ active }: Props) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
+        <RefreshButton
           id="refresh-traffic"
-          disabled={busy}
+          busy={busy || trafficQ.isFetching}
           onClick={onRefresh}
-        >
-          {t("common.refresh")}
-        </button>
+        />
         <span id="traffic-updated" className="hint">
           {updated}
         </span>

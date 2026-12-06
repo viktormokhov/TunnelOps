@@ -9,6 +9,7 @@ import { RouteBadge, exitColor } from "../../routing/badges";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
 import { ColFilterTh, type ColFacet } from "../../ui/ColFilterTh";
+import { RefreshButton } from "../../ui/RefreshButton";
 import {
   addJournalGeo,
   geoCacheHas,
@@ -324,14 +325,11 @@ export function RoutingPanel({ active }: Props) {
             if (e.key === "Enter") flushSearch(search);
           }}
         />
-        <button
-          type="button"
+        <RefreshButton
           id="refresh-routing"
-          disabled={refreshBusy}
+          busy={refreshBusy}
           onClick={onRefresh}
-        >
-          {t("common.refresh")}
-        </button>
+        />
         <label className="toggle-inline">
           <input
             type="checkbox"

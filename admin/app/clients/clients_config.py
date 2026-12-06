@@ -32,6 +32,24 @@ IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 CLIENT_ICON_VALUES = {"computer", "server", "router", "phone"}
 
 
+def _vpn_from_allowed(allowed: str) -> str:
+    """IP из AllowedIPs / clientsTable.allowedIps (предпочитает /32)."""
+    for cidr in (allowed or "").split(","):
+        raw = cidr.strip()
+        if not raw:
+            continue
+        if "/" in raw:
+            ip, prefix = raw.split("/", 1)
+            if prefix.strip() != "32":
+                continue
+        else:
+            ip = raw
+        ip = ip.strip()
+        if IP_RE.match(ip):
+            return ip
+    return ""
+
+
 def clients_file(admin_dir: Path) -> Path:
     return admin_dir / CLIENTS_FILE_NAME
 

@@ -26,6 +26,7 @@ import { CreateClientModal } from "../../modals/CreateClientModal";
 import { fetchClients, qk } from "../../queryClient";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
+import { RefreshButton } from "../../ui/RefreshButton";
 import { ClientTable } from "./ClientTable";
 import { cloneDraft, draftFromSnapshot, emptyDraft } from "./draft";
 import { emptyFilters, protoCfg, type Filters } from "./facets";
@@ -57,13 +58,6 @@ type SaveResponse = Partial<
 function errText(err: unknown): string {
   return String(err instanceof Error ? err.message : err);
 }
-
-const ICON_REFRESH = (
-  <svg className="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M20 12a8 8 0 1 1-2.2-5.5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
-    <path d="M20 4v5h-5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
 
 const ICON_CREATE = (
   <svg className="clients-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -120,6 +114,7 @@ export function ClientsPanel({ active }: Props) {
     const data = await qc.fetchQuery({
       queryKey: qk.clients,
       queryFn: fetchClients,
+      staleTime: 0,
     });
     if (data) applySnapshot(data);
     else seeded.current = false;
@@ -248,16 +243,11 @@ export function ClientsPanel({ active }: Props) {
       <div className="panel-title-row">
         <h2 className="panel-title">{t("nav.clients")}</h2>
         <div className="clients-head-actions" role="group" aria-label={t("clients.actions")}>
-          <button
-            type="button"
-            className="clients-icon-btn"
+          <RefreshButton
+            busy={busy}
             title={t("clients.refresh_list")}
-            aria-label={t("common.refresh")}
-            disabled={busy}
             onClick={onRefresh}
-          >
-            {ICON_REFRESH}
-          </button>
+          />
           <button
             type="button"
             className="clients-icon-btn clients-icon-btn-primary"

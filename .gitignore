@@ -49,6 +49,7 @@ _moscow_*.sh
 docs/superpowers/
 docs/plans/
 docs/specs/
+docs/moscow/
 .superpowers/
 
 # Python / IDE

@@ -10,6 +10,7 @@ import { fetchDashboard, qk } from "../../queryClient";
 import { RouteBadge } from "../../routing/badges";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
+import { RefreshButton } from "../../ui/RefreshButton";
 import { DashboardExitsTable } from "./DashboardExitsTable";
 import { IfaceLiveBars } from "./IfaceLiveBars";
 import { RouteTestClientPicker } from "./RouteTestClientPicker";
@@ -95,14 +96,11 @@ export function OverviewPanel({ active }: Props) {
     <>
       <h2 className="panel-title">{t("nav.overview")}</h2>
       <div className="toolbar dashboard-toolbar">
-        <button
-          type="button"
+        <RefreshButton
           id="refresh-dashboard"
-          disabled={refreshBusy}
+          busy={refreshBusy || dashQ.isFetching}
           onClick={onRefresh}
-        >
-          {t("common.refresh")}
-        </button>
+        />
         <span id="dashboard-updated" className="hint">
           {updatedHint}
         </span>

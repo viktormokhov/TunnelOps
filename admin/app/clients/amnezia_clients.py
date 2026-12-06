@@ -32,6 +32,17 @@ def _inbound() -> dict[str, Any]:
     return pc.inbound(admin_dir(), "amnezia")
 
 
+def _endpoint_host(ib: dict[str, Any] | None = None) -> str:
+    """Endpoint для клиентского conf: amnezia → ENTER_PUBLIC_IP/auto."""
+    block = ib or _inbound()
+    host = str(block.get("endpoint_host") or "").strip()
+    if host:
+        return host
+    from app.services.access import suggested_client_endpoint
+
+    return (suggested_client_endpoint() or "").strip()
+
+
 IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 AWG_PARAM_KEYS = {
     "HeaderProtectionKey",
@@ -348,7 +359,7 @@ def build_native_config(client_id: str, *, client_private_key: str, vpn_ip: str 
         server_public_key=server_public,
         psk=psk,
         iface_params=iface["params"],
-        endpoint_host=ib["endpoint_host"],
+        endpoint_host=_endpoint_host(ib),
         endpoint_port=iface["listen_port"],
         dns_primary=ib["dns_primary"],
         dns_secondary=ib["dns_secondary"],
@@ -367,13 +378,14 @@ def get_client_config(client_id: str) -> dict[str, Any]:
     server_public = _read_file(f"{AWG_DIR}/wireguard_server_public_key.key").strip()
     psk = _read_file(f"{AWG_DIR}/wireguard_psk.key").strip()
     ib = _inbound()
+    endpoint_host = _endpoint_host(ib)
     native_config = _render_client_config(
         client_ip=vpn_ip,
         client_private_key=private_key,
         server_public_key=server_public,
         psk=psk,
         iface_params=iface["params"],
-        endpoint_host=ib["endpoint_host"],
+        endpoint_host=endpoint_host,
         endpoint_port=iface["listen_port"],
         dns_primary=ib["dns_primary"],
         dns_secondary=ib["dns_secondary"],
@@ -385,7 +397,7 @@ def get_client_config(client_id: str) -> dict[str, Any]:
         server_public_key=server_public,
         psk=psk,
         iface_params=iface["params"],
-        endpoint_host=ib["endpoint_host"],
+        endpoint_host=endpoint_host,
         endpoint_port=iface["listen_port"],
         dns_primary=ib["dns_primary"],
         dns_secondary=ib["dns_secondary"],
@@ -451,7 +463,7 @@ def reissue_client(client_id: str, *, allocated_ips: set[str] | None = None) -> 
     ib = _inbound()
     dns_primary = ib["dns_primary"]
     dns_secondary = ib["dns_secondary"]
-    endpoint_host = ib["endpoint_host"]
+    endpoint_host = _endpoint_host(ib)
     native_config = build_native_config(client_public, client_private_key=client_private, vpn_ip=vpn_ip)
     vpn_link = build_vpn_link(
         client_ip=vpn_ip,
@@ -614,7 +626,7 @@ def create_client(name: str, *, allocated_ips: set[str] | None = None) -> dict[s
     ib = _inbound()
     dns_primary = ib["dns_primary"]
     dns_secondary = ib["dns_secondary"]
-    endpoint_host = ib["endpoint_host"]
+    endpoint_host = _endpoint_host(ib)
 
     replaced_ids = _delete_clients_by_name(name)
 
