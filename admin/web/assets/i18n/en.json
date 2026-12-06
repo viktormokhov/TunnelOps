@@ -14,6 +14,8 @@
   "health.vpn_core_role": "network namespace",
   "health.vless_map_role": "VLESS TCP publish",
   "health.version": "version",
+  "health.available": "Available",
+  "health.whats_new": "What's new",
   "health.uptime": "uptime",
   "health.container_name": "container",
   "nav.monitoring": "Monitoring",

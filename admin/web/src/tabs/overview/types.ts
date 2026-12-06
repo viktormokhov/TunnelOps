@@ -53,6 +53,7 @@ export type HealthContainer = {
   status?: string;
   version?: string;
   latest_version?: string;
+  latest_notes?: string;
   update_available?: boolean;
   uptime_sec?: number;
   ips?: string[];

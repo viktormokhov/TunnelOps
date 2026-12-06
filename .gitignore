@@ -62,3 +62,5 @@ __pycache__/
 *.swp
 .DS_Store
 /AGENTS.md
+/CLAUDE.md
+/.claude/plugin_code_graph_mcp.md

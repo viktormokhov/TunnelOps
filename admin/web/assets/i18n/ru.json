@@ -14,6 +14,8 @@
   "health.vpn_core_role": "сеть (netns)",
   "health.vless_map_role": "проброс TCP VLESS",
   "health.version": "версия",
+  "health.available": "Доступна",
+  "health.whats_new": "Что нового",
   "health.uptime": "uptime",
   "health.container_name": "container",
   "nav.monitoring": "Мониторинг",

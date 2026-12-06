@@ -83,13 +83,16 @@ export function SystemHealthGrid({ health }: Props) {
     const showPorts = ports.slice(0, 8);
     const morePorts = ports.length - showPorts.length;
 
+    const notes = (c.latest_notes || "").trim();
+    const tipLines = [`${t("health.available")} ${latest}`];
+    if (notes) tipLines.push("", `${t("health.whats_new")}:`, notes);
     const verPill =
       update === true && latest ? (
-        <span
-          className="health-pill warn health-pill-sm"
-          title={`${t("s.0e4ef76766").replace(/<[^>]+>/g, "")} ${latest}`}
-        >
+        <span className="health-pill warn health-pill-sm health-ver-tip">
           {latest}
+          <span className="health-ver-tip-popup" role="tooltip">
+            {tipLines.join("\n")}
+          </span>
         </span>
       ) : null;
     const viaChip = c.shared_netns ? (

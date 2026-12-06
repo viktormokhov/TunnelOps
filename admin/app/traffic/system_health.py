@@ -292,16 +292,41 @@ def _access_rows(name: str, net: dict[str, Any]) -> list[dict[str, str]]:
 _LATEST_CACHE: dict[str, Any] = {"ts": 0.0, "sing-box": None}
 
 
-def _github_latest_tag(repo: str) -> str | None:
-    """Cached GitHub latest stable tag (best-effort)."""
+def _plain_release_notes(body: str, *, limit: int = 1200) -> str:
+    """Сжать markdown body релиза до короткого plain-text."""
+    text = re.sub(r"\r\n?", "\n", body or "")
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"^#+\s*", "", text, flags=re.M)
+    text = re.sub(r":[a-z0-9_+-]+:", "", text, flags=re.I)  # :memo:
+    text = re.sub(r"^\s*[-*+]\s+", "• ", text, flags=re.M)
+    text = re.sub(r"[*_`]+", "", text)
+    # пустые «Release Notes» без содержания
+    text = re.sub(r"(?im)^\s*release notes\s*$", "", text)
+    lines = [ln.rstrip() for ln in text.split("\n")]
+    lines = [ln for ln in lines if ln.strip()]
+    text = "\n".join(lines).strip()
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "…"
+    return text
+
+
+def _github_latest_release(repo: str) -> dict[str, str | None]:
+    """Cached GitHub latest release: tag + notes (best-effort)."""
     import time
     import urllib.request
 
     now = time.time()
     cached = _LATEST_CACHE.get(repo)
     ts_key = f"ts:{repo}"
-    if cached and now - float(_LATEST_CACHE.get(ts_key) or 0) < 3600:
-        return str(cached)
+    if (
+        isinstance(cached, dict)
+        and cached.get("tag")
+        and now - float(_LATEST_CACHE.get(ts_key) or 0) < 3600
+    ):
+        return {"tag": cached.get("tag"), "notes": cached.get("notes")}
+    # старый кэш — только tag-строка
+    if isinstance(cached, str) and now - float(_LATEST_CACHE.get(ts_key) or 0) < 3600:
+        return {"tag": cached, "notes": None}
     try:
         req = urllib.request.Request(
             f"https://api.github.com/repos/{repo}/releases/latest",
@@ -311,16 +336,23 @@ def _github_latest_tag(repo: str) -> str | None:
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
         tag = str(data.get("tag_name") or "").lstrip("v")
         if tag:
-            _LATEST_CACHE[repo] = tag
+            notes = _plain_release_notes(str(data.get("body") or ""))
+            entry = {"tag": tag, "notes": notes or None}
+            _LATEST_CACHE[repo] = entry
             _LATEST_CACHE[ts_key] = now
-            return tag
+            return entry
     except Exception:
-        return str(cached) if cached else None
-    return None
+        if isinstance(cached, dict) and cached.get("tag"):
+            return {"tag": cached.get("tag"), "notes": cached.get("notes")}
+        if isinstance(cached, str):
+            return {"tag": cached, "notes": None}
+        return {"tag": None, "notes": None}
+    return {"tag": None, "notes": None}
 
 
-def _latest_sing_box_version() -> str | None:
-    return _github_latest_tag("SagerNet/sing-box")
+def _github_latest_tag(repo: str) -> str | None:
+    """Cached GitHub latest stable tag (best-effort)."""
+    return _github_latest_release(repo).get("tag")
 
 
 def _version_cmp_tuple(ver: str) -> tuple:
@@ -355,6 +387,7 @@ def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any
             "health": None,
             "version": None,
             "latest_version": None,
+            "latest_notes": None,
             "update_available": None,
             "ips": [],
             "ports": [],
@@ -370,15 +403,22 @@ def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any
     running = bool(state.get("Running")) and status == "running"
     version = _container_version(name) if running else None
     latest = None
+    notes = None
     update = None
     if name in (settings.docker_container or "sing-box-router", "sing-box-router"):
-        latest = _latest_sing_box_version()
+        rel = _github_latest_release("SagerNet/sing-box")
+        latest = rel.get("tag")
+        notes = rel.get("notes")
         update = _update_available(version, latest)
     elif name == "adguardhome":
-        latest = _github_latest_tag("AdguardTeam/AdGuardHome")
+        rel = _github_latest_release("AdguardTeam/AdGuardHome")
+        latest = rel.get("tag")
+        notes = rel.get("notes")
         update = _update_available(version, latest)
     elif name in (settings.amnezia_container or "amnezia-awg2", "amnezia-awg2"):
-        latest = _github_latest_tag("amnezia-vpn/amneziawg-tools")
+        rel = _github_latest_release("amnezia-vpn/amneziawg-tools")
+        latest = rel.get("tag")
+        notes = rel.get("notes")
         update = _update_available(version, latest)
     elif name in ("tunnel-ops", "tunnel_ops"):
         # local control plane — no upstream release channel
@@ -400,6 +440,7 @@ def container_health(name: str, *, now: datetime | None = None) -> dict[str, Any
         "health": health,
         "version": version,
         "latest_version": latest,
+        "latest_notes": notes,
         "update_available": update,
         "ips": ips,
         "ports": ports,

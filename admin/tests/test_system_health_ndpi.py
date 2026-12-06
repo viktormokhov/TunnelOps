@@ -1,6 +1,18 @@
 from app.traffic import system_health as sh
 
 
+def test_plain_release_notes_strips_markdown():
+    raw = "## :memo: Release Notes\n\n* Fixes and improvements\n\n### Important\n- [foo](https://x) **bar**"
+    out = sh._plain_release_notes(raw, limit=200)
+    assert ":memo:" not in out
+    assert "Release Notes" not in out
+    assert "https://" not in out
+    assert "**" not in out
+    assert "• Fixes and improvements" in out
+    assert "• foo bar" in out or ("foo" in out and "bar" in out)
+    assert "\n\n" not in out
+
+
 def test_parse_container_network_ips_ports_and_vip():
     inspect = {
         "HostConfig": {"NetworkMode": "vpn-internal"},
