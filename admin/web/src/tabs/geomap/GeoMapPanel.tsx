@@ -137,7 +137,7 @@ function groupClientNodes(clients: GeoMapNode[]): GeoMapNode[] {
   const out: GeoMapNode[] = [];
   for (const [ip, members] of byIp) {
     members.sort((a, b) => a.label.localeCompare(b.label));
-    const online = members.some((m) => m.online !== false);
+    const online = members.some((m) => m.online === true);
     const exits = [
       ...new Set(
         members.map((m) => String(m.exit_id || "").trim()).filter(Boolean),
@@ -161,7 +161,7 @@ function groupClientNodes(clients: GeoMapNode[]): GeoMapNode[] {
         id: m.id,
         label: m.label,
         exit_id: m.exit_id,
-        online: m.online,
+        online: m.online === true,
       })),
     });
   }
@@ -193,11 +193,11 @@ function filterNodes(
       {
         ...n,
         label: member.label,
-        online: member.online !== false,
-        exit_id: member.exit_id || n.exit_id,
-        member_count: 1,
-        members: [member],
-        color: member.online === false ? "#64748b" : "#a78bfa",
+          online: member.online === true,
+          exit_id: member.exit_id || n.exit_id,
+          member_count: 1,
+          members: [member],
+          color: member.online === true ? "#a78bfa" : "#64748b",
       },
     ];
   });
@@ -269,6 +269,9 @@ function pointCollection(nodes: GeoMapNode[], active: Set<string> | null) {
           member_count: n.member_count || 1,
           members: (n.members || []).map((m) => m.label).join("\n"),
           member_ids: (n.members || []).map((m) => m.id).join("\n"),
+          member_online: (n.members || [])
+            .map((m) => (m.online === false ? "0" : "1"))
+            .join("\n"),
           dim: active && !active.has(n.id) ? 1 : 0,
         },
         geometry: {
@@ -304,11 +307,8 @@ function lineCollection(
         let kind = e.kind || "tunnel";
         if (active) {
           const onPath = active.has(e.from) && active.has(e.to);
-          kind = onPath
-            ? kind.startsWith("client")
-              ? "client"
-              : "tunnel"
-            : "muted";
+          // не схлопывать client-off → client: офлайн-линия остаётся серой
+          if (!onPath) kind = "muted";
         }
         return {
           type: "Feature" as const,
@@ -344,16 +344,20 @@ function ensureLayers(map: MlMap) {
           "#a78bfa",
           "client-off",
           "#64748b",
+          "tunnel-off",
+          "#64748b",
           "muted",
           "#334155",
           "#4ade80",
         ],
-        "line-width": ["match", ["get", "kind"], "muted", 1, 2],
+        "line-width": ["match", ["get", "kind"], "muted", 1, "tunnel-off", 1.5, 2],
         "line-opacity": [
           "match",
           ["get", "kind"],
           "client-off",
           0.4,
+          "tunnel-off",
+          0.35,
           "muted",
           0.18,
           0.8,
@@ -373,9 +377,26 @@ function ensureLayers(map: MlMap) {
       paint: {
         "circle-radius": ["match", ["get", "kind"], "enter", 7, 6],
         "circle-color": ["get", "color"],
-        "circle-opacity": ["case", ["==", ["get", "dim"], 1], 0.35, 1],
-        "circle-stroke-width": 1.5,
-        "circle-stroke-color": "#0f172a",
+        "circle-opacity": [
+          "case",
+          ["==", ["get", "dim"], 1],
+          0.35,
+          ["==", ["get", "online"], 0],
+          0.45,
+          1,
+        ],
+        "circle-stroke-width": [
+          "case",
+          ["all", ["==", ["get", "kind"], "exit"], ["==", ["get", "online"], 0]],
+          2,
+          1.5,
+        ],
+        "circle-stroke-color": [
+          "case",
+          ["all", ["==", ["get", "kind"], "exit"], ["==", ["get", "online"], 0]],
+          "#f87171",
+          "#0f172a",
+        ],
       },
     });
     map.addLayer({
@@ -383,7 +404,12 @@ function ensureLayers(map: MlMap) {
       type: "symbol",
       source: "geomap-infra",
       layout: {
-        "text-field": ["get", "label"],
+        "text-field": [
+          "case",
+          ["all", ["==", ["get", "kind"], "exit"], ["==", ["get", "online"], 0]],
+          ["concat", ["get", "label"], " ↓"],
+          ["get", "label"],
+        ],
         "text-size": 11,
         "text-offset": [0, 1.2],
         "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"],
@@ -394,6 +420,8 @@ function ensureLayers(map: MlMap) {
           "case",
           ["==", ["get", "dim"], 1],
           "#64748b",
+          ["==", ["get", "online"], 0],
+          "#f87171",
           "#e2e8f0",
         ],
         "text-halo-color": "#0f172a",
@@ -494,7 +522,12 @@ function ensureLayers(map: MlMap) {
         "text-optional": true,
       },
       paint: {
-        "text-color": "#e2e8f0",
+        "text-color": [
+          "case",
+          ["==", ["get", "online"], 0],
+          "#64748b",
+          "#e2e8f0",
+        ],
         "text-halo-color": "#0f172a",
         "text-halo-width": 1.2,
       },
@@ -511,10 +544,16 @@ function showPopup(
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
+  const memberOnline = String(p.member_online || "")
+    .split("\n")
+    .map((s) => s.trim());
   const list =
     members.length > 1
       ? `<ul class="geomap-popup-list">${members
-          .map((m) => `<li>${m}</li>`)
+          .map((m, i) => {
+            const off = memberOnline[i] === "0";
+            return `<li class="${off ? "is-off" : "is-on"}">${m}</li>`;
+          })
           .join("")}</ul>`
       : "";
   const title =
@@ -522,7 +561,11 @@ function showPopup(
     String(p.label || "").trim() ||
     members[0] ||
     "";
-  const html = `${title ? `<strong>${title}</strong><br/>` : ""}<code>${String(
+  const down =
+    p.kind === "exit" && Number(p.online) === 0
+      ? `<div class="geomap-popup-down">down</div>`
+      : "";
+  const html = `${title ? `<strong>${title}</strong><br/>` : ""}${down}<code>${String(
     p.ip || "",
   )}</code>${list}`;
   new maplibregl.Popup({

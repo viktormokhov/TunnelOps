@@ -58,8 +58,17 @@
 .geomap-popup-list {
   margin: 0.45rem 0 0;
   padding-left: 1.1rem;
-  color: #cbd5e1;
+  color: #e2e8f0;
   font-size: 0.82rem;
+}
+.geomap-popup-list li.is-off {
+  color: #64748b;
+}
+.geomap-popup-down {
+  color: #f87171;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin: 0.15rem 0 0.35rem;
 }
 .geomap-frame {
   position: relative;

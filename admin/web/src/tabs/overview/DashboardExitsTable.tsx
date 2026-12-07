@@ -67,12 +67,14 @@ export function DashboardExitsTable({ exits }: Props) {
           ) : (
             <tbody id="dashboard-exits-body">
               {exits.map((ex) => {
-                const hs = ex.latest_handshake
-                  ? {
-                      text: ex.latest_handshake,
-                      cls: ex.healthy ? "ok" : "stale",
-                    }
-                  : formatHandshakeAge(ex.handshake_age_sec);
+                const rawHs = String(ex.latest_handshake || "").trim();
+                const hs =
+                  rawHs && rawHs.toLowerCase() !== "ok"
+                    ? {
+                        text: rawHs,
+                        cls: ex.healthy ? "ok" : "stale",
+                      }
+                    : formatHandshakeAge(ex.handshake_age_sec);
                 const endpoint = ex.endpoint || "—";
                 const proto = String(ex.protocol || "awg").toLowerCase();
                 const rowClass = ex.healthy ? "" : "is-down";

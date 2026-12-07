@@ -166,9 +166,11 @@ def _vless_tunnel_status(row: dict, *, unhealthy: set[str] | None = None) -> dic
     return {
         "up": healthy,
         "healthy": healthy,
-        "latest_handshake": "ok" if healthy else "",
+        # Без фейкового "ok" — UI рисует возраст / down из healthy + age.
+        "latest_handshake": "",
         "endpoint": endpoint,
         "handshake_age_sec": 0 if healthy else None,
+        "host_reachable": None,
     }
 
 
@@ -189,6 +191,7 @@ def get_routing_settings(*, include_tunnels: bool = True) -> dict:
                 continue
             iface = row.get("interface", "")
             row["tunnel_status"] = tunnel_status.get(iface, et.parse_wg_show(iface, ""))
+        et.attach_host_reachability(exits)
     else:
         # light=1 skips AWG docker probes, but VLESS must still show real status
         for row in exits:

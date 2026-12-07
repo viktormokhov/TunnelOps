@@ -239,6 +239,83 @@ def generate_keypair() -> dict[str, str]:
     return {"private_key": priv.strip(), "public_key": pub.strip()}
 
 
+def endpoint_host_port(endpoint: str) -> tuple[str, int] | None:
+    """Host/port из `ip:port` или `[ipv6]:port`."""
+    raw = (endpoint or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("["):
+        m = re.match(r"^\[([^\]]+)\]:(\d{1,5})$", raw)
+        if not m:
+            return None
+        return m.group(1), int(m.group(2))
+    host, sep, port_s = raw.rpartition(":")
+    if not sep or not host or not port_s.isdigit():
+        return None
+    port = int(port_s)
+    if port < 1 or port > 65535:
+        return None
+    return host, port
+
+
+def host_reachable(endpoint: str, *, timeout: float = 2.0) -> bool | None:
+    """Доступность VPS: ICMP, иначе TCP 443/22. None если endpoint пустой."""
+    import socket
+
+    parsed = endpoint_host_port(endpoint)
+    if not parsed:
+        return None
+    host, _port = parsed
+    wait = max(1, int(timeout))
+    try:
+        r = subprocess.run(
+            ["ping", "-c", "1", "-W", str(wait), host],
+            capture_output=True,
+            text=True,
+            timeout=timeout + 1.5,
+        )
+        if r.returncode == 0:
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    for port in (443, 22):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def attach_host_reachability(exits: list[dict[str, Any]]) -> None:
+    """Проставить tunnel_status.host_reachable по endpoint (параллельно)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    jobs: list[tuple[dict[str, Any], str]] = []
+    for row in exits:
+        st = row.get("tunnel_status")
+        if not isinstance(st, dict):
+            continue
+        ep = str(st.get("endpoint") or "").strip()
+        if not ep:
+            tunnel = row.get("tunnel") if isinstance(row.get("tunnel"), dict) else {}
+            ep = str((tunnel or {}).get("endpoint") or "").strip()
+        if not ep:
+            st["host_reachable"] = None
+            continue
+        jobs.append((st, ep))
+    if not jobs:
+        return
+    with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
+        futs = {pool.submit(host_reachable, ep): st for st, ep in jobs}
+        for fut in as_completed(futs):
+            st = futs[fut]
+            try:
+                st["host_reachable"] = fut.result()
+            except Exception:
+                st["host_reachable"] = False
+
+
 def parse_wg_show(interface: str, text: str) -> dict[str, Any]:
     status: dict[str, Any] = {
         "interface": interface,
@@ -248,6 +325,7 @@ def parse_wg_show(interface: str, text: str) -> dict[str, Any]:
         "public_key": "",
         "endpoint": "",
         "latest_handshake": "",
+        "host_reachable": None,
         "transfer_rx": 0,
         "transfer_tx": 0,
     }

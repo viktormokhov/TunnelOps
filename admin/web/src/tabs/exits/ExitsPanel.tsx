@@ -9,6 +9,7 @@ import {
   exitEndpointHost,
   exitEndpointPort,
   exitTransport,
+  HostReachBadge,
   protoLabel,
   TunnelStatusBadge,
 } from "../../routing/badges";
@@ -130,6 +131,7 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
                 <th>{t("common.transport")}</th>
                 <th>{t("common.global")}</th>
                 <th>{t("common.tunnel")}</th>
+                <th>{t("exits.host")}</th>
                 <th>{t("common.color")}</th>
                 <th />
               </tr>
@@ -137,7 +139,7 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
             <tbody id="exit-servers-body">
               {!exits.length ? (
                 <tr>
-                  <td colSpan={10} className="muted">
+                  <td colSpan={11} className="muted">
                     {t("s.87eb2d722b").replace(/<[^>]+>/g, "")}
                   </td>
                 </tr>
@@ -184,6 +186,9 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
                       </td>
                       <td>
                         <TunnelStatusBadge status={ex.tunnel_status} />
+                      </td>
+                      <td className="exit-col-host">
+                        <HostReachBadge status={ex.tunnel_status} />
                       </td>
                       <td className="exit-col-color">
                         <label

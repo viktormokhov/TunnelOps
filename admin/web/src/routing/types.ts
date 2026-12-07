@@ -2,7 +2,10 @@
 
 export type TunnelStatus = {
   up?: boolean;
+  healthy?: boolean;
   latest_handshake?: string;
+  handshake_age_sec?: number | null;
+  host_reachable?: boolean | null;
   endpoint?: string;
 };
 

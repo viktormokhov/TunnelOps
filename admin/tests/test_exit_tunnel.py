@@ -1,6 +1,39 @@
 from app.exits import exit_tunnel as et
 from app.routing import routing_config as rc
 
+
+def test_endpoint_host_port():
+    assert et.endpoint_host_port("1.2.3.4:4568") == ("1.2.3.4", 4568)
+    assert et.endpoint_host_port("[2001:db8::1]:443") == ("2001:db8::1", 443)
+    assert et.endpoint_host_port("") is None
+    assert et.endpoint_host_port("no-port") is None
+
+
+def test_host_reachable_icmp(monkeypatch):
+    class Fake:
+        returncode = 0
+
+    monkeypatch.setattr(
+        et.subprocess,
+        "run",
+        lambda *a, **k: Fake(),
+    )
+    assert et.host_reachable("8.8.8.8:53") is True
+
+
+def test_attach_host_reachability(monkeypatch):
+    monkeypatch.setattr(et, "host_reachable", lambda ep, **k: ep.startswith("1."))
+    exits = [
+        {"tunnel_status": {"endpoint": "1.2.3.4:1"}},
+        {"tunnel_status": {"endpoint": "9.9.9.9:1"}},
+        {"tunnel_status": {}},
+    ]
+    et.attach_host_reachability(exits)
+    assert exits[0]["tunnel_status"]["host_reachable"] is True
+    assert exits[1]["tunnel_status"]["host_reachable"] is False
+    assert exits[2]["tunnel_status"]["host_reachable"] is None
+
+
 EXIT_ALPHA = {
     "id": "alpha",
     "label": "Alpha",

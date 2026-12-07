@@ -12,6 +12,7 @@ export type GeoMapNode = {
   color?: string;
   protocol?: string;
   online?: boolean;
+  healthy?: boolean;
   handshake_age_sec?: number | null;
   exit_id?: string;
   /** Клиенты за одним IP (после группировки на карте). */

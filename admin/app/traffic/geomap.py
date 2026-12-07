@@ -173,6 +173,24 @@ def collect_geomap() -> dict[str, Any]:
 
     for row in exits:
         eid = str(row.get("id") or "")
+        iface = str(row.get("interface") or "").strip()
+        live = tunnel_status.get(iface) or {}
+        proto = str(row.get("protocol") or "awg").lower()
+        if proto == "vless-reality":
+            tunnel = row.get("tunnel") if isinstance(row.get("tunnel"), dict) else {}
+            endpoint = str(
+                (tunnel or {}).get("endpoint")
+                or row.get("endpoint")
+                or ""
+            ).strip()
+            if endpoint:
+                from app.exits import exit_vless as ev
+
+                healthy = ev.tcp_endpoint_reachable(endpoint, timeout=1.5)
+            else:
+                healthy = False
+        else:
+            healthy = bool(live.get("healthy")) if iface else False
         ip = exit_ips.get(eid, "")
         if not ip:
             unresolved.append(
@@ -183,16 +201,25 @@ def collect_geomap() -> dict[str, Any]:
                     "ip": "",
                     "lat": None,
                     "lon": None,
+                    "online": False,
+                    "healthy": False,
                 }
             )
             continue
+        base_color = str(row.get("color") or "#4ade80")
         push(
             nid=f"exit:{eid}",
             label=str(row.get("label") or eid),
             kind="exit",
             ip=ip,
-            color=str(row.get("color") or "#4ade80"),
-            extra={"exit_id": eid, "protocol": row.get("protocol") or ""},
+            color=base_color if healthy else "#64748b",
+            extra={
+                "exit_id": eid,
+                "protocol": row.get("protocol") or "",
+                "online": healthy,
+                "healthy": healthy,
+                "handshake_age_sec": live.get("handshake_age_sec"),
+            },
         )
 
     default_exit = str(
@@ -220,7 +247,13 @@ def collect_geomap() -> dict[str, Any]:
     if "enter" in node_ids:
         for n in nodes:
             if n["kind"] == "exit":
-                edges.append({"from": "enter", "to": n["id"], "kind": "tunnel"})
+                edges.append(
+                    {
+                        "from": "enter",
+                        "to": n["id"],
+                        "kind": "tunnel" if n.get("healthy", n.get("online")) else "tunnel-off",
+                    }
+                )
             elif n["kind"] == "client":
                 edges.append(
                     {

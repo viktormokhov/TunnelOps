@@ -1638,12 +1638,14 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
 .exit-servers-table .exit-col-transport{width:8%;text-align:center} /* Transport */
 .exit-servers-table th:nth-child(7),.exit-servers-table td:nth-child(7),
 .exit-servers-table .exit-col-global{width:9%;text-align:center} /* Global */
-.exit-servers-table th:nth-child(8),.exit-servers-table td:nth-child(8){width:14%} /* Tunnel */
+.exit-servers-table th:nth-child(8),.exit-servers-table td:nth-child(8){width:12%} /* Tunnel */
 .exit-servers-table th:nth-child(9),.exit-servers-table td:nth-child(9),
-.exit-servers-table .exit-col-color{width:6%;text-align:center} /* Color */
+.exit-servers-table .exit-col-host{width:7%;text-align:center} /* Host */
 .exit-servers-table th:nth-child(10),.exit-servers-table td:nth-child(10),
+.exit-servers-table .exit-col-color{width:5%;text-align:center} /* Color */
+.exit-servers-table th:nth-child(11),.exit-servers-table td:nth-child(11),
 .exit-servers-table td.exit-row-actions{
-  width:12%;
+  width:11%;
   text-align:center;
   overflow:visible;
   text-overflow:clip;

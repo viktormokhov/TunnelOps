@@ -1,7 +1,23 @@
 /** Бейджи маршрутов и туннеля. */
 
+import { formatHandshakeAge } from "../format";
 import { t } from "../i18n";
 import type { ExitRow, RoutingSnapshot, TunnelStatus } from "./types";
+
+const HS_OK_MAX_SEC = 180;
+
+function tunnelHealthy(status: TunnelStatus): boolean {
+  if (typeof status.healthy === "boolean") return status.healthy;
+  const age = status.handshake_age_sec;
+  if (age != null) return age <= HS_OK_MAX_SEC;
+  return Boolean(status.up);
+}
+
+function handshakeLabel(status: TunnelStatus): string {
+  const raw = String(status.latest_handshake || "").trim();
+  if (raw && raw.toLowerCase() !== "ok") return raw;
+  return formatHandshakeAge(status.handshake_age_sec).text;
+}
 
 export function exitColor(snapshot: RoutingSnapshot, id: string): string {
   if (!id || id === "direct" || id === "reject") return "";
@@ -65,18 +81,38 @@ export function RouteBadge({
 }
 
 export function TunnelStatusBadge({ status }: { status?: TunnelStatus | null }) {
-  if (!status || !status.up) {
+  if (!status) {
     return (
       <span dangerouslySetInnerHTML={{ __html: t("dash.tunnel_down_html") }} />
     );
   }
-  const hs = status.latest_handshake || "up";
-  const title = [status.latest_handshake, status.endpoint].filter(Boolean).join(" · ");
+  const hs = handshakeLabel(status);
+  const none = t("time.none");
+  const title = [hs !== none ? hs : "", status.endpoint].filter(Boolean).join(" · ");
+  if (!tunnelHealthy(status)) {
+    const down = t("dash.tunnel_down");
+    return (
+      <span className="tunnel-status down" title={title || undefined}>
+        {hs && hs !== none ? `${down} · ${hs}` : down}
+      </span>
+    );
+  }
   return (
-    <span className="tunnel-status up" title={title}>
-      {hs}
+    <span className="tunnel-status up" title={title || undefined}>
+      {hs && hs !== none ? hs : "up"}
     </span>
   );
+}
+
+export function HostReachBadge({ status }: { status?: TunnelStatus | null }) {
+  const reach = status?.host_reachable;
+  if (reach == null) {
+    return <span className="muted">—</span>;
+  }
+  if (reach) {
+    return <span className="tunnel-status up">{t("exits.host_up")}</span>;
+  }
+  return <span className="tunnel-status down">{t("exits.host_down")}</span>;
 }
 
 export function exitEndpointRaw(ex: ExitRow): string {

@@ -105,8 +105,14 @@ export function ClientRoutesModal({
 
   const addPreset = () => {
     if (!meta) return;
+    const pid = meta.id;
+    const plabel = (meta.label || "").toLowerCase();
     setRows([
-      ...rows.filter((r) => r.preset !== meta.id),
+      ...rows.filter(
+        (r) =>
+          r.preset !== pid &&
+          (r.label || "").toLowerCase() !== plabel,
+      ),
       {
         vpn_ip: policyKey,
         preset: meta.id,

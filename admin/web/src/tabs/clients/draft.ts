@@ -37,7 +37,8 @@ export function draftFromSnapshot(snap: ClientsSnapshot): ClientsDraft {
     }
     draft.siteBlocks.set(key, [...(row.blocked_sites || [])]);
     draft.exits.set(key, row.client_exit || "");
-    if (Array.isArray(row.client_routes)) {
+    // VLESS routes живут на клиенте; AWG — в snap.client_routes (ниже), иначе дубль.
+    if (isVless && Array.isArray(row.client_routes)) {
       draft.routes.set(key, row.client_routes.map((r) => ({ ...r })));
     }
     draft.enabled.set(key, row.enabled !== false);
