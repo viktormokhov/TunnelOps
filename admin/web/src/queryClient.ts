@@ -32,8 +32,12 @@ export async function fetchBoot(): Promise<Boot | null> {
   return (await api("/api/boot")) as Boot | null;
 }
 
-export async function fetchDashboard(): Promise<DashboardData | null> {
-  return (await api("/api/dashboard")) as DashboardData | null;
+export async function fetchDashboard(): Promise<DashboardData> {
+  const data = (await api("/api/dashboard")) as DashboardData | null;
+  if (!data?.health) {
+    throw new Error("dashboard health missing");
+  }
+  return data;
 }
 
 export async function fetchTraffic(): Promise<TrafficData | null> {

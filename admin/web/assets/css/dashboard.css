@@ -120,6 +120,58 @@
   flex-direction: column;
   gap: 0.9rem;
 }
+.health-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 1.1rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: rgba(7, 11, 18, 0.35);
+}
+.health-empty-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.health-empty-text {
+  margin: 0;
+  max-width: 40rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.health-skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  width: 100%;
+}
+.health-skeleton > span {
+  display: block;
+  height: 4.5rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    90deg,
+    rgba(30, 41, 59, 0.55) 0%,
+    rgba(51, 65, 85, 0.7) 50%,
+    rgba(30, 41, 59, 0.55) 100%
+  );
+  background-size: 200% 100%;
+  animation: health-shimmer 1.2s ease-in-out infinite;
+}
+@media (max-width: 560px) {
+  .health-skeleton {
+    grid-template-columns: 1fr;
+  }
+}
+@keyframes health-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
 .health-section-title {
   font-size: 0.78rem;
   font-weight: 500;

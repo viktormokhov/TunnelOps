@@ -561,6 +561,8 @@
   "routes.none_both": "<span class=\"hint\">Нет доменов и CIDR</span>",
   "proto.none_found": "<p class=\"muted\">Протоколы не найдены</p>",
   "health.no_server": "Нет данных о сервере",
+  "health.no_server_hint": "Снимок health пустой. Обновите, или проверьте что tunnel-ops и host-agent запущены.",
+  "health.load_failed": "Не удалось загрузить состояние сервера",
   "traffic.no_iface": "Нет данных по интерфейсам",
   "common.preset_opt": "<option value=\"\">Пресет…</option>",
   "routes.no_client_opt": "<option value=\"\">Без клиента (глобально)</option>",

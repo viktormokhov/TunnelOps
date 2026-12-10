@@ -40,6 +40,10 @@ export function HealthPanel({ active }: Props) {
   });
   const health = dashQ.data?.health ?? null;
   const summary = health ? healthSummary(health) : "";
+  const loading = dashQ.isLoading || (dashQ.isFetching && !health);
+  const err = dashQ.isError
+    ? String(dashQ.error instanceof Error ? dashQ.error.message : dashQ.error)
+    : "";
 
   const onRefresh = () => {
     withBusy(busy, setBusy, async () => {
@@ -53,23 +57,46 @@ export function HealthPanel({ active }: Props) {
     <>
       <div className="panel-title-row">
         <h2 className="panel-title">{t("nav.server")}</h2>
-      </div>
-      <div className="toolbar dashboard-toolbar">
         <RefreshButton
           id="refresh-health"
           busy={busy || dashQ.isFetching}
           onClick={onRefresh}
         />
-        <span id="health-summary" className="hint">
-          {summary}
-        </span>
       </div>
+      {summary ? (
+        <p id="health-summary" className="hint health-summary-line">
+          {summary}
+        </p>
+      ) : null}
       <div
         className="dashboard-card dashboard-card-wide health-card"
         id="system-health-card"
       >
         <div className="health-grid" id="system-health-grid" aria-live="polite">
-          <SystemHealthGrid health={health} />
+          {loading ? (
+            <div className="health-empty" role="status">
+              <div className="health-skeleton" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+              <p className="hint">{t("common.loading")}</p>
+            </div>
+          ) : err || !health ? (
+            <div className="health-empty" role={err ? "alert" : "status"}>
+              <p className="health-empty-title">
+                {err ? t("health.load_failed") : t("health.no_server")}
+              </p>
+              <p className={`health-empty-text${err ? " is-err" : ""}`}>
+                {err || t("health.no_server_hint")}
+              </p>
+              <button type="button" className="primary" onClick={onRefresh}>
+                {t("common.refresh")}
+              </button>
+            </div>
+          ) : (
+            <SystemHealthGrid health={health} />
+          )}
         </div>
       </div>
     </>

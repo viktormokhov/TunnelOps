@@ -33,18 +33,14 @@ export function SettingsPanel({ onOpenProtocol, protocolsHint }: Props) {
       <div className="panel-title-row">
         <h2 className="panel-title">{t("nav.settings")}</h2>
       </div>
-      <div className="settings-grid settings-grid-v2">
-        <div className="settings-col">
-          <ProtocolsTile
-            protocols={protocols}
-            hint={protocolsHint}
-            onOpen={onOpenProtocol}
-          />
-          <AccessTile routing={routing} setRouting={setRouting} />
-        </div>
-        <div className="settings-col">
-          <LlmTile />
-        </div>
+      <div className="settings-stack">
+        <ProtocolsTile
+          protocols={protocols}
+          hint={protocolsHint}
+          onOpen={onOpenProtocol}
+        />
+        <AccessTile routing={routing} setRouting={setRouting} />
+        <LlmTile />
         <BackupTile />
       </div>
     </>
@@ -210,11 +206,7 @@ function AccessTile({
         </div>
       </header>
       <form className="settings-form" onSubmit={onSubmit}>
-        <label
-          className="client-detail-all-traffic"
-          htmlFor="access-peer-isolation"
-          style={{ marginTop: "0.6rem" }}
-        >
+        <label className="client-detail-all-traffic settings-toggle-row" htmlFor="access-peer-isolation">
           <input
             type="checkbox"
             id="access-peer-isolation"
@@ -227,11 +219,7 @@ function AccessTile({
             {t("settings.clients_isolated")}
           </span>
         </label>
-        <label
-          className="client-detail-all-traffic"
-          htmlFor="routing-fail-closed"
-          style={{ marginTop: "0.55rem" }}
-        >
+        <label className="client-detail-all-traffic settings-toggle-row" htmlFor="routing-fail-closed">
           <input
             type="checkbox"
             id="routing-fail-closed"
@@ -242,12 +230,8 @@ function AccessTile({
           <span className="toggle-ui" aria-hidden="true" />
           <span className="client-detail-all-traffic-text">{t("settings.fail_closed")}</span>
         </label>
-        <p className="hint" style={{ marginTop: "0.35rem" }}>
-          {t("settings.fail_closed_hint")}
-        </p>
-        <p className="hint" style={{ marginTop: "0.5rem" }}>
-          {hint}
-        </p>
+        <p className="hint settings-hint-tight">{t("settings.fail_closed_hint")}</p>
+        <p className="hint settings-hint-meta">{hint}</p>
         <div className="settings-form-footer">
           <button type="submit" className={`primary${busy ? " is-saving" : ""}`} disabled={busy}>
             {t("common.save")}
@@ -338,7 +322,10 @@ function LlmTile() {
   }
 
   return (
-    <article className="settings-tile settings-tile-compact" aria-labelledby="settings-llm-title">
+    <article
+      className="settings-tile settings-tile-compact settings-tile-wide"
+      aria-labelledby="settings-llm-title"
+    >
       <header className="settings-tile-head">
         <span className="settings-tile-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">
@@ -466,7 +453,7 @@ function BackupTile() {
 
   return (
     <article
-      className="settings-tile settings-tile-compact settings-tile-backup settings-tile-span"
+      className="settings-tile settings-tile-compact settings-tile-backup settings-tile-wide"
       aria-labelledby="settings-backup-title"
     >
       <header className="settings-tile-head">

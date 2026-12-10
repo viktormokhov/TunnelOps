@@ -445,15 +445,20 @@ def tunnel_status(interface: str) -> dict[str, Any]:
         status = parse_wg_show("", "")
         status["healthy"] = False
         return status
-    r = _docker_exec(
-        [
-            "sh",
-            "-c",
-            f'echo "__SHOW__"; wg show {interface} 2>/dev/null || true; '
-            f'echo "__DUMP__"; wg show {interface} dump 2>/dev/null || true',
-        ],
-        timeout=8,
-    )
+    try:
+        r = _docker_exec(
+            [
+                "sh",
+                "-c",
+                f'echo "__SHOW__"; wg show {interface} 2>/dev/null || true; '
+                f'echo "__DUMP__"; wg show {interface} dump 2>/dev/null || true',
+            ],
+            timeout=8,
+        )
+    except OSError:
+        status = parse_wg_show(interface, "")
+        status["healthy"] = False
+        return status
     out = r.stdout or ""
     show_text = ""
     dump_text = ""
@@ -499,7 +504,11 @@ def all_tunnel_statuses(interfaces: list[str]) -> dict[str, dict[str, Any]]:
             f"echo '__SHOW__'; wg show '{safe}' 2>/dev/null || true; "
             f"echo '__DUMP__'; wg show '{safe}' dump 2>/dev/null || true"
         )
-    r = _docker_exec(["sh", "-c", "; ".join(parts)], timeout=12)
+    try:
+        r = _docker_exec(["sh", "-c", "; ".join(parts)], timeout=12)
+    except OSError:
+        # host-agent sock stale / refused — UI must not 500
+        return {iface: parse_wg_show(iface, "") for iface in ifaces}
     raw = r.stdout or ""
     chunks = raw.split("__IFACE__:")
     by_iface: dict[str, dict[str, Any]] = {iface: parse_wg_show(iface, "") for iface in ifaces}

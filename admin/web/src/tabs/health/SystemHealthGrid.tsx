@@ -49,9 +49,7 @@ function accessLines(
 }
 
 export function SystemHealthGrid({ health }: Props) {
-  if (!health) {
-    return <p className="hint">{t("health.no_server")}</p>;
-  }
+  if (!health) return null;
 
   const containers = health.containers || [];
   const disk = health.disk;
