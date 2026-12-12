@@ -1493,12 +1493,7 @@ input.no-spin::-webkit-outer-spin-button,
 input.no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input.no-spin { -moz-appearance: textfield; appearance: textfield; }
 
-.exit-servers-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0.25rem;
-}
+/* toolbar styles: see .exit-servers-toolbar block below (bar + actions) */
 #exit-add-modal { z-index: 145; }
 .exit-add-card { width: min(640px, 96vw); }
 .exit-add-body {
@@ -1552,8 +1547,9 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
 @media (max-width: 640px) {
   .exit-add-grid,
   .exit-add-pass-udp-row { grid-template-columns: 1fr; }
-  .exit-servers-toolbar { justify-content: stretch; }
-  .exit-servers-toolbar .primary { width: 100%; }
+  .exit-servers-toolbar-actions { width: 100%; }
+  .exit-servers-toolbar-actions .primary,
+  .exit-servers-toolbar-actions button { flex: 1 1 auto; }
 }
 .client-detail-all-traffic,
 .settings-form .client-detail-all-traffic {
@@ -1598,6 +1594,55 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
 
 .exit-color-dot{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.4rem;vertical-align:middle}
 .exit-color-input{width:1.6rem;height:1.6rem;padding:0;border:1px solid var(--border);border-radius:6px;cursor:pointer}
+.exit-label-view{
+  display:inline-flex;
+  align-items:center;
+  gap:.35rem;
+  max-width:100%;
+  min-width:0;
+}
+.exit-label-text{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.exit-label-edit-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  width:1.55rem;
+  height:1.55rem;
+  padding:0;
+  border:1px solid transparent;
+  border-radius:6px;
+  background:transparent;
+  color:var(--muted);
+  cursor:pointer;
+  opacity:.55;
+  transition:opacity .15s,color .15s,background .15s,border-color .15s;
+}
+.exit-label-view:hover .exit-label-edit-btn,
+.exit-label-edit-btn:focus-visible{
+  opacity:1;
+  color:var(--accent);
+  border-color:rgba(56,189,248,.35);
+  background:rgba(56,189,248,.1);
+}
+.exit-label-edit-btn svg{width:.85rem;height:.85rem}
+.exit-label-input{
+  width:100%;
+  min-width:6rem;
+  max-width:100%;
+  padding:.28rem .45rem;
+  border:1px solid rgba(56,189,248,.45);
+  border-radius:6px;
+  background:rgba(15,23,42,.55);
+  color:var(--text);
+  font:inherit;
+  box-shadow:0 0 0 2px rgba(56,189,248,.12);
+}
+.exit-label-input:focus{outline:none;border-color:rgba(56,189,248,.75)}
 .exit-row-actions{display:flex;align-items:center;gap:.35rem;justify-content:flex-end}
 .exit-add-ddns-help a{color:var(--accent)}
 /* exit color picker ui2 */
@@ -1640,8 +1685,46 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
 .tf-exit-chip.is-active{border-color:var(--exit-color,var(--accent))!important;background:color-mix(in srgb,var(--exit-color,var(--accent)) 12%,transparent)}
 
 /* exit servers table — 10 cols: ID Name Type IP Port Transport Global Tunnel Color Actions */
-.exit-servers-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-top:1.15rem}
-.exit-servers-toolbar-right{display:flex;align-items:center;gap:.55rem;margin-left:auto}
+.exit-servers-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:.75rem 1rem;
+  flex-wrap:wrap;
+  margin-top:1.15rem;
+  padding:.85rem .95rem;
+  border:1px solid var(--border);
+  border-radius:14px;
+  background:rgba(15,23,42,.45);
+}
+.exit-servers-toolbar-actions{
+  display:flex;
+  align-items:center;
+  gap:.55rem;
+  flex-wrap:wrap;
+}
+.exit-servers-toolbar-actions button{
+  min-height:2.4rem;
+  padding:.5rem 1.05rem;
+  border-radius:10px;
+  font-size:.85rem;
+  font-weight:500;
+  line-height:1.2;
+}
+.exit-servers-toolbar-actions button:not(.primary){
+  border:1px solid var(--border-strong);
+  background:rgba(148,163,184,.08);
+  color:var(--text);
+}
+.exit-servers-toolbar-actions button:not(.primary):hover{
+  background:rgba(148,163,184,.14);
+  border-color:rgba(148,163,184,.35);
+}
+.exit-servers-toolbar-status{
+  min-height:1.2em;
+  margin-left:auto;
+}
+.exit-servers-toolbar-right{display:flex;align-items:center;gap:.55rem}
 .exit-servers-table{width:100%;border-collapse:collapse;table-layout:fixed}
 .exit-servers-table th,.exit-servers-table td{
   border-bottom:1px solid var(--border);
@@ -1710,14 +1793,60 @@ input.no-spin { -moz-appearance: textfield; appearance: textfield; }
   white-space:nowrap;
 }
 .exit-row-remove-spacer{display:inline-block;min-width:4.2rem;height:1.85rem}
-/* traffic align + iface live ui9 */
-.traffic-table{table-layout:fixed;width:100%}
-.traffic-table th,.traffic-table td{vertical-align:middle;padding:.45rem .65rem}
-.traffic-table th:first-child,.traffic-table td:first-child{text-align:left;width:42%}
-#traffic-clients-table th:first-child,#traffic-clients-table td:first-child{width:28%}
-#traffic-clients-table th:nth-child(2),#traffic-clients-table td:nth-child(2){text-align:left;width:8.5rem;font-variant-numeric:tabular-nums}
-.traffic-table th:not(:first-child),.traffic-table td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;width:7.5rem}
-#traffic-clients-table th:nth-child(n+3),#traffic-clients-table td:nth-child(n+3){width:7.2rem}
+/* traffic: evenly distributed columns across full width */
+.traffic-table{
+  table-layout:fixed;
+  width:100%;
+  max-width:100%;
+}
+.traffic-table th,.traffic-table td{
+  vertical-align:middle;
+  padding:.45rem .65rem;
+}
+.traffic-table .traffic-name{
+  text-align:left;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.traffic-table .traffic-ip,
+.traffic-table th.traffic-ip{
+  text-align:left;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.traffic-table th.num,
+.traffic-table td.num{
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+#traffic-interfaces-table th:nth-child(1),
+#traffic-interfaces-table td:nth-child(1){width:34%}
+#traffic-interfaces-table th:nth-child(2),
+#traffic-interfaces-table td:nth-child(2),
+#traffic-interfaces-table th:nth-child(3),
+#traffic-interfaces-table td:nth-child(3),
+#traffic-interfaces-table th:nth-child(4),
+#traffic-interfaces-table td:nth-child(4){width:22%}
+#traffic-clients-table th:nth-child(1),
+#traffic-clients-table td:nth-child(1){width:26%}
+#traffic-clients-table th:nth-child(2),
+#traffic-clients-table td:nth-child(2){width:16%}
+#traffic-clients-table th:nth-child(3),
+#traffic-clients-table td:nth-child(3),
+#traffic-clients-table th:nth-child(4),
+#traffic-clients-table td:nth-child(4),
+#traffic-clients-table th:nth-child(5),
+#traffic-clients-table td:nth-child(5){width:19.333%}
+#panel-traffic .table-scroll{
+  overflow-x:auto;
+  max-width:100%;
+}
+#panel-traffic .traffic-table{
+  width:100%;
+  max-width:100%;
+}
 .iface-live-bars{display:flex;flex-direction:column;gap:.55rem;padding:.15rem 0 .25rem}
 .iface-live-row{display:grid;grid-template-columns:minmax(9rem,18rem) 1fr auto;gap:.65rem;align-items:center}
 .iface-live-name{font-size:.82rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

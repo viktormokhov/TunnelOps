@@ -124,8 +124,11 @@ export function TrafficPanel({ active }: Props) {
   const txLabel = en ? "↑ Sent" : "↑ Отправлено";
   const totalLabel = en ? "Total" : "Всего";
 
-  const sortTh = (key: SortKey, label: string) => (
-    <th className="th-sortable" onClick={() => onSort(key)}>
+  const sortTh = (key: SortKey, label: string, className = "") => (
+    <th
+      className={`th-sortable${className ? ` ${className}` : ""}`.trim()}
+      onClick={() => onSort(key)}
+    >
       {label}
       {sort.key === key ? (
         <span className="sort-mark is-active">
@@ -186,9 +189,9 @@ export function TrafficPanel({ active }: Props) {
                 }
                 onNone={() => setIfaceFilter(new Set())}
               />
-              <th>{rxLabel}</th>
-              <th>{txLabel}</th>
-              <th>{totalLabel}</th>
+              <th className="num">{rxLabel}</th>
+              <th className="num">{txLabel}</th>
+              <th className="num">{totalLabel}</th>
             </tr>
           </thead>
           <tbody>
@@ -197,7 +200,7 @@ export function TrafficPanel({ active }: Props) {
                 const p = periodStats(row, period);
                 return (
                   <tr key={ifaceName(row)}>
-                    <td>
+                    <td className="traffic-name">
                       <strong>{row.label}</strong>{" "}
                       <code className="muted">{row.id}</code>
                     </td>
@@ -235,10 +238,10 @@ export function TrafficPanel({ active }: Props) {
                 }
                 onNone={() => setClientFilter(new Set())}
               />
-              {sortTh("vpn_ip", "VPN IP")}
-              {sortTh("rx", rxLabel)}
-              {sortTh("tx", txLabel)}
-              {sortTh("total", totalLabel)}
+              {sortTh("vpn_ip", "VPN IP", "traffic-ip")}
+              {sortTh("rx", rxLabel, "num")}
+              {sortTh("tx", txLabel, "num")}
+              {sortTh("total", totalLabel, "num")}
             </tr>
           </thead>
           <tbody>
@@ -247,8 +250,8 @@ export function TrafficPanel({ active }: Props) {
                 const p = periodStats(row, period);
                 return (
                   <tr key={`${row.vpn_ip}-${row.name}`}>
-                    <td>{row.name}</td>
-                    <td>
+                    <td className="traffic-name">{row.name}</td>
+                    <td className="traffic-ip">
                       <code>{row.vpn_ip}</code>
                     </td>
                     <td className="num">{formatBytes(p.rx)}</td>

@@ -40,11 +40,33 @@ export type SystemHealth = {
   exits_healthy?: number;
   exits_total?: number;
   ndpi?: HealthNdpi | null;
+  host?: HealthHost | null;
+};
+
+export type HealthHost = {
+  os?: string | null;
+  kernel?: string | null;
+  uptime_sec?: number | null;
+  reboot_required?: boolean;
+  apt_cache_age_sec?: number | null;
+  upgradable?: number;
+  packages?: string[];
+  update_available?: boolean | null;
+  ok?: boolean;
+  error?: string;
 };
 
 export type HealthAccess = {
   label?: string;
   value: string;
+};
+
+export type HealthStackUpdate = {
+  id: string;
+  label?: string;
+  current?: string | null;
+  latest?: string;
+  notes?: string;
 };
 
 export type HealthContainer = {
@@ -55,6 +77,7 @@ export type HealthContainer = {
   latest_version?: string;
   latest_notes?: string;
   update_available?: boolean;
+  stack_updates?: HealthStackUpdate[];
   uptime_sec?: number;
   ips?: string[];
   ports?: string[];

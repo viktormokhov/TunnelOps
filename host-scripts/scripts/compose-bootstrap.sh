@@ -89,6 +89,13 @@ if [ -d /etc/systemd/system ]; then
     systemctl enable --now tunnel-ops-agent.service
     echo "tunnel-ops-agent.service active"
   fi
+  wg_unit_src="$ROOT/host-scripts/systemd/tunnel-ops-wg-plain.service"
+  if [ -f "$wg_unit_src" ]; then
+    cp -f "$wg_unit_src" /etc/systemd/system/tunnel-ops-wg-plain.service
+    systemctl daemon-reload
+    systemctl enable --now tunnel-ops-wg-plain.service || true
+    echo "tunnel-ops-wg-plain.service enabled"
+  fi
 fi
 
 date -Is >"$MARKER"

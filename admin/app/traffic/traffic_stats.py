@@ -18,28 +18,111 @@ SNAPSHOT_RETENTION_DAYS = 90
 ROLLUP_AFTER_DAYS = 14
 MAX_SNAPSHOTS = 3500
 
+# Только контракты стека TunnelOps; WAN/NIC — из /proc + default route.
 BASE_INTERFACES: dict[str, str] = {
     "awg0": "VPN (AmneziaWG)",
     "wg-plain": "VPN (WireGuard)",
     "tun0": "TUN sing-box",
-    "eth0": "Internet (eth0)",
 }
 
 TRACKED_INTERFACES = dict(BASE_INTERFACES)
 
+_SKIP_IFACES = frozenset({"lo", "ifb0", "ifb1"})
+_SKIP_PREFIXES = ("veth", "br-", "docker", "tunl", "sit", "ip6tnl", "kube", "nflog", "nfqueue")
+_NIC_RE = re.compile(r"^(eth|ens|enp|eno|enx)\w+")
+
+
+def _read_proc_net_dev_raw() -> str:
+    try:
+        return Path("/proc/net/dev").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def _proc_iface_names(raw: str | None = None) -> list[str]:
+    text = raw if raw is not None else _read_proc_net_dev_raw()
+    if ":" not in text:
+        text = _docker_exec("cat", "/proc/net/dev")
+    names: list[str] = []
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        name = line.split(":", 1)[0].strip()
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _default_route_iface() -> str | None:
+    """Iface default route (локально в netns vpn-core или через docker)."""
+    raw = ""
+    try:
+        r = subprocess.run(
+            ["ip", "-4", "route", "show", "default"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        raw = (r.stdout or "").strip()
+    except (OSError, subprocess.TimeoutExpired):
+        raw = ""
+    if not raw:
+        raw = _docker_exec("ip", "-4", "route", "show", "default")
+    # default via x.x.x.x dev eth0 ...
+    match = re.search(r"\bdev\s+(\S+)", raw or "")
+    return match.group(1) if match else None
+
+
+def _auto_iface_label(name: str, *, wan: str | None = None) -> str:
+    if name in BASE_INTERFACES:
+        return BASE_INTERFACES[name]
+    if wan and name == wan:
+        return f"Internet ({name})"
+    if name.startswith("awg-exit") or name.startswith("wg-exit"):
+        return t("traffic.exit_iface", label=name)
+    if name.startswith(("awg", "wg")):
+        return f"VPN ({name})"
+    if _NIC_RE.match(name):
+        return f"NIC ({name})"
+    return name
+
+
+def _interesting_iface(name: str) -> bool:
+    if not name or name in _SKIP_IFACES:
+        return False
+    if any(name.startswith(p) for p in _SKIP_PREFIXES):
+        return False
+    if name in BASE_INTERFACES:
+        return True
+    if _NIC_RE.match(name):
+        return True
+    return name.startswith(("awg", "wg", "tun"))
+
 
 def tracked_interfaces(admin_dir: Path) -> dict[str, str]:
+    """BASE + exit ifaces (+ synthetic exit:* без kernel iface) + /proc NIC/WAN."""
     out = dict(BASE_INTERFACES)
     try:
         from app.routing import routing_config as rc
+
         for ex in rc.exits_list(rc.read_routing(admin_dir)):
+            eid = str(ex.get("id") or "").strip()
+            label = str(ex.get("label") or eid).strip() or eid
             iface = str(ex.get("interface") or "").strip()
-            if not iface:
-                continue
-            label = str(ex.get("label") or ex.get("id") or iface).strip()
-            out[iface] = t("traffic.exit_iface", label=label)
+            if iface:
+                out[iface] = t("traffic.exit_iface", label=label)
+            elif eid:
+                # VLESS Reality и т.п. — нет awg-exit*, строка всё равно в трафике.
+                out[f"exit:{eid}"] = t("traffic.exit_iface", label=label)
     except Exception:
         pass
+    wan = _default_route_iface()
+    for name in _proc_iface_names():
+        if name in out or not _interesting_iface(name):
+            continue
+        out[name] = _auto_iface_label(name, wan=wan)
+    if wan and wan not in out and wan not in _SKIP_IFACES:
+        out[wan] = _auto_iface_label(wan, wan=wan)
     return out
 
 PERIODS: dict[str, timedelta] = {
@@ -90,7 +173,47 @@ def _parse_proc_net_dev(raw: str, tracked: dict[str, str] | None = None) -> dict
 
 
 def _read_interface_counters(tracked: dict[str, str] | None = None) -> dict[str, dict[str, int]]:
-    return _parse_proc_net_dev(_docker_exec("cat", "/proc/net/dev"), tracked)
+    """Счётчики ifaces: локальный /proc (общий netns с vpn-core), иначе docker exec."""
+    raw = _read_proc_net_dev_raw()
+    if ":" not in raw:
+        raw = _docker_exec("cat", "/proc/net/dev")
+    return _parse_proc_net_dev(raw, tracked)
+
+
+def _ingest_synthetic_exit_counters(
+    admin_dir: Path,
+    store: dict[str, Any],
+    tracked: dict[str, str],
+) -> dict[str, dict[str, int]]:
+    """rx/tx для exit:* (VLESS) — iptables counters в vpn-core (не Clash polling)."""
+    del store  # счётчики кумулятивны в kernel; ledger Clash больше не нужен
+    wanted = {key for key in tracked if key.startswith("exit:")}
+    if not wanted:
+        return {}
+    from app.infra import dockerutil
+
+    try:
+        lines = dockerutil.run_script("exit-vless-traffic.sh", timeout=45)
+    except Exception:
+        return {}
+    result: dict[str, dict[str, int]] = {}
+    for ln in lines or []:
+        text = (ln or "").strip()
+        if not text.startswith("exit:") or " rx=" not in text or " tx=" not in text:
+            continue
+        # exit:spain rx=1 tx=2
+        try:
+            key, _, rest = text.partition(" ")
+            parts = dict(
+                p.split("=", 1) for p in rest.split() if "=" in p
+            )
+            rx = int(parts.get("rx", 0))
+            tx = int(parts.get("tx", 0))
+        except (TypeError, ValueError):
+            continue
+        if key in wanted:
+            result[key] = {"rx": max(0, rx), "tx": max(0, tx)}
+    return result
 
 
 def parse_wg_peer_counters(raw: str) -> dict[str, dict[str, int]]:
@@ -129,6 +252,27 @@ def merge_wg_peer_counters(by_vpn: dict[str, dict[str, int]], raw: str) -> None:
 
 def _wg_plain_dump_path() -> Path:
     return Path(settings.sing_box_dir) / "admin" / "wg-plain.dump"
+
+
+def _awg_dump_path() -> Path:
+    return Path(settings.sing_box_dir) / "admin" / "awg0.dump"
+
+
+def _read_awg_dump() -> str:
+    """Live `wg show awg0 dump` + cache; fallback to last good dump."""
+    raw = _docker_exec("wg", "show", "awg0", "dump")
+    if (raw or "").strip():
+        path = _awg_dump_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(raw, encoding="utf-8")
+        except OSError:
+            pass
+        return raw
+    try:
+        return _awg_dump_path().read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
 def _refresh_wg_plain_dump() -> None:
@@ -188,7 +332,7 @@ def _read_wg_plain_dump() -> str:
 
 def _read_client_counters() -> dict[str, dict[str, int]]:
     by_vpn: dict[str, dict[str, int]] = {}
-    merge_wg_peer_counters(by_vpn, _docker_exec("wg", "show", "awg0", "dump"))
+    merge_wg_peer_counters(by_vpn, _read_awg_dump())
     merge_wg_peer_counters(by_vpn, _read_wg_plain_dump())
     return by_vpn
 
@@ -303,8 +447,13 @@ def _period_usage_for_item(
     section: str,
     item_id: str,
     current: dict[str, int],
+    *,
+    lifetime_ok: bool = False,
 ) -> dict[str, int]:
     """Sum traffic across snapshots in a period, tolerating counter resets."""
+    # exit:* ledger уже кумулятивен за всё время наблюдения процесса/store.
+    if lifetime_ok and str(item_id).startswith("exit:"):
+        return {"rx": int(current.get("rx", 0)), "tx": int(current.get("tx", 0))}
     target = datetime.now(timezone.utc) - period
     before: dict[str, int] | None = None
     in_range: list[dict[str, int]] = []
@@ -336,10 +485,14 @@ def _period_usage_for_item(
         totals["rx"] += seg["rx"]
         totals["tx"] += seg["tx"]
     elif in_range:
-        seg = _segment_delta(in_range[0], current)
-        totals = seg
+        # Period started after first sample: count only first→current.
+        totals = _segment_delta(in_range[0], current)
+    elif lifetime_ok:
+        # «Всё время» без истории — текущие кумулятивные счётчики ядра.
+        totals = {"rx": int(current.get("rx", 0)), "tx": int(current.get("tx", 0))}
     else:
-        totals = dict(current)
+        # День/неделя/месяц без baseline — не подставлять lifetime как период.
+        totals = {"rx": 0, "tx": 0}
 
     return totals
 
@@ -354,7 +507,12 @@ def _period_deltas(
         period_vals: dict[str, dict[str, int]] = {}
         for item_id, counters in current_map.items():
             period_vals[item_id] = _period_usage_for_item(
-                snapshots, period_td, key, item_id, counters
+                snapshots,
+                period_td,
+                key,
+                item_id,
+                counters,
+                lifetime_ok=period_id == "all",
             )
         result[period_id] = period_vals
     return result
@@ -370,18 +528,25 @@ def collect_traffic_stats(admin_dir: Path) -> dict[str, Any]:
     except OSError:
         pass
     store = _load_store(admin_dir)
+    # VLESS exits (exit:*) — нет /proc iface; копим байты из Clash connections.
+    exit_counters = _ingest_synthetic_exit_counters(admin_dir, store, tracked)
+    if exit_counters:
+        interfaces.update(exit_counters)
 
-    if _should_snapshot(store):
-        store.setdefault("snapshots", []).append(_snapshot_now(interfaces, clients))
-        store["snapshots"] = _prune_snapshots(store["snapshots"])
-        if not store.get("baseline"):
-            store["baseline"] = _snapshot_now(interfaces, clients)
-        store["updated_at"] = datetime.now(timezone.utc).isoformat()
-        _save_store(admin_dir, store)
-
-    snapshots = store.get("snapshots") or []
+    # Периоды до записи snapshot — иначе delta(current, current)=0.
+    snapshots = list(store.get("snapshots") or [])
     iface_periods = _period_deltas(interfaces, snapshots, "interfaces")
     client_periods = _period_deltas(clients, snapshots, "clients")
+
+    if _should_snapshot(store) or exit_counters:
+        if _should_snapshot(store):
+            store.setdefault("snapshots", []).append(_snapshot_now(interfaces, clients))
+            store["snapshots"] = _prune_snapshots(store["snapshots"])
+            if not store.get("baseline"):
+                store["baseline"] = _snapshot_now(interfaces, clients)
+            snapshots = store["snapshots"]
+        store["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _save_store(admin_dir, store)
 
     name_map = {row["vpn_ip"]: row.get("display_name") or row.get("amnezia_name") or row["vpn_ip"]
                 for row in cc.list_merged_clients(admin_dir) if row.get("vpn_ip")}

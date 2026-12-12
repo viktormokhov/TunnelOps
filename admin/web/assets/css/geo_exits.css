@@ -441,7 +441,7 @@
   stroke-width: 12;
   stroke-linecap: round;
   stroke-dasharray: 0 100;
-  transition: stroke-dasharray 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: stroke-dasharray 1.05s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
 }
 .speedtest-arc-fg.is-instant,
 .speedtest-needle.is-instant { transition: none !important; }
@@ -454,7 +454,7 @@
   stroke-linecap: round;
   transform-origin: 100px 110px;
   transform: rotate(-90deg);
-  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
 }
 .speedtest-hub { fill: var(--text); }
 .speedtest-readout { margin-top: 0.15rem; }
@@ -465,6 +465,7 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
+  transition: opacity 0.25s ease;
 }
 .speedtest-readout span {
   display: block;
@@ -478,6 +479,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  min-height: 0;
+  opacity: 1;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.speedtest-meta:empty {
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
 }
 .speedtest-chip {
   display: inline-flex;
@@ -501,6 +510,7 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+/* Dynamic sweep while measuring; settle freezes computed frame then transitions. */
 .speedtest-card.is-running .speedtest-needle {
   animation: speedtest-sweep 1.6s ease-in-out infinite;
 }
@@ -511,6 +521,10 @@
 .speedtest-card.is-running .speedtest-gauge[data-kind="ping"] .speedtest-needle { animation-delay: 0.24s; }
 .speedtest-card.is-running .speedtest-gauge[data-kind="up"] .speedtest-arc-fg { animation-delay: 0.12s; }
 .speedtest-card.is-running .speedtest-gauge[data-kind="ping"] .speedtest-arc-fg { animation-delay: 0.24s; }
+.speedtest-card.is-settling .speedtest-needle,
+.speedtest-card.is-settling .speedtest-arc-fg {
+  animation: none !important;
+}
 @keyframes speedtest-sweep {
   0%, 100% { transform: rotate(-70deg); }
   50% { transform: rotate(35deg); }
@@ -518,6 +532,11 @@
 @keyframes speedtest-arc-pulse {
   0%, 100% { stroke-dasharray: 18 100; }
   50% { stroke-dasharray: 55 100; }
+}
+.speedtest-card .modal-footer {
+  padding-top: 1.15rem;
+  padding-bottom: 1.25rem;
+  margin-top: 0.25rem;
 }
 @media (max-width: 720px) {
   .speedtest-gauges { grid-template-columns: 1fr; }

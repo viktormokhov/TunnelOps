@@ -32,7 +32,7 @@ import json, os
 from pathlib import Path
 p = Path(os.environ["POLICY_JSON"])
 d = json.loads(p.read_text(encoding="utf-8"))
-  cidr = d.get("lan_cidr") or os.environ.get("DEFAULT_LAN_CIDR", "")
+cidr = d.get("lan_cidr") or os.environ.get("DEFAULT_LAN_CIDR", "")
 allow = " ".join(d.get("lan_allow") or [])
 print(f"LAN_CIDR={cidr!r}")
 print(f"LAN_ALLOW_STR={allow!r}")

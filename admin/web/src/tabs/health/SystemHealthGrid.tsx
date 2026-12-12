@@ -1,7 +1,8 @@
 /** Сетка карточек состояния сервера. */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { api } from "../../api";
 import {
   containerDisplayName,
   formatBytes,
@@ -9,11 +10,23 @@ import {
   formatUptime,
 } from "../../format";
 import { lang, t, uiLocale } from "../../i18n";
+import { Modal } from "../../ui/Modal";
 import type { SystemHealth } from "../overview/types";
 
 type Props = {
   health: SystemHealth | null | undefined;
+  onUpdated?: () => void;
 };
+
+type Changelog = {
+  title: string;
+  latest: string;
+  notes: string;
+  target?: string | null;
+};
+
+const UPDATABLE = new Set(["sing-box-router", "adguardhome", "tunnel-ops"]);
+const STACK_TARGETS = new Set(["tunnel-ops", "python", "react"]);
 
 type AccessLine = { key: string; text: string };
 
@@ -48,7 +61,14 @@ function accessLines(
   return [...lines, ...other];
 }
 
-export function SystemHealthGrid({ health }: Props) {
+export function SystemHealthGrid({ health, onUpdated }: Props) {
+  const [changelog, setChangelog] = useState<Changelog | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState("");
+  const [updateSteps, setUpdateSteps] = useState<
+    { id: string; label: string; status: "pending" | "run" | "done" | "err" }[]
+  >([]);
+
   if (!health) return null;
 
   const containers = health.containers || [];
@@ -56,6 +76,14 @@ export function SystemHealthGrid({ health }: Props) {
   const logs = health.logs || [];
   const exits = health.exits || [];
   const ndpi = health.ndpi || null;
+  const host = health.host || null;
+
+  const formatCacheAge = (sec: number | null | undefined): string => {
+    if (sec == null || sec < 0) return "—";
+    if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))}m`;
+    if (sec < 86400) return `${Math.round(sec / 3600)}h`;
+    return `${Math.round(sec / 86400)}d`;
+  };
 
   const containerCards = containers.map((c) => {
     const ok = !!c.running;
@@ -82,16 +110,80 @@ export function SystemHealthGrid({ health }: Props) {
     const morePorts = ports.length - showPorts.length;
 
     const notes = (c.latest_notes || "").trim();
-    const tipLines = [`${t("health.available")} ${latest}`];
-    if (notes) tipLines.push("", `${t("health.whats_new")}:`, notes);
+    const canUpdate = UPDATABLE.has(c.name);
+    const stackParts = Array.isArray(c.stack_updates) ? c.stack_updates : [];
     const verPill =
-      update === true && latest ? (
-        <span className="health-pill warn health-pill-sm health-ver-tip">
+      stackParts.length > 0 ? (
+        <>
+          {stackParts.map((part) => {
+            const partLatest = (part.latest || "").trim();
+            if (!partLatest) return null;
+            return (
+              <button
+                key={part.id}
+                type="button"
+                className="health-pill warn health-pill-sm health-ver-btn"
+                onClick={() => {
+                  setUpdateMsg("");
+                  setUpdateSteps([]);
+                  const seed = (part.notes || notes).trim();
+                  setChangelog({
+                    title: `${part.label || part.id}`,
+                    latest: partLatest,
+                    notes: seed || "…",
+                    target: part.id,
+                  });
+                  // Подтянуть полный changelog (dashboard иногда отдаёт только «a → b»).
+                  if (part.id === "python" || part.id === "react") {
+                    void api(
+                      `/api/system/changelog?target=${encodeURIComponent(part.id)}&version=${encodeURIComponent(partLatest)}`,
+                    )
+                      .then((res) => {
+                        const full = String(
+                          (res as { notes?: string } | null)?.notes || "",
+                        ).trim();
+                        if (!full) return;
+                        setChangelog((prev) => {
+                          if (!prev || prev.target !== part.id) return prev;
+                          // seed уже «a → b\n\n…» — не дублировать заголовок
+                          if (seed.includes(full.slice(0, 40))) {
+                            return { ...prev, notes: full.length > seed.length ? full : seed };
+                          }
+                          const head = seed.split("\n\n")[0] || seed;
+                          return {
+                            ...prev,
+                            notes: full.startsWith(head)
+                              ? full
+                              : `${head}\n\n${full}`,
+                          };
+                        });
+                      })
+                      .catch(() => {});
+                  }
+                }}
+              >
+                {part.label || part.id} {partLatest}
+              </button>
+            );
+          })}
+        </>
+      ) : update === true && latest ? (
+        <button
+          type="button"
+          className="health-pill warn health-pill-sm health-ver-btn"
+          onClick={() => {
+            setUpdateMsg("");
+            setUpdateSteps([]);
+            setChangelog({
+              title: containerDisplayName(c.name),
+              latest,
+              notes,
+              target: canUpdate ? c.name : null,
+            });
+          }}
+        >
           {latest}
-          <span className="health-ver-tip-popup" role="tooltip">
-            {tipLines.join("\n")}
-          </span>
-        </span>
+        </button>
       ) : null;
     const viaChip = c.shared_netns ? (
       <span className="health-net-chip health-net-chip-muted">
@@ -255,6 +347,71 @@ export function SystemHealthGrid({ health }: Props) {
     );
   }
 
+  let hostOsCard: ReactNode = null;
+  let aptCard: ReactNode = null;
+  if (host) {
+    const reboot = !!host.reboot_required;
+    const hostTone = host.ok === false ? "bad" : reboot ? "warn" : "ok";
+    hostOsCard = (
+      <div className={`health-item health-${hostTone}`}>
+        <div className="health-item-top">
+          <span className="health-item-title">{t("health.host")}</span>
+          {reboot ? (
+            <span className="health-pill warn health-pill-sm">
+              {t("health.reboot_required")}
+            </span>
+          ) : null}
+        </div>
+        <div className="health-item-meta">
+          {host.os ? <div>{host.os}</div> : null}
+          {host.kernel ? (
+            <div>
+              {t("health.kernel")} {host.kernel}
+            </div>
+          ) : null}
+          {host.uptime_sec != null ? (
+            <div>
+              {t("health.uptime")} {formatUptime(host.uptime_sec)}
+            </div>
+          ) : null}
+          {host.error ? <div>{host.error}</div> : null}
+        </div>
+      </div>
+    );
+
+    const upgradable = Number(host.upgradable || 0);
+    const cacheAge = host.apt_cache_age_sec;
+    const cacheStale = cacheAge != null && cacheAge > 2 * 86400;
+    const aptTone =
+      host.ok === false
+        ? "bad"
+        : upgradable > 0 || cacheStale
+          ? "warn"
+          : "ok";
+    const pkgs = (host.packages || []).slice(0, 8);
+    aptCard = (
+      <div className={`health-item health-${aptTone}`}>
+        <div className="health-item-top">
+          <span className="health-item-title">{t("health.apt")}</span>
+          <span
+            className={`health-pill ${upgradable > 0 ? "warn" : "ok"} health-pill-sm`}
+          >
+            {upgradable > 0
+              ? `${upgradable} ${t("health.apt_updates")}`
+              : t("health.apt_ok")}
+          </span>
+        </div>
+        <div className="health-item-meta">
+          <div>
+            {cacheStale ? t("health.apt_cache_stale") : t("health.apt_cache")}{" "}
+            {formatCacheAge(cacheAge)}
+          </div>
+          {pkgs.length ? <div>{pkgs.join(", ")}</div> : null}
+        </div>
+      </div>
+    );
+  }
+
   let ndpiCard: ReactNode = null;
   if (ndpi) {
     const ok = !!ndpi.running || (!!ndpi.loaded && ndpi.kernel_ok !== false);
@@ -315,13 +472,16 @@ export function SystemHealthGrid({ health }: Props) {
         </div>
       </div>
       <div className="health-section">
-        <div className="health-section-title">Host</div>
+        <div className="health-section-title">{t("health.host")}</div>
         <div className="health-section-grid">
-          {ndpiCard || (
+          {hostOsCard}
+          {aptCard}
+          {ndpiCard}
+          {!hostOsCard && !aptCard && !ndpiCard ? (
             <p className="hint">
-              {lang() === "en" ? "nDPI: no data" : "nDPI: нет данных"}
+              {lang() === "en" ? "No data" : "Нет данных"}
             </p>
-          )}
+          ) : null}
         </div>
       </div>
       <div className="health-section">
@@ -341,6 +501,139 @@ export function SystemHealthGrid({ health }: Props) {
           {logsCard}
         </div>
       </div>
+      {changelog ? (
+        <Modal
+          id="health-changelog-modal"
+          title={changelog.title}
+          meta={`${t("health.available")} ${changelog.latest}`}
+          cardClass="health-changelog-card"
+          onClose={() => {
+            if (updating) return;
+            setChangelog(null);
+            setUpdateMsg("");
+            setUpdateSteps([]);
+          }}
+          footer={
+            changelog.target ? (
+              <div className="health-update-footer">
+                {updateMsg ? (
+                  <span className="hint" role="status">
+                    {updateMsg}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className={`primary${updating ? " is-saving" : ""}`}
+                  disabled={updating}
+                  onClick={async () => {
+                    if (
+                      !confirm(
+                        `${t("health.update_confirm")} ${changelog.latest}?`,
+                      )
+                    ) {
+                      return;
+                    }
+                    const steps = [
+                      { id: "pull", label: t("health.step_pull"), status: "run" as const },
+                      { id: "apply", label: t("health.step_apply"), status: "pending" as const },
+                      { id: "done", label: t("health.step_done"), status: "pending" as const },
+                    ];
+                    setUpdateSteps(steps);
+                    setUpdating(true);
+                    setUpdateMsg("");
+                    const mark = (
+                      id: string,
+                      status: "pending" | "run" | "done" | "err",
+                    ) =>
+                      setUpdateSteps((prev) =>
+                        prev.map((s) => (s.id === id ? { ...s, status } : s)),
+                      );
+                    const isStack = STACK_TARGETS.has(
+                      String(changelog.target || ""),
+                    );
+                    const versionArg = isStack
+                      ? `${changelog.title} ${changelog.latest}`.trim()
+                      : changelog.latest;
+                    try {
+                      await api("/api/system/update", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          target: changelog.target,
+                          version: versionArg,
+                          phase: "pull",
+                        }),
+                      });
+                      mark("pull", "done");
+                      mark("apply", "run");
+                      try {
+                        await api("/api/system/update", {
+                          method: "POST",
+                          body: JSON.stringify({
+                            target: changelog.target,
+                            version: versionArg,
+                            phase: "apply",
+                          }),
+                        });
+                      } catch (err) {
+                        // tunnel-ops recreate kills the API mid-flight — expected.
+                        if (!isStack) throw err;
+                      }
+                      mark("apply", "done");
+                      mark("done", "done");
+                      setUpdateMsg(t("health.updated"));
+                      if (isStack) {
+                        window.setTimeout(() => {
+                          onUpdated?.();
+                          setChangelog(null);
+                          setUpdateMsg("");
+                          setUpdateSteps([]);
+                        }, 8000);
+                      } else {
+                        onUpdated?.();
+                        setTimeout(() => {
+                          setChangelog(null);
+                          setUpdateMsg("");
+                          setUpdateSteps([]);
+                        }, 900);
+                      }
+                    } catch (err) {
+                      setUpdateSteps((prev) =>
+                        prev.map((s) =>
+                          s.status === "run" ? { ...s, status: "err" } : s,
+                        ),
+                      );
+                      setUpdateMsg(
+                        String(err instanceof Error ? err.message : err),
+                      );
+                    } finally {
+                      setUpdating(false);
+                    }
+                  }}
+                >
+                  {changelog.target === "python"
+                    ? t("health.update_python")
+                    : changelog.target === "react"
+                      ? t("health.update_react")
+                      : t("health.update")}
+                </button>
+              </div>
+            ) : undefined
+          }
+        >
+          <pre className="health-changelog-notes">
+            {changelog.notes || "—"}
+          </pre>
+          {updateSteps.length ? (
+            <ol className="health-update-steps" aria-live="polite">
+              {updateSteps.map((s) => (
+                <li key={s.id} data-status={s.status}>
+                  {s.label}
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </Modal>
+      ) : null}
     </>
   );
 }

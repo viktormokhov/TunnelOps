@@ -15,6 +15,12 @@ from app.config.settings import settings
 CLIENTS_FILE_NAME = "clients.json"
 VPN_IP_HOST_MIN = 1
 VPN_IP_HOST_MAX = 253
+# "10.8.1.0/24" → "10.8.1." (clients_table_sync / reserved .254)
+VPN_SUBNET_PREFIX = (
+    str(ipaddress.ip_network(settings.vpn_subnet, strict=False).network_address)
+    .rsplit(".", 1)[0]
+    + "."
+)
 
 DEFAULT_CLIENTS: dict[str, Any] = {
     "aliases": [],

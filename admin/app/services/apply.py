@@ -218,9 +218,6 @@ def _write_singbox_config(cfg: dict) -> list[str]:
         json.dumps(clean_cfg, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    # Inject may rewrite youtube rules; validate the final on-disk config.
-    # youtube inject disabled — geo-only policy
-    # subprocess.run(["python3", "/opt/sing-box/inject-youtube-spoof.py"], check=False)
     r = subprocess.run(
         [str(sb), "check", "-c", "config.json"],
         cwd=settings.sing_box_dir,

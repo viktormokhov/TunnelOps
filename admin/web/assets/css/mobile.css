@@ -603,15 +603,20 @@ body.nav-open .nav-toggle-bars::after { top: 0; transform: rotate(-45deg); }
     overflow: visible;
   }
   #panel-routing .routing-table,
-  #panel-traffic .traffic-table,
   #panel-exits .domain-routes-table,
-  #panel-exits .exit-servers-table,
   #panel-ip-cidr .ip-cidr-routes-table {
     width: max-content;
     min-width: 100%;
   }
+  #panel-traffic .traffic-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+  }
   #panel-exits .exit-servers-table {
-    table-layout: auto;
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
   }
   .hint,
   .legend,

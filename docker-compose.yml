@@ -136,8 +136,8 @@ services:
       SING_BOX_DIR: /opt/sing-box
       AMNEZIA_CONTAINER: amnezia-awg2
       VPN_CORE_CONTAINER: vpn-core
-      HOST_AGENT_SOCK: /var/run/tunnel-ops-agent.sock
+      HOST_AGENT_SOCK: /var/run/tunnel-ops-agent/agent.sock
     volumes:
       - ./sing-box:/opt/sing-box
-      # Allowlisted host-agent only (no raw docker.sock).
-      - ${TUNNEL_OPS_AGENT_SOCK:-/opt/tunnel-ops-host/agent.sock}:/var/run/tunnel-ops-agent.sock
+      # Allowlisted host-agent only (no raw docker.sock). Mount run/ dir so agent sock recreate survives.
+      - ${TUNNEL_OPS_AGENT_DIR:-/opt/tunnel-ops-host/run}:/var/run/tunnel-ops-agent

@@ -34,6 +34,23 @@ function setGauge(
   apply();
 }
 
+function freezeGauge(
+  arc: SVGPathElement | null,
+  needle: SVGLineElement | null,
+) {
+  /** Зафиксировать текущий кадр анимации в inline — без рывка при снятии is-running. */
+  if (needle) {
+    const t = getComputedStyle(needle).transform;
+    needle.classList.add("is-instant");
+    if (t && t !== "none") needle.style.transform = t;
+  }
+  if (arc) {
+    const dash = getComputedStyle(arc).strokeDasharray;
+    arc.classList.add("is-instant");
+    if (dash) arc.style.strokeDasharray = dash;
+  }
+}
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -44,6 +61,7 @@ export function SpeedtestModal({ open, onClose }: Props) {
   const [exitId, setExitId] = useState("direct");
   const [sizeMb, setSizeMb] = useState(5);
   const [running, setRunning] = useState(false);
+  const [settling, setSettling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [down, setDown] = useState<string>(t("exits.speed_na"));
@@ -115,6 +133,7 @@ export function SpeedtestModal({ open, onClose }: Props) {
     if (!exitId || !routing) return;
     await withBusy(busy, setBusy, async () => {
       resetGauges(false);
+      setSettling(false);
       setRunning(true);
       setStatus(t("exits.speedtest_running"));
       let data: Record<string, unknown> | null = null;
@@ -126,12 +145,15 @@ export function SpeedtestModal({ open, onClose }: Props) {
       } catch {
         data = null;
       }
-      setRunning(false);
       if (!data) {
+        setRunning(false);
+        setSettling(false);
         setStatus(t("common.error"));
         return;
       }
       if (!data.ok) {
+        setRunning(false);
+        setSettling(false);
         setStatus(t("exits.speedtest_fail", { error: String(data.error || "fail") }));
         return;
       }
@@ -142,15 +164,25 @@ export function SpeedtestModal({ open, onClose }: Props) {
       const downRatio = dMb == null ? 0 : Math.min(1, Number(dMb) / 200);
       const upRatio = uMb == null ? 0 : Math.min(1, Number(uMb) / 100);
       const pingRatio = lat == null ? 0 : Math.min(1, Number(lat) / 300);
+      const na = t("exits.speed_na");
+
+      // Freeze animated frame → stop sweep → ease to final values.
+      freezeGauge(arcDown.current, needleDown.current);
+      freezeGauge(arcUp.current, needleUp.current);
+      freezeGauge(arcPing.current, needlePing.current);
+      setSettling(true);
+      setRunning(false);
       requestAnimationFrame(() => {
+        [arcDown, arcUp, arcPing, needleDown, needleUp, needlePing].forEach((ref) => {
+          ref.current?.classList.remove("is-instant");
+        });
         setGauge(arcDown.current, needleDown.current, downRatio, true);
         setGauge(arcUp.current, needleUp.current, upRatio, true);
         setGauge(arcPing.current, needlePing.current, pingRatio, true);
+        setDown(dMb == null ? na : t("exits.speed_mbps", { n: Number(dMb).toFixed(1) }));
+        setUp(uMb == null ? na : t("exits.speed_mbps", { n: Number(uMb).toFixed(1) }));
+        setPing(lat == null ? na : t("exits.speed_ms", { n: Math.round(Number(lat)) }));
       });
-      const na = t("exits.speed_na");
-      setDown(dMb == null ? na : t("exits.speed_mbps", { n: Number(dMb).toFixed(1) }));
-      setUp(uMb == null ? na : t("exits.speed_mbps", { n: Number(uMb).toFixed(1) }));
-      setPing(lat == null ? na : t("exits.speed_ms", { n: Math.round(Number(lat)) }));
 
       const chips: string[] = [];
       const jitter = data.jitter_ms;
@@ -174,7 +206,10 @@ export function SpeedtestModal({ open, onClose }: Props) {
           `<div class="speedtest-chip"><span class="speedtest-chip-label">${t("exits.speed_size")}</span><span class="speedtest-chip-value">${Number(data.size_mb)} MB</span></div>`,
         );
       }
-      setMetaHtml(chips.join(""));
+      window.setTimeout(() => {
+        setMetaHtml(chips.join(""));
+        setSettling(false);
+      }, 220);
       updateTarget(routing, exitId, sizeMb, {
         ping_target: String(data.ping_target || PING_HOST),
         speed_host: String(data.speed_host || SPEED_HOST),
@@ -193,7 +228,9 @@ export function SpeedtestModal({ open, onClose }: Props) {
       aria-labelledby="speedtest-modal-title"
     >
       <div className="modal-backdrop" data-close-speedtest-modal onClick={onClose} />
-      <div className={`modal-card speedtest-card${running ? " is-running" : ""}`}>
+      <div
+        className={`modal-card speedtest-card${running ? " is-running" : ""}${settling ? " is-settling" : ""}`}
+      >
         <header className="modal-header">
           <h3 id="speedtest-modal-title">{t("exits.speedtest")}</h3>
           <button

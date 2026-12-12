@@ -33,7 +33,7 @@ export function SettingsPanel({ onOpenProtocol, protocolsHint }: Props) {
       <div className="panel-title-row">
         <h2 className="panel-title">{t("nav.settings")}</h2>
       </div>
-      <div className="settings-stack">
+      <div className="settings-grid">
         <ProtocolsTile
           protocols={protocols}
           hint={protocolsHint}

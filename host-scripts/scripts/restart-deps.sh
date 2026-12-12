@@ -90,7 +90,7 @@ if [ "$APID" != "0" ] && [ -n "$APID" ] && [ "$BPID" != "0" ]; then
 fi
 
 if [ -x "${HOST_SCRIPTS}/ensure-wg-plain.sh" ]; then
-  log "restart-deps: ensure-wg-plain"
+  log "restart-deps: ensure-wg-plain (+ publish port)"
   bash "${HOST_SCRIPTS}/ensure-wg-plain.sh" >>"$LOG" 2>&1 || log "WARN: ensure-wg-plain failed"
 fi
 

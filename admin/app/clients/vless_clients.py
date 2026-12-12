@@ -465,10 +465,10 @@ def build_policy_rules(
         all_traffic = bool(row.get("all_traffic"))
         if not route and all_traffic:
             route = str(routing.get("default_exit") or rc.pick_exit_id(routing)).strip().lower()
-        if not route or route not in choices:
-            continue
-        outbound = rc.outbound_for_route(route, routing)
-        if all_traffic:
+
+        # Full-tunnel override.
+        if all_traffic and route in choices:
+            outbound = rc.outbound_for_route(route, routing)
             base = {
                 "_admin": True,
                 "_admin_vless": True,
@@ -483,13 +483,21 @@ def build_policy_rules(
             else:
                 rules.append({**base, "action": "route", "outbound": outbound})
             continue
-        if route != "direct" and outbound == default_outbound:
-            continue
-        for matchers in templates:
+
+        # Geo/domain/cidr tunnel policy via auth_user (AWG uses source_ip_cidr).
+        if route in choices:
+            outbound = rc.outbound_for_route(route, routing)
+        else:
+            outbound = default_outbound
+            route = str(routing.get("default_exit") or rc.pick_exit_id(routing)).strip().lower()
+        tunnel_templates = list(templates)
+        if not any("rule_set" in m for m in tunnel_templates):
+            tunnel_templates.append({"rule_set": "geo-blocked"})
+        for matchers in tunnel_templates:
             base = {
                 "_admin": True,
                 "_admin_vless": True,
-                "_admin_client_exit": True,
+                "_admin_vless_tunnel": True,
                 **auth,
                 **matchers,
             }

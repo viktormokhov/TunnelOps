@@ -217,3 +217,52 @@ def test_vless_policy_rules_use_auth_user_not_source_ip(tmp_path: Path):
     vc.apply_policies_from_payload(tmp_path, [{"client_id": cid, "enabled": False}])
     disabled_rules = vc.build_policy_rules(vc.read_clients(tmp_path), routing, cfg)
     assert any(r.get("_admin_disabled") and r.get("auth_user") == [cid] for r in disabled_rules)
+
+
+def test_vless_geo_tunnel_uses_auth_user_and_geo_blocked(tmp_path: Path):
+    vrs.ensure_secrets(tmp_path)
+    pc.write_protocols(
+        tmp_path,
+        {
+            "vless_reality": {
+                "enabled": True,
+                "endpoint_host": "vpn.example.com",
+                "listen_port": 443,
+            }
+        },
+    )
+    created = vc.create_client(tmp_path, "geo")
+    cid = created["client_id"]
+    vc.apply_policies_from_payload(
+        tmp_path,
+        [
+            {
+                "client_id": cid,
+                "enabled": True,
+                "exit": "exit-alpha",
+                "all_traffic": False,
+            }
+        ],
+    )
+    clients = vc.read_clients(tmp_path)
+    routing = {
+        "default_exit": "direct",
+        "custom_exits": [{"id": "exit-alpha", "outbound": "exit-alpha"}],
+        "domain_routes": [],
+        "ip_cidr_routes": [],
+    }
+    cfg = {
+        "inbounds": [],
+        "outbounds": [
+            {"type": "direct", "tag": "direct"},
+            {"type": "wireguard", "tag": "exit-alpha"},
+        ],
+        "route": {"rules": [{"action": "sniff"}], "final": "direct"},
+    }
+    rules = vc.build_policy_rules(clients, routing, cfg)
+    tunnel = [r for r in rules if r.get("_admin_vless_tunnel")]
+    assert tunnel
+    assert all(r.get("auth_user") == [cid] for r in tunnel)
+    assert any(r.get("rule_set") == "geo-blocked" for r in tunnel)
+    assert all(r.get("outbound") == "exit-alpha" for r in tunnel)
+    assert all("source_ip_cidr" not in r for r in tunnel)

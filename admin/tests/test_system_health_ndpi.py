@@ -87,6 +87,47 @@ def test_ndpi_health_missing_module(monkeypatch):
     assert row["update_available"] is True
 
 
+def test_tunnel_ops_upstream_marks_python_and_react(monkeypatch):
+    monkeypatch.setattr(
+        sh,
+        "_github_latest_release",
+        lambda repo: {
+            "python/cpython": {"tag": "3.15.1", "notes": "py notes"},
+            "facebook/react": {"tag": "19.2.1", "notes": "re notes"},
+        }.get(repo, {"tag": None, "notes": None}),
+    )
+    up = sh._tunnel_ops_upstream({"python": "3.15.0", "react": "19.2.0"})
+    assert up["update"] is True
+    assert up["latest"] == "Python 3.15.1 · React 19.2.1"
+    assert "Python 3.15.0 → 3.15.1" in (up["notes"] or "")
+    assert "React 19.2.0 → 19.2.1" in (up["notes"] or "")
+
+    ok = sh._tunnel_ops_upstream({"python": "3.15.1", "react": "19.2.1"})
+    assert ok["update"] is False
+    assert ok["latest"] is None
+
+
+def test_parse_host_apt_lines_upgradable():
+    row = sh.parse_host_apt_lines(
+        [
+            "os=Ubuntu 24.04.1 LTS",
+            "kernel=6.8.0-51-generic",
+            "uptime_sec=3600",
+            "reboot_required=0",
+            "apt_cache_age_sec=7200",
+            "upgradable=2",
+            "packages=curl,openssl",
+            "ok=1",
+        ]
+    )
+    assert row["os"] == "Ubuntu 24.04.1 LTS"
+    assert row["upgradable"] == 2
+    assert row["packages"] == ["curl", "openssl"]
+    assert row["update_available"] is True
+    assert row["ok"] is True
+    assert row["reboot_required"] is False
+
+
 def test_ndpi_health_loaded_ok(monkeypatch):
     monkeypatch.setattr(sh, "_kernel_release", lambda: "7.0.0-44-generic")
     monkeypatch.setattr(sh, "_ndpi_module_loaded", lambda: True)

@@ -74,13 +74,12 @@ export function HealthPanel({ active }: Props) {
       >
         <div className="health-grid" id="system-health-grid" aria-live="polite">
           {loading ? (
-            <div className="health-empty" role="status">
+            <div className="health-empty" role="status" aria-busy="true" aria-label={t("common.loading")}>
               <div className="health-skeleton" aria-hidden="true">
                 <span />
                 <span />
                 <span />
               </div>
-              <p className="hint">{t("common.loading")}</p>
             </div>
           ) : err || !health ? (
             <div className="health-empty" role={err ? "alert" : "status"}>
@@ -95,7 +94,12 @@ export function HealthPanel({ active }: Props) {
               </button>
             </div>
           ) : (
-            <SystemHealthGrid health={health} />
+            <SystemHealthGrid
+              health={health}
+              onUpdated={() => {
+                void dashQ.refetch();
+              }}
+            />
           )}
         </div>
       </div>

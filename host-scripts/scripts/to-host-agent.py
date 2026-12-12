@@ -12,7 +12,8 @@ from pathlib import Path
 
 HOST_DIR = Path(os.environ.get("TUNNEL_OPS_HOST_DIR", "/opt/tunnel-ops-host"))
 SCRIPTS = HOST_DIR / "scripts"
-SOCK = Path(os.environ.get("TUNNEL_OPS_AGENT_SOCK", str(HOST_DIR / "agent.sock")))
+# Sock в отдельном run/ — в tunnel-ops монтируем каталог, не файл (иначе unlink при рестарте агента ломает mount).
+SOCK = Path(os.environ.get("TUNNEL_OPS_AGENT_SOCK", str(HOST_DIR / "run" / "agent.sock")))
 
 SCRIPT_ALLOW = frozenset(
     os.environ.get(
@@ -29,6 +30,9 @@ SCRIPT_ALLOW = frozenset(
                 "ensure-lan-access.sh",
                 "sync-clients-table.sh",
                 "firewall-ufw.sh",
+                "apt-updates-status.sh",
+                "update-component.sh",
+                "exit-vless-traffic.sh",
             ]
         ),
     ).split(",")

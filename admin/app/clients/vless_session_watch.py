@@ -24,7 +24,8 @@ def _clash_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {secret}"} if secret else {}
 
 
-def _fetch_connections() -> list[dict[str, Any]]:
+def fetch_connections() -> list[dict[str, Any]]:
+    """Активные коннекты Clash Meta API (пустой список если API недоступен)."""
     base = (settings.clash_api_url or "").rstrip("/")
     if not base:
         return []
@@ -59,7 +60,7 @@ def enforce_once(admin_dir: Path) -> list[str]:
     limits = vc.session_limits(admin_dir)
     if not limits or all(v <= 0 for v in limits.values()):
         return []
-    conns = _fetch_connections()
+    conns = fetch_connections()
     if not conns:
         return []
     # Skip if no connection exposes user (can't enforce safely).

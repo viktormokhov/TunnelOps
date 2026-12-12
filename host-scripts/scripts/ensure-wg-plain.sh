@@ -142,12 +142,16 @@ ns wg show "$IFACE"
 ns ip -d link show "$IFACE" | head -6
 ss -ulnp | grep -E ":${PORT}|:997" || true
 
-# Publish UDP 995 into vpn-core bridge IP (docker does not map this port).
-CIP="$(docker inspect -f '{{(index .NetworkSettings.Networks "bridge").IPAddress}}' "$CORE")"
-if [[ -n "$CIP" ]]; then
-  iptables -t nat -C DOCKER ! -i docker0 -p udp -m udp --dport "$PORT" -j DNAT --to-destination "${CIP}:${PORT}" 2>/dev/null \
-    || iptables -t nat -A DOCKER ! -i docker0 -p udp -m udp --dport "$PORT" -j DNAT --to-destination "${CIP}:${PORT}"
-  # ACCEPT must sit ABOVE the catch-all DROP for docker0
-  iptables -D DOCKER -d "${CIP}/32" ! -i docker0 -o docker0 -p udp -m udp --dport "$PORT" -j ACCEPT 2>/dev/null || true
-  iptables -I DOCKER 1 -d "${CIP}/32" ! -i docker0 -o docker0 -p udp -m udp --dport "$PORT" -j ACCEPT
+# Publish UDP listen port into vpn-core bridge IP (docker does not map this port).
+PUBLISH="${TUNNEL_OPS_HOST_DIR:-/opt/tunnel-ops-host}/scripts/publish-wg-plain-port.sh"
+if [[ -x "$PUBLISH" ]]; then
+  bash "$PUBLISH" || echo "WARN: publish-wg-plain-port failed" >&2
+else
+  CIP="$(docker inspect -f '{{(index .NetworkSettings.Networks "bridge").IPAddress}}' "$CORE")"
+  if [[ -n "$CIP" ]]; then
+    iptables -t nat -C DOCKER ! -i docker0 -p udp -m udp --dport "$PORT" -j DNAT --to-destination "${CIP}:${PORT}" 2>/dev/null \
+      || iptables -t nat -A DOCKER ! -i docker0 -p udp -m udp --dport "$PORT" -j DNAT --to-destination "${CIP}:${PORT}"
+    iptables -D DOCKER -d "${CIP}/32" ! -i docker0 -o docker0 -p udp -m udp --dport "$PORT" -j ACCEPT 2>/dev/null || true
+    iptables -I DOCKER 1 -d "${CIP}/32" ! -i docker0 -o docker0 -p udp -m udp --dport "$PORT" -j ACCEPT
+  fi
 fi

@@ -15,7 +15,7 @@ LineCb = Callable[[str], None]
 def agent_sock() -> Path | None:
     raw = (getattr(settings, "host_agent_sock", None) or "").strip()
     if not raw:
-        raw = os.environ.get("HOST_AGENT_SOCK", "/var/run/tunnel-ops-agent.sock").strip()
+        raw = os.environ.get("HOST_AGENT_SOCK", "/var/run/tunnel-ops-agent/agent.sock").strip()
     if not raw or raw in ("0", "off", "false"):
         return None
     path = Path(raw)
