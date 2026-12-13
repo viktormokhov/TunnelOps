@@ -1,0 +1,97 @@
+# Базовый AdGuard для TunnelOPS. Скопировать:
+#   cp adguard/conf/AdGuardHome.yaml.example adguard/conf/AdGuardHome.yaml
+# IP должны совпасть с .env (ADGUARD_REAL, VPN_*). Дожать: patch-adguard-config.py
+# UI: admin / changeme — сменить после первого входа.
+http:
+  address: 172.30.0.53:3000
+  session_ttl: 720h
+users:
+  - name: admin
+    password: $2y$05$we5ldLfmMpkhAPqr08cGu.C5gmbJARuxHE4Y0fOcGDbSCALQ/mkoa
+auth_attempts: 5
+block_auth_min: 15
+language: ru
+theme: auto
+dns:
+  bind_hosts:
+    - 172.30.0.53
+  port: 53
+  upstream_dns:
+    - tls://1.1.1.1
+    - tls://1.0.0.1
+    - tls://9.9.9.9
+  bootstrap_dns:
+    - 1.1.1.1
+    - 9.9.9.9
+  fallback_dns:
+    - tls://8.8.8.8
+    - tls://8.8.4.4
+  upstream_mode: parallel
+  allowed_clients:
+    - 10.8.1.0/24
+    - 172.30.0.0/24
+    - 127.0.0.0/8
+  private_networks:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - ::1/128
+    - fe80::/10
+    - fc00::/7
+  cache_size: 8388608
+  cache_optimistic: true
+  anonymize_client_ip: true
+  serve_plain_dns: true
+querylog:
+  enabled: true
+  interval: 7d
+  size_memory: 1000
+statistics:
+  enabled: true
+  interval: 24h
+filters:
+  - enabled: true
+    url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
+    name: AdGuard DNS filter
+    id: 1
+  - enabled: true
+    url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt
+    name: AdAway Default Blocklist
+    id: 2
+  - enabled: true
+    url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_15.txt
+    name: AdGuard Tracking Protection
+    id: 15
+whitelist_filters: []
+user_rules:
+  - '@@||localhost^'
+  - '@@||local^'
+dhcp:
+  enabled: false
+filtering:
+  filtering_enabled: true
+  protection_enabled: true
+  safebrowsing_enabled: true
+  rewrites_enabled: true
+  rewrites:
+    - domain: dns.vpn
+      answer: 10.8.1.252
+      enabled: true
+    - domain: admin.vpn
+      answer: 10.8.1.254
+      enabled: true
+  blocked_services:
+    schedule:
+      time_zone: UTC
+    ids: []
+clients:
+  persistent: []
+log:
+  enabled: true
+  max_age: 7
+  max_backups: 3
+  compress: true
+  local_time: true
+schema_version: 35

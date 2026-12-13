@@ -1,0 +1,8 @@
+{
+  "default_exit": "",
+  "fail_closed": true,
+  "domain_routes": [],
+  "ip_cidr_routes": [],
+  "custom_exits": [],
+  "exit_colors": {}
+}
