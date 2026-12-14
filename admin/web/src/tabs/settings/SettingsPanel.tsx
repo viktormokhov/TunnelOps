@@ -6,6 +6,7 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 import { useShell, type ProtocolsMap } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
+import { confirmDialog } from "../../ui/confirmDialog";
 import {
   PROTOCOL_META,
   PROTOCOL_ORDER,
@@ -428,7 +429,7 @@ function BackupTile() {
         setStatus(t("backup.choose_file"));
         return;
       }
-      if (!window.confirm(t("backup.confirm"))) return;
+      if (!(await confirmDialog(t("backup.confirm"), { danger: true }))) return;
       setStatus(t("backup.restoring"));
       try {
         const text = await file.text();

@@ -2,6 +2,103 @@ from app.exits import exit_tunnel as et
 from app.routing import routing_config as rc
 
 
+def test_read_conf_obfuscation_parses_hpk(monkeypatch):
+    conf = "\n".join(
+        [
+            "[Interface]",
+            "PrivateKey = x",
+            "HeaderProtectionKey = abcDEF123=",
+            "S4 = 12",
+            "Jc = 4",
+            "",
+            "[Peer]",
+            "PublicKey = y",
+            "S4 = 99",
+            "",
+        ]
+    )
+
+    class Fake:
+        returncode = 0
+        stdout = conf
+        stderr = ""
+
+    monkeypatch.setattr(et, "_docker_exec", lambda *a, **k: Fake())
+    obf = et.read_conf_obfuscation("awg-exit")
+    assert obf["HeaderProtectionKey"] == "abcDEF123="
+    assert obf["S4"] == "12"
+    assert obf["Jc"] == "4"
+    assert "PublicKey" not in obf
+
+
+def test_normalize_obfuscation_live_fills_hpk_gap():
+    live = {"Jc": "4", "S4": "12", "HeaderProtectionKey": "liveHpk="}
+    routed = {"Jc": "4", "S4": "12"}
+    healed = et.normalize_obfuscation(routed, base=live)
+    assert healed["HeaderProtectionKey"] == "liveHpk="
+    assert healed["S4"] == "12"
+
+
+def test_generate_obfuscation_complete():
+    obf = et.generate_obfuscation(with_hpk=True)
+    for key in et.OBFUSCATION_KEYS:
+        assert key in obf and str(obf[key]).strip()
+    assert "HeaderProtectionKey" in obf
+    assert len(obf["HeaderProtectionKey"]) >= 40
+    assert "-" in obf["H1"]
+
+
+def test_normalize_tunnel_keeps_custom_obfuscation_only():
+    custom = et.generate_obfuscation(with_hpk=True)
+    custom["Jc"] = "9"
+    tun = et.normalize_tunnel(
+        {
+            "endpoint": "1.2.3.4:51820",
+            "peer_public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "private_key": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
+            "address": "10.77.1.2/32",
+            "obfuscation": custom,
+        }
+    )
+    assert tun is not None
+    assert tun["obfuscation"]["Jc"] == "9"
+    assert tun["obfuscation"]["HeaderProtectionKey"] == custom["HeaderProtectionKey"]
+
+
+def test_normalize_tunnel_without_obfuscation_is_empty():
+    tun = et.normalize_tunnel(
+        {
+            "endpoint": "1.2.3.4:51820",
+            "peer_public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "address": "10.77.1.2/32",
+        }
+    )
+    assert tun is not None
+    assert tun["obfuscation"] == {}
+
+
+def test_merge_tunnel_obfuscation_partial():
+    base = {
+        "endpoint": "1.2.3.4:51820",
+        "peer_public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "private_key": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
+        "address": "10.77.1.2/32",
+        "obfuscation": et.generate_obfuscation(with_hpk=True),
+    }
+    merged = et.merge_tunnel({"obfuscation": {"Jc": "7"}}, base)
+    assert merged is not None
+    assert merged["obfuscation"]["Jc"] == "7"
+    assert merged["obfuscation"]["H1"] == base["obfuscation"]["H1"]
+
+
+def test_require_awg_obfuscation_rejects_incomplete():
+    try:
+        et.require_awg_obfuscation({"Jc": "4"})
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "incomplete" in str(exc)
+
+
 def test_endpoint_host_port():
     assert et.endpoint_host_port("1.2.3.4:4568") == ("1.2.3.4", 4568)
     assert et.endpoint_host_port("[2001:db8::1]:443") == ("2001:db8::1", 443)

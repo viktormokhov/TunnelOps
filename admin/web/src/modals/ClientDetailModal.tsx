@@ -1,6 +1,6 @@
 /** Карточка клиента: алиас, выход, доступ и переходы к политикам. */
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { api } from "../api";
 import { t } from "../i18n";
@@ -216,19 +216,34 @@ export function ClientDetailModal({
   );
   const adminIps = new Set(policy.admin_ips || []);
   const myLan = lans.find((l) => l.gateway === vpnIp);
-  const accessLan = lans.find((l) => (l.allow || []).includes(vpnIp));
+  const accessLans = lans.filter((l) => (l.allow || []).includes(vpnIp));
   const [behindCidr, setBehindCidr] = useState(myLan?.cidr || "");
-  const [lanGateway, setLanGateway] = useState(accessLan?.gateway || "");
   const [lanPending, setLanPending] = useState(false);
+  const [openSlots, setOpenSlots] = useState(0);
+  const lanBusy = useRef(false);
   const lanOn = lanAllow.has(vpnIp);
-  const showLanGateway = lanOn || lanPending;
+  const showLanGateways = lanOn || lanPending;
   const canAnnounceLan = icon === "server" || icon === "router";
   const gatewayChoices = lans.filter((l) => l.gateway && l.cidr && l.gateway !== vpnIp);
+  const savedGateways = accessLans.map((l) => l.gateway || "").filter(Boolean);
+  const gatewayRows = showLanGateways
+    ? savedGateways.length || openSlots
+      ? [...savedGateways, ...Array.from({ length: Math.max(0, openSlots) }, () => "")]
+      : [""]
+    : [];
+  const unusedGateways = gatewayChoices.filter((l) => !savedGateways.includes(l.gateway || ""));
 
   const choices = snap.route_choices || routing?.route_choices || [];
   const defaultId = snap.default_exit || routing?.default_exit || "";
   const defaultExit = exitInfo(snap, routing, defaultId);
   const defaultLabel = defaultId ? defaultExit.label : "default";
+  // Пункт «Default · …» уже покрывает default_exit — не дублировать ту же ноду ниже.
+  const exitOptions = choices.filter((c) => {
+    const id = String(c.id || "").trim().toLowerCase();
+    if (!id) return false;
+    if (defaultId && id === String(defaultId).trim().toLowerCase()) return false;
+    return true;
+  });
   const selectedExitInfo = selectedExit
     ? exitInfo(snap, routing, selectedExit)
     : defaultExit;
@@ -267,51 +282,118 @@ export function ClientDetailModal({
     patchSnap(patch);
     const nextLans = data.policy?.lans || data.lan_access?.lans || [];
     const nextMine = nextLans.find((l) => l.gateway === vpnIp);
-    const nextAccess = nextLans.find((l) => (l.allow || []).includes(vpnIp));
     setBehindCidr(nextMine?.cidr || "");
-    setLanGateway(nextAccess?.gateway || "");
   };
 
-  const toggleAccess = async (kind: "lan-access" | "admin-access", enabled: boolean) => {
+  const optimisticLan = (
+    ops: { enabled: boolean; gateway?: string }[],
+  ) => {
+    const base = snap.access_policy || {};
+    let nextLans = (base.lans || lans).map((lan) => ({
+      ...lan,
+      allow: [...(lan.allow || [])],
+    }));
+    for (const op of ops) {
+      const gw = op.gateway || "";
+      nextLans = nextLans.map((lan) => {
+        const allow = new Set(lan.allow || []);
+        if (!op.enabled) {
+          if (!gw || lan.gateway === gw) allow.delete(vpnIp);
+        } else if (gw && lan.gateway === gw) {
+          allow.add(vpnIp);
+        }
+        return { ...lan, allow: [...allow] };
+      });
+    }
+    const allowAll = [...new Set(nextLans.flatMap((l) => l.allow || []))];
+    applyPolicyPatch({
+      policy: {
+        ...base,
+        lans: nextLans,
+        lan_allow: allowAll,
+        lan_cidr: nextLans[0]?.cidr || base.lan_cidr,
+      },
+    });
+  };
+
+  const toggleAccess = async (
+    kind: "lan-access" | "admin-access",
+    enabled: boolean,
+    gateway?: string,
+  ) => {
     if (!vpnIp) return;
+    if (kind === "lan-access" && lanBusy.current) return;
     try {
       const body: Record<string, unknown> = { enabled };
       if (kind === "lan-access") {
-        if (enabled && !lanGateway) {
-          setLanPending(true);
-          return;
+        let gw = gateway || "";
+        if (enabled && !gw) {
+          if (gatewayChoices.length === 1) gw = gatewayChoices[0].gateway || "";
+          else {
+            setLanPending(true);
+            setOpenSlots(0);
+            return;
+          }
         }
-        if (!enabled) setLanPending(false);
-        if (lanGateway) body.gateway = lanGateway;
+        if (!enabled && !gw) {
+          setLanPending(false);
+          setOpenSlots(0);
+        }
+        if (gw) body.gateway = gw;
+        lanBusy.current = true;
+        optimisticLan([{ enabled, gateway: gw || undefined }]);
+        if (enabled) {
+          setLanPending(false);
+          if (gateway) setOpenSlots((n) => Math.max(0, n - 1));
+        }
       }
       const data = (await api(`/api/clients/${encodeURIComponent(vpnIp)}/${kind}`, {
         method: "POST",
         body: JSON.stringify(body),
       })) as { policy?: AccessPolicy; lan_access?: ClientsSnapshot["lan_access"] } | null;
       applyPolicyPatch(data);
-      if (kind === "lan-access" && enabled) setLanPending(false);
       const key = kind === "lan-access" ? "lan" : "admin";
       onStatus(t(`clients.${key}_${enabled ? "on" : "off"}`));
     } catch (err) {
       showError(String(err instanceof Error ? err.message : err));
+    } finally {
+      if (kind === "lan-access") lanBusy.current = false;
     }
   };
 
-  const onLanGatewayChange = async (next: string) => {
-    setLanGateway(next);
-    if (!vpnIp || !next) return;
-    if (!lanOn && !lanPending) return;
-    try {
-      const data = (await api(`/api/clients/${encodeURIComponent(vpnIp)}/lan-access`, {
-        method: "POST",
-        body: JSON.stringify({ enabled: true, gateway: next }),
-      })) as { policy?: AccessPolicy; lan_access?: ClientsSnapshot["lan_access"] } | null;
-      applyPolicyPatch(data);
-      setLanPending(false);
-      onStatus(t("clients.lan_on"));
-    } catch (err) {
-      showError(String(err instanceof Error ? err.message : err));
-    }
+  const onLanGatewayPick = (prev: string, next: string) => {
+    if (!vpnIp || prev === next || lanBusy.current) return;
+    void (async () => {
+      lanBusy.current = true;
+      try {
+        const ops: { enabled: boolean; gateway?: string }[] = [];
+        if (prev) ops.push({ enabled: false, gateway: prev });
+        if (next) ops.push({ enabled: true, gateway: next });
+        if (ops.length) optimisticLan(ops);
+        if (next) {
+          setLanPending(false);
+          setOpenSlots((n) => Math.max(0, n - (prev ? 0 : 1)));
+        }
+        if (prev) {
+          await api(`/api/clients/${encodeURIComponent(vpnIp)}/lan-access`, {
+            method: "POST",
+            body: JSON.stringify({ enabled: false, gateway: prev }),
+          });
+        }
+        if (next) {
+          const data = (await api(`/api/clients/${encodeURIComponent(vpnIp)}/lan-access`, {
+            method: "POST",
+            body: JSON.stringify({ enabled: true, gateway: next }),
+          })) as { policy?: AccessPolicy; lan_access?: ClientsSnapshot["lan_access"] } | null;
+          applyPolicyPatch(data);
+          onStatus(t("clients.lan_on"));
+        }
+      } catch (err) {
+        showError(String(err instanceof Error ? err.message : err));
+      } finally {
+        lanBusy.current = false;
+      }
+    })();
   };
 
   const saveBehindCidr = async () => {
@@ -425,9 +507,11 @@ export function ClientDetailModal({
   ) : (
     <div className="cd-meta-line">
       <span className="cd-meta-ip">{vpnIp}</span>
-      {lanFeature && lanAllow.has(vpnIp) ? (
+      {lanFeature && lanOn ? (
         <span className="cd-lan-desc">
-          {accessLan?.cidr || myLan?.cidr || t("clients.lan_access_short")}
+          {accessLans.map((l) => l.cidr).filter(Boolean).join(" · ") ||
+            myLan?.cidr ||
+            t("clients.lan_access_short")}
         </span>
       ) : null}
     </div>
@@ -493,7 +577,7 @@ export function ClientDetailModal({
                   onChange={(e) => setSelectedExit(e.target.value)}
                 >
                   <option value="">{`${t("common.default")} · ${defaultLabel}`}</option>
-                  {choices.map((c) => (
+                  {exitOptions.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.label || c.id}
                     </option>
@@ -517,31 +601,60 @@ export function ClientDetailModal({
           {!isVless && lanFeature && vpnIp ? (
             <>
               <Toggle
-                checked={lanOn || lanPending}
+                checked={showLanGateways}
                 label={t("clients.lan_access")}
                 onChange={(on) => void toggleAccess("lan-access", on)}
               />
-              {showLanGateway ? (
-                <div className="ui-field" style={{ marginTop: "0.45rem" }}>
-                  <span className="ui-field-label">{t("clients.lan_gateway")}</span>
-                  <select
-                    className="ui-select"
-                    value={lanGateway}
-                    onChange={(e) => void onLanGatewayChange(e.target.value)}
-                  >
-                    <option value="">{t("clients.lan_gateway_pick")}</option>
-                    {gatewayChoices.map((l) => (
-                      <option key={l.gateway} value={l.gateway}>
-                        {peerLabel(l.gateway || "")} · {l.cidr}
-                      </option>
-                    ))}
-                    {accessLan?.gateway &&
-                    !gatewayChoices.some((l) => l.gateway === accessLan.gateway) ? (
-                      <option value={accessLan.gateway}>
-                        {peerLabel(accessLan.gateway)} · {accessLan.cidr}
-                      </option>
-                    ) : null}
-                  </select>
+              {showLanGateways ? (
+                <div className="cd-lan-gateways">
+                  {gatewayRows.map((gw, idx) => {
+                    const options = gatewayChoices.filter(
+                      (l) => l.gateway === gw || !savedGateways.includes(l.gateway || ""),
+                    );
+                    const showRemove = Boolean(gw) || gatewayRows.length > 1;
+                    return (
+                      <div className="cd-lan-gateway-row" key={gw || `new-${idx}`}>
+                        <select
+                          className="ui-select cd-exit-select"
+                          value={gw}
+                          aria-label={t("clients.lan_gateway")}
+                          onChange={(e) => onLanGatewayPick(gw, e.target.value)}
+                        >
+                          <option value="">{t("clients.lan_gateway_pick")}</option>
+                          {options.map((l) => (
+                            <option key={l.gateway} value={l.gateway}>
+                              {peerLabel(l.gateway || "")} · {l.cidr}
+                            </option>
+                          ))}
+                        </select>
+                        {showRemove ? (
+                          <button
+                            type="button"
+                            className="cd-lan-gw-x"
+                            title={t("clients.lan_gateway_remove")}
+                            aria-label={t("clients.lan_gateway_remove")}
+                            onClick={() => {
+                              if (gw) void toggleAccess("lan-access", false, gw);
+                              else setOpenSlots((n) => Math.max(0, n - 1));
+                            }}
+                          >
+                            ×
+                          </button>
+                        ) : (
+                          <span className="cd-lan-gw-x-spacer" aria-hidden="true" />
+                        )}
+                      </div>
+                    );
+                  })}
+                  {unusedGateways.length > openSlots ? (
+                    <button
+                      type="button"
+                      className="cd-lan-gw-add"
+                      onClick={() => setOpenSlots((n) => n + 1)}
+                    >
+                      + {t("clients.lan_gateway_add")}
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </>
@@ -575,7 +688,6 @@ export function ClientDetailModal({
           </section>
         ) : null}
         <section className="client-detail-section">
-          <h4 className="client-detail-section-title">{t("common.manage")}</h4>
           <div className="client-detail-nav" id="client-detail-actions">
             <NavGroup title={t("common.policy")}>
               <NavItem

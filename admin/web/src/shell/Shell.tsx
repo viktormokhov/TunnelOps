@@ -41,6 +41,7 @@ import { MobileTabBar } from "./MobileTabBar";
 import { isMobileMoreTab } from "./mobileNav";
 import { MoreSheet } from "./MoreSheet";
 import { NAV_GROUPS } from "./navItems";
+import { ConfirmDialogHost } from "../ui/confirmDialog";
 import {
   ShellContext,
   type ProtocolsMap,
@@ -647,6 +648,7 @@ export function Shell() {
         onInProgress={setExitJobBusy}
       />
       <SpeedtestModal open={speedtestOpen} onClose={() => setSpeedtestOpen(false)} />
+      <ConfirmDialogHost />
     </ShellContext.Provider>
   );
 }

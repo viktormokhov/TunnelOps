@@ -167,6 +167,53 @@ def get_exit_connection(exit_id: str) -> dict:
     }
 
 
+def _push_remote_awg_conf(exit_id: str, obfuscation: dict, sec: dict) -> str:
+    """Перезаписать awg-exit.conf на remote при смене obfuscation."""
+    from app.config.settings import settings
+    from app.exits import exit_remote_conf as erc
+    from app.exits import exit_subnet as esub
+    from app.exits.exit_provision_remote import (
+        CLIENT_SUBNET,
+        remote_configure_exit,
+        ssh_connect_from_secrets,
+    )
+
+    if not sec.get("exit_private_key") or not sec.get("enter_public_key"):
+        return "exit remote: skip (no exit keys)"
+    if not sec.get("ssh_host"):
+        return "exit remote: skip (no ssh)"
+    try:
+        n = int(sec["subnet_n"])
+        listen_port = int(sec["listen_port"])
+    except (KeyError, TypeError, ValueError):
+        return "exit remote: skip (no subnet/port)"
+    conf = erc.render_exit_server_conf(
+        private_key=str(sec["exit_private_key"]),
+        address=esub.exit_address(n),
+        listen_port=listen_port,
+        peer_public_key=str(sec["enter_public_key"]),
+        peer_allowed_ips=f"10.77.{n}.2/32, {CLIENT_SUBNET}",
+        obfuscation=obfuscation,
+    )
+    logs: list[str] = []
+    client = ssh_connect_from_secrets(sec)
+    try:
+        remote_configure_exit(
+            client=client,
+            exit_id=exit_id,
+            image=settings.exit_awg_image,
+            conf_text=conf,
+            listen_port=listen_port,
+            log=logs.append,
+        )
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+    return "exit remote: obfuscation synced"
+
+
 def update_exit_connection(exit_id: str, body: dict) -> dict:
     """Обновить AWG tunnel и/или SSH secrets; применить conf при смене туннеля."""
     from app.exits import exit_secrets as es
@@ -189,6 +236,8 @@ def update_exit_connection(exit_id: str, body: dict) -> dict:
     proto = str(row.get("protocol") or "awg").lower()
     steps: list[str] = []
     previous_exits = list(customs)
+    obf_changed = False
+    merged_obf: dict = {}
 
     tun_in = payload.get("tunnel")
     if isinstance(tun_in, dict) and proto in {"awg", "wireguard"}:
@@ -199,9 +248,23 @@ def update_exit_connection(exit_id: str, body: dict) -> dict:
             base["private_key"] = sec["enter_private_key"]
         if not base.get("peer_public_key") and sec.get("exit_public_key"):
             base["peer_public_key"] = sec["exit_public_key"]
+        if proto == "awg" and isinstance(tun_in.get("obfuscation"), dict):
+            tun_in = dict(tun_in)
+            tun_in["obfuscation"] = et.require_awg_obfuscation(tun_in.get("obfuscation"))
         merged = et.merge_tunnel(tun_in, base)
         if not merged:
             raise ValueError("invalid tunnel (need endpoint + peer_public_key)")
+        if proto == "awg":
+            merged_obf = et.require_awg_obfuscation(merged.get("obfuscation"))
+            merged = dict(merged)
+            merged["obfuscation"] = merged_obf
+            prev_obf = et.normalize_obfuscation(
+                prev_tun.get("obfuscation") if isinstance(prev_tun, dict) else None,
+            )
+            obf_changed = prev_obf != merged_obf
+        elif proto in {"wireguard", "wg"}:
+            merged = dict(merged)
+            merged["obfuscation"] = {}
         priv = str(tun_in.get("private_key") or "").strip()
         if priv and priv != et.MASKED_KEY:
             es.merge_secrets(_common.ADMIN_DIR, eid, {"enter_private_key": priv})
@@ -215,6 +278,8 @@ def update_exit_connection(exit_id: str, body: dict) -> dict:
         peer = str(merged.get("peer_public_key") or "").strip()
         if peer:
             es.merge_secrets(_common.ADMIN_DIR, eid, {"exit_public_key": peer})
+        if obf_changed:
+            es.merge_secrets(_common.ADMIN_DIR, eid, {"obfuscation": merged_obf})
         row["tunnel"] = merged
         customs[idx] = row
         routing = dict(routing)
@@ -228,6 +293,12 @@ def update_exit_connection(exit_id: str, body: dict) -> dict:
                 admin_dir=_common.ADMIN_DIR,
             )
         )
+        if obf_changed:
+            sec = es.load_secrets(_common.ADMIN_DIR, eid) or {}
+            try:
+                steps.append(_push_remote_awg_conf(eid, merged_obf, sec))
+            except Exception as exc:  # noqa: BLE001 — показать в steps, enter уже обновлён
+                steps.append(f"exit remote: failed ({exc})")
 
     ssh_in = payload.get("ssh")
     if isinstance(ssh_in, dict):

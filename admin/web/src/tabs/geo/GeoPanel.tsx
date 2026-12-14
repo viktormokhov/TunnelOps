@@ -399,9 +399,13 @@ export function GeoPanel({ active }: Props) {
           <span className="geo-dpi-copy">
             <strong>{t("domains.dpi_title")}</strong>
             <span>
-              {dpiMode === "off" || !(dpiBypass.domains || []).length
-                ? t("domains.dpi_off")
-                : `${t("domains.dpi_active")} · ${(dpiBypass.domains || []).length}`}
+              {dpiMode === "off"
+                ? t("domains.dpi_status_off")
+                : (dpiBypass.domains || []).length
+                  ? t("domains.dpi_status_on", {
+                      n: (dpiBypass.domains || []).length,
+                    })
+                  : t("domains.dpi_status_empty")}
             </span>
           </span>
         </button>

@@ -69,3 +69,8 @@ async def routing_tunnel_generate_key(_: None = Depends(require_auth)):
     except RuntimeError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"ok": True, **keys}
+
+
+@router.post("/routing/tunnels/generate-obfuscation")
+async def routing_tunnel_generate_obfuscation(_: None = Depends(require_auth)):
+    return {"ok": True, **services.generate_tunnel_obfuscation()}

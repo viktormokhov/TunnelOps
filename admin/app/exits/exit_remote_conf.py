@@ -1,6 +1,8 @@
 
 from typing import Any
 
+from app.exits.exit_tunnel import OBFUSCATION_KEYS
+
 
 def render_exit_server_conf(
     *,
@@ -19,9 +21,12 @@ def render_exit_server_conf(
         f"ListenPort = {listen_port}",
         "Table = off",
     ]
-    for key in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4"):
+    for key in OBFUSCATION_KEYS:
         if key in obfuscation:
             lines.append(f"{key} = {obfuscation[key]}")
+    hpk = str(obfuscation.get("HeaderProtectionKey") or "").strip()
+    if hpk:
+        lines.append(f"HeaderProtectionKey = {hpk}")
     lines.extend(
         [
             "",

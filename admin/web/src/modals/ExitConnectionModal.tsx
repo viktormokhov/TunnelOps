@@ -1,4 +1,4 @@
-/** Правка ключей туннеля / SSH для exit-ноды. */
+/** Правка ключей туннеля / SSH / obfuscation для exit-ноды. */
 
 import { useEffect, useState } from "react";
 
@@ -7,6 +7,13 @@ import { t } from "../i18n";
 import type { ExitRow } from "../routing/types";
 import { Modal } from "../ui/Modal";
 import { withBusy } from "../ui/busy";
+import {
+  EMPTY_OBFUSCATION,
+  ExitObfuscationFields,
+  obfuscationFromApi,
+  obfuscationPayload,
+  type ObfuscationValues,
+} from "./ExitObfuscationFields";
 
 type Props = {
   open: boolean;
@@ -14,6 +21,8 @@ type Props = {
   onClose: () => void;
   onSaved: () => void;
 };
+
+type TabId = "tunnel" | "obf" | "ssh";
 
 export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
   const [endpoint, setEndpoint] = useState("");
@@ -26,17 +35,22 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
   const [sshKey, setSshKey] = useState("");
   const [hasPriv, setHasPriv] = useState(false);
   const [hasSsh, setHasSsh] = useState(false);
+  const [obfuscation, setObfuscation] = useState<ObfuscationValues>(EMPTY_OBFUSCATION);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<TabId>("tunnel");
 
   const proto = String(exit?.protocol || "awg").toLowerCase();
   const isAwg = proto === "awg" || proto === "wireguard";
+  const showObf = proto === "awg";
 
   useEffect(() => {
     if (!open || !exit) return;
     setError("");
     setPrivKey("");
     setSshKey("");
+    setObfuscation(EMPTY_OBFUSCATION);
+    setTab(isAwg ? "tunnel" : "ssh");
     void (async () => {
       try {
         const data = (await api(
@@ -47,6 +61,7 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
             peer_public_key?: string;
             private_key?: string;
             address?: string;
+            obfuscation?: Record<string, string>;
           } | null;
           ssh?: {
             ssh_host?: string;
@@ -61,6 +76,7 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
         setPeerPub(String(tun.peer_public_key || ""));
         setAddress(String(tun.address || "10.77.0.2/32"));
         setHasPriv(Boolean(data?.has_private_key || tun.private_key));
+        setObfuscation(obfuscationFromApi(tun.obfuscation));
         const ssh = data?.ssh || {};
         setSshHost(String(ssh.ssh_host || ""));
         setSshPort(String(ssh.ssh_port || 22));
@@ -70,7 +86,7 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
         setError(String(err instanceof Error ? err.message : err));
       }
     })();
-  }, [open, exit]);
+  }, [open, exit, isAwg]);
 
   if (!open || !exit) return null;
 
@@ -94,12 +110,23 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
       setError("");
       const body: Record<string, unknown> = {};
       if (isAwg) {
-        const tunnel: Record<string, string> = {
+        const tunnel: Record<string, unknown> = {
           endpoint: endpoint.trim(),
           peer_public_key: peerPub.trim(),
           address: address.trim() || "10.77.0.2/32",
         };
         if (privKey.trim()) tunnel.private_key = privKey.trim();
+        if (showObf) {
+          const obf = obfuscationPayload(obfuscation);
+          if (!obf.Jc || !obf.H1) {
+            setTab("obf");
+            setError(t("exit.obfuscation_need"));
+            return;
+          }
+          tunnel.obfuscation = obf;
+        } else {
+          tunnel.obfuscation = {};
+        }
         body.tunnel = tunnel;
       }
       body.ssh = {
@@ -120,6 +147,12 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
       }
     });
   };
+
+  const tabs: { id: TabId; label: string; show: boolean }[] = [
+    { id: "tunnel", label: t("exit.tunnel_keys"), show: isAwg },
+    { id: "obf", label: t("exit.obfuscation"), show: showObf },
+    { id: "ssh", label: t("exit.ssh_access"), show: true },
+  ];
 
   return (
     <Modal
@@ -144,20 +177,47 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
       }
     >
       <div className="modal-body exit-conn-body">
-        {isAwg ? (
-          <fieldset className="exit-conn-fieldset">
-            <legend>{t("exit.tunnel_keys")}</legend>
+        <div className="exit-conn-tabs" role="tablist" aria-label={t("exit.connection_title")}>
+          {tabs
+            .filter((item) => item.show)
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className={`exit-conn-tab${tab === item.id ? " is-active" : ""}`}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+        </div>
+
+        <div className="exit-conn-pane" role="tabpanel">
+          {tab === "tunnel" && isAwg ? (
             <div className="exit-conn-fields">
-              <label className="ui-field">
-                <span className="ui-field-label">{t("common.endpoint")}</span>
-                <input
-                  value={endpoint}
-                  onChange={(e) => setEndpoint(e.target.value)}
-                  placeholder="1.2.3.4:51820"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
+              <div className="exit-conn-grid-2">
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("common.endpoint")}</span>
+                  <input
+                    value={endpoint}
+                    onChange={(e) => setEndpoint(e.target.value)}
+                    placeholder="1.2.3.4:51820"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("exits.address")}</span>
+                  <input
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+              </div>
               <label className="ui-field">
                 <span className="ui-field-label">{t("exits.pub")}</span>
                 <input
@@ -168,7 +228,12 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
                 />
               </label>
               <label className="ui-field">
-                <span className="ui-field-label">{t("exit.private_key")}</span>
+                <span className="ui-field-label exit-conn-label-row">
+                  <span>{t("exit.private_key")}</span>
+                  <button type="button" className="linkish" onClick={() => void onGenerate()}>
+                    {t("exits.gen_keys")}
+                  </button>
+                </span>
                 <textarea
                   rows={2}
                   value={privKey}
@@ -178,70 +243,65 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
                   spellCheck={false}
                 />
               </label>
-              <div className="exit-conn-actions">
-                <button type="button" onClick={() => void onGenerate()}>
-                  {t("exits.gen_keys")}
-                </button>
-                <label className="ui-field exit-conn-address">
-                  <span className="ui-field-label">{t("exits.address")}</span>
+            </div>
+          ) : null}
+
+          {tab === "obf" && showObf ? (
+            <ExitObfuscationFields
+              values={obfuscation}
+              onChange={setObfuscation}
+              onError={setError}
+              disabled={busy}
+              compact
+            />
+          ) : null}
+
+          {tab === "ssh" ? (
+            <div className="exit-conn-fields">
+              {!isAwg ? <p className="hint">{t("exit.vless_keys_hint")}</p> : null}
+              <p className="hint exit-conn-ssh-hint">{t("exit.ssh_access_hint")}</p>
+              <div className="exit-conn-grid">
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("exit.ssh_host")}</span>
                   <input
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
+                    value={sshHost}
+                    onChange={(e) => setSshHost(e.target.value)}
                     autoComplete="off"
                     spellCheck={false}
                   />
                 </label>
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("common.port")}</span>
+                  <input
+                    value={sshPort}
+                    onChange={(e) => setSshPort(e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("exit.ssh_user")}</span>
+                  <input
+                    value={sshUser}
+                    onChange={(e) => setSshUser(e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
               </div>
-            </div>
-          </fieldset>
-        ) : (
-          <p className="hint">{t("exit.vless_keys_hint")}</p>
-        )}
-
-        <fieldset className="exit-conn-fieldset">
-          <legend>{t("exit.ssh_access")}</legend>
-          <p className="hint exit-conn-ssh-hint">{t("exit.ssh_access_hint")}</p>
-          <div className="exit-conn-fields">
-            <div className="exit-conn-grid">
               <label className="ui-field">
-                <span className="ui-field-label">{t("exit.ssh_host")}</span>
-                <input
-                  value={sshHost}
-                  onChange={(e) => setSshHost(e.target.value)}
+                <span className="ui-field-label">{t("exit.ssh_private_key")}</span>
+                <textarea
+                  rows={2}
+                  value={sshKey}
+                  onChange={(e) => setSshKey(e.target.value)}
+                  placeholder={hasSsh ? t("exit.key_kept") : ""}
                   autoComplete="off"
                   spellCheck={false}
                 />
               </label>
-              <label className="ui-field">
-                <span className="ui-field-label">{t("common.port")}</span>
-                <input
-                  value={sshPort}
-                  onChange={(e) => setSshPort(e.target.value)}
-                  autoComplete="off"
-                />
-              </label>
-              <label className="ui-field">
-                <span className="ui-field-label">{t("exit.ssh_user")}</span>
-                <input
-                  value={sshUser}
-                  onChange={(e) => setSshUser(e.target.value)}
-                  autoComplete="off"
-                />
-              </label>
             </div>
-            <label className="ui-field">
-              <span className="ui-field-label">{t("exit.ssh_private_key")}</span>
-              <textarea
-                rows={2}
-                value={sshKey}
-                onChange={(e) => setSshKey(e.target.value)}
-                placeholder={hasSsh ? t("exit.key_kept") : ""}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </label>
-          </div>
-        </fieldset>
+          ) : null}
+        </div>
+
         {error ? <p className="hint health-exit-err">{error}</p> : null}
       </div>
     </Modal>

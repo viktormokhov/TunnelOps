@@ -7,6 +7,7 @@ import { formatBytes } from "../format";
 import { t } from "../i18n";
 import { useShell, type ProtocolsMap } from "../shell/ShellContext";
 import { withBusy } from "../ui/busy";
+import { confirmDialog } from "../ui/confirmDialog";
 import { Modal } from "../ui/Modal";
 import { SniCombo } from "../ui/SniCombo";
 
@@ -139,12 +140,12 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const onReissue = () => {
+  const onReissue = async () => {
     const label = name || t("common.client_lower");
-    if (!window.confirm(`${t("clients.reissue_prefix")}${label}${t("clients.reissue_suffix")}`)) {
+    if (!(await confirmDialog(`${t("clients.reissue_prefix")}${label}${t("clients.reissue_suffix")}`, { danger: true }))) {
       return;
     }
-    withBusy(busy, setBusy, async () => {
+    await withBusy(busy, setBusy, async () => {
       const res = (await api("/api/amnezia/clients/reissue", {
         method: "POST",
         body: JSON.stringify({ client_id: cid }),

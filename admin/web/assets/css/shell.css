@@ -277,6 +277,13 @@ textarea {
   background: #0f172a;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
+.col-filter-popover.is-portal {
+  position: fixed;
+  z-index: 240;
+  min-width: 12.5rem;
+  background: #0b1220;
+  background-color: #0b1220;
+}
 .col-filter-popover.hidden { display: none; }
 .col-filter-actions {
   display: flex;

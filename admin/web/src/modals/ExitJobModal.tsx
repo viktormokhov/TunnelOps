@@ -8,6 +8,7 @@ import { fetchRoutingSettings } from "../routing/save";
 import { removeCustomExitLocal } from "../routing/state";
 import type { ExitJob } from "../routing/types";
 import { useShell } from "../shell/ShellContext";
+import { confirmDialog } from "../ui/confirmDialog";
 
 const STEP_MARK: Record<string, string> = {
   done: "✓",
@@ -109,7 +110,7 @@ export function ExitJobModal({ jobId, onClose, onInProgress }: Props) {
         if (
           next.type === "delete" &&
           /secrets missing/.test(next.error) &&
-          confirm(t("exit.delete_manual_confirm"))
+          (await confirmDialog(t("exit.delete_manual_confirm"), { danger: true }))
         ) {
           const id = next.exit_id || "";
           if (routing) setRouting(removeCustomExitLocal(routing, id));

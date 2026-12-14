@@ -48,12 +48,13 @@ export function downloadDomainRoutesJson(rows: DomainRoute[]): void {
   URL.revokeObjectURL(url);
 }
 
-export function importDomainRoutesConfirm(
+export async function importDomainRoutesConfirm(
   incoming: DomainRoute[],
   current: DomainRoute[],
-): { rows: DomainRoute[]; replace: boolean } | null {
+): Promise<{ rows: DomainRoute[]; replace: boolean } | null> {
   if (!incoming.length) return null;
-  const replace = confirm(
+  const { confirmDialog } = await import("../ui/confirmDialog");
+  const replace = await confirmDialog(
     t("domains.import_confirm", { n: incoming.length, cur: current.length }),
   );
   if (replace) return { rows: incoming, replace: true };

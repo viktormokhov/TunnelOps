@@ -1,6 +1,8 @@
 """AWG exit tunnel configs for custom exit servers (awg-exit-*.conf)."""
 
+import base64
 import re
+import secrets
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,19 +14,21 @@ from app.i18n import t
 MARKER_START = "# --- tunnel-ops-exit ---"
 MARKER_END = "# --- end tunnel-ops-exit ---"
 
-DEFAULT_OBFUSCATION: dict[str, str | int] = {
-    "Jc": 4,
-    "Jmin": 10,
-    "Jmax": 50,
-    "S1": 46,
-    "S2": 139,
-    "S3": 19,
-    "S4": 6,
-    "H1": "1697340946-1969664691",
-    "H2": "2112865434-2128442019",
-    "H3": "2139991600-2141678910",
-    "H4": "2145267709-2146802424",
-}
+# Junk/HPK для AmneziaWG — задаются в UI или через generate_obfuscation().
+OBFUSCATION_KEYS = (
+    "Jc",
+    "Jmin",
+    "Jmax",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+)
+OBFUSCATION_OPTIONAL_KEYS = ("HeaderProtectionKey",)
 
 KEY_RE = re.compile(r"^[A-Za-z0-9+/]{42,44}={0,2}$")
 ENDPOINT_RE = re.compile(
@@ -137,6 +141,75 @@ def patch_start_sh() -> str:
     return "start.sh: AWG exit block updated"
 
 
+def _h_range() -> str:
+    """Случайный диапазон H для AmneziaWG (a-b в uint32)."""
+    lo = secrets.randbelow(0x7FFFF000) + 1
+    span = secrets.randbelow(0x10000000) + 0x1000
+    hi = min(lo + span, 0xFFFFFFFF)
+    return f"{lo}-{hi}"
+
+
+def generate_obfuscation(*, with_hpk: bool = True) -> dict[str, str]:
+    """Случайные Jc/J*/S*/H* (+ HPK) для AWG enter↔exit."""
+    jmin = 10 + secrets.randbelow(41)
+    jmax = jmin + 10 + secrets.randbelow(41)
+    out: dict[str, str] = {
+        "Jc": str(3 + secrets.randbelow(8)),
+        "Jmin": str(jmin),
+        "Jmax": str(jmax),
+        "S1": str(15 + secrets.randbelow(120)),
+        "S2": str(15 + secrets.randbelow(120)),
+        "S3": str(15 + secrets.randbelow(120)),
+        "S4": str(15 + secrets.randbelow(120)),
+        "H1": _h_range(),
+        "H2": _h_range(),
+        "H3": _h_range(),
+        "H4": _h_range(),
+    }
+    if with_hpk:
+        out["HeaderProtectionKey"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    return out
+
+
+def normalize_obfuscation(
+    raw: dict[str, Any] | None,
+    *,
+    base: dict[str, Any] | None = None,
+) -> dict[str, str]:
+    """Слить obfuscation без подстановки хардкод-дефолтов."""
+    allowed = {*OBFUSCATION_KEYS, *OBFUSCATION_OPTIONAL_KEYS}
+    out: dict[str, str] = {}
+    if isinstance(base, dict):
+        for key, value in base.items():
+            if key not in allowed or value is None:
+                continue
+            text = str(value).strip()
+            if text:
+                out[key] = text
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            if key not in allowed:
+                continue
+            if value is None:
+                continue
+            text = str(value).strip()
+            if not text:
+                if key == "HeaderProtectionKey":
+                    out.pop(key, None)
+                continue
+            out[key] = text
+    return out
+
+
+def require_awg_obfuscation(obf: dict[str, Any] | None) -> dict[str, str]:
+    """Проверить полный набор junk-параметров для AWG."""
+    normalized = normalize_obfuscation(obf if isinstance(obf, dict) else None)
+    missing = [k for k in OBFUSCATION_KEYS if k not in normalized]
+    if missing:
+        raise ValueError(f"obfuscation incomplete: {', '.join(missing)}")
+    return normalized
+
+
 def normalize_tunnel(raw: dict[str, Any] | None) -> dict[str, str] | None:
     if not isinstance(raw, dict):
         return None
@@ -156,17 +229,13 @@ def normalize_tunnel(raw: dict[str, Any] | None) -> dict[str, str] | None:
         return None
     if not ADDRESS_RE.match(address):
         return None
-    obf = dict(DEFAULT_OBFUSCATION)
     custom_obf = raw.get("obfuscation")
-    if isinstance(custom_obf, dict):
-        for key, value in custom_obf.items():
-            if key in obf and value is not None:
-                obf[key] = value
+    obf = normalize_obfuscation(custom_obf if isinstance(custom_obf, dict) else None)
     result = {
         "endpoint": endpoint,
         "peer_public_key": peer_public_key,
         "address": address,
-        "obfuscation": {k: str(v) for k, v in obf.items()},
+        "obfuscation": obf,
     }
     if private_key:
         result["private_key"] = private_key
@@ -180,12 +249,19 @@ def merge_tunnel(
     if incoming is None:
         return normalize_tunnel(existing) if existing else None
     merged = dict(existing or {})
+    inc_obf = incoming.get("obfuscation") if isinstance(incoming, dict) else None
+    base_obf = existing.get("obfuscation") if isinstance(existing, dict) else None
     merged.update(incoming)
     if str(merged.get("private_key", "")).strip() == MASKED_KEY:
         if existing and existing.get("private_key"):
             merged["private_key"] = existing["private_key"]
         else:
             merged["private_key"] = ""
+    if isinstance(inc_obf, dict) or isinstance(base_obf, dict):
+        merged["obfuscation"] = normalize_obfuscation(
+            inc_obf if isinstance(inc_obf, dict) else None,
+            base=base_obf if isinstance(base_obf, dict) else None,
+        )
     return normalize_tunnel(merged)
 
 
@@ -202,7 +278,7 @@ def render_conf(interface: str, tunnel: dict[str, Any]) -> str:
     normalized = normalize_tunnel(tunnel)
     if not normalized or not normalized.get("private_key"):
         raise ValueError(t("err.private_key", interface=interface))
-    obf = normalized.get("obfuscation") or DEFAULT_OBFUSCATION
+    obf = normalized.get("obfuscation") or {}
     lines = [
         f"# Auto-generated by TunnelOps for {interface}",
         "[Interface]",
@@ -210,9 +286,12 @@ def render_conf(interface: str, tunnel: dict[str, Any]) -> str:
         f"Address = {normalized['address']}",
         "Table = off",
     ]
-    for key in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4"):
+    for key in OBFUSCATION_KEYS:
         if key in obf:
             lines.append(f"{key} = {obf[key]}")
+    hpk = str(obf.get("HeaderProtectionKey") or "").strip()
+    if hpk:
+        lines.append(f"HeaderProtectionKey = {hpk}")
     lines.extend([
         "",
         "[Peer]",
@@ -232,6 +311,32 @@ def write_conf(interface: str, content: str) -> str:
         raise RuntimeError(f"write {path}: {(r.stderr or r.stdout)[:200]}")
     _docker_exec(["chmod", "600", path], timeout=15)
     return f"awg conf: {interface}.conf"
+
+
+def read_conf_obfuscation(interface: str) -> dict[str, str]:
+    """Junk/HPK из уже лежащего awg-exit*.conf (чтобы sync не затирал HPK)."""
+    path = f"/opt/amnezia/awg/{interface}.conf"
+    r = _docker_exec(["cat", path], timeout=15)
+    if r.returncode != 0 or not (r.stdout or "").strip():
+        return {}
+    allowed = {*OBFUSCATION_KEYS, *OBFUSCATION_OPTIONAL_KEYS}
+    out: dict[str, str] = {}
+    in_iface = False
+    for raw in (r.stdout or "").splitlines():
+        line = raw.strip()
+        if line == "[Interface]":
+            in_iface = True
+            continue
+        if in_iface and line.startswith("["):
+            break
+        if not in_iface or not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        val = val.strip()
+        if key in allowed and val:
+            out[key] = val
+    return out
 
 
 def remove_conf(interface: str) -> str | None:
@@ -584,6 +689,40 @@ def apply_live_tunnels() -> str:
     return "awg tunnels: OK"
 
 
+def _persist_tunnel_obfuscation(
+    admin_dir: Path,
+    exit_id: str,
+    obfuscation: dict[str, str],
+) -> None:
+    """Записать вылеченный obfuscation обратно в routing.json."""
+    from app.routing import routing_config as rc
+
+    eid = (exit_id or "").strip().lower()
+    if not eid or not obfuscation:
+        return
+    routing = rc.read_routing(admin_dir)
+    customs = list(routing.get("custom_exits") or [])
+    changed = False
+    for i, row in enumerate(customs):
+        if str(row.get("id") or "").strip().lower() != eid:
+            continue
+        item = dict(row)
+        tun = dict(item.get("tunnel") or {})
+        prev = normalize_obfuscation(tun.get("obfuscation") if isinstance(tun.get("obfuscation"), dict) else None)
+        if prev == obfuscation:
+            return
+        tun["obfuscation"] = dict(obfuscation)
+        item["tunnel"] = tun
+        customs[i] = item
+        changed = True
+        break
+    if not changed:
+        return
+    routing = dict(routing)
+    routing["custom_exits"] = customs
+    rc.write_routing(admin_dir, routing)
+
+
 def sync_custom_tunnels(
     custom_exits: list[dict[str, Any]],
     *,
@@ -627,6 +766,17 @@ def sync_custom_tunnels(
         if not merged or not merged.get("private_key"):
             steps.append(f"{iface}: tunnel skipped (no private key)")
             continue
+        # routing поверх live: дырки (часто HPK) не затираем пустым obfuscation из JSON
+        live_obf = read_conf_obfuscation(iface)
+        routed_obf = merged.get("obfuscation") if isinstance(merged.get("obfuscation"), dict) else None
+        if live_obf or routed_obf:
+            healed = normalize_obfuscation(routed_obf, base=live_obf)
+            if healed != (routed_obf or {}):
+                merged = dict(merged)
+                merged["obfuscation"] = healed
+                if admin_dir is not None and exit_id and healed.get("HeaderProtectionKey"):
+                    _persist_tunnel_obfuscation(admin_dir, exit_id, healed)
+                    steps.append(f"{iface}: obfuscation healed from live conf")
         try:
             content = render_conf(iface, merged)
             steps.append(write_conf(iface, content))

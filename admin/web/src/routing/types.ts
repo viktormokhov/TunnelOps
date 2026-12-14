@@ -16,6 +16,7 @@ export type ExitTunnel = {
   peer_public_key?: string;
   private_key?: string;
   address?: string;
+  obfuscation?: Record<string, string>;
 };
 
 export type ExitRow = {

@@ -89,6 +89,17 @@ _enter_lock = threading.Lock()
 # validation / helpers
 # --------------------------------------------------------------------------
 
+def _resolve_provision_obfuscation(protocol: str, raw: Any) -> dict[str, str]:
+    """AWG: obfuscation из UI или generate; WireGuard: пусто."""
+    if protocol in ("wireguard", "wg"):
+        return {}
+    if protocol != "awg":
+        return {}
+    if isinstance(raw, dict) and raw:
+        return et.require_awg_obfuscation(raw)
+    return et.generate_obfuscation(with_hpk=True)
+
+
 def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
     exit_id = str(body.get("id", "")).strip().lower()
     if not rc.ID_RE.match(exit_id):
@@ -182,6 +193,7 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         "server_name": server_name,
         "dest": dest,
         "color": (str(body.get("color") or "").strip() or "#38bdf8"),
+        "obfuscation": _resolve_provision_obfuscation(protocol, body.get("obfuscation")),
     }
 
 
@@ -295,12 +307,16 @@ def wire_enter(
         }
     else:
         n = int(secrets["subnet_n"])
+        if proto in ("wireguard", "wg"):
+            obfuscation: dict[str, str] = {}
+        else:
+            obfuscation = et.require_awg_obfuscation(secrets.get("obfuscation"))
         tunnel = {
             "endpoint": endpoint,
             "peer_public_key": secrets["exit_public_key"],
             "private_key": secrets["enter_private_key"],
             "address": esub.enter_address(n),
-            "obfuscation": {k: str(v) for k, v in et.DEFAULT_OBFUSCATION.items()},
+            "obfuscation": obfuscation,
             "ddns": bool(secrets.get("ddns")),
         }
         if secrets.get("ddns_hostname"):
@@ -593,14 +609,20 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
         n = int(s["subnet_n"])
         exit_kp = et.generate_keypair()
         enter_kp = et.generate_keypair()
+        if proto in ("wireguard", "wg"):
+            obfuscation: dict[str, str] = {}
+        else:
+            obfuscation = et.require_awg_obfuscation(s.get("obfuscation"))
+            if not s.get("obfuscation"):
+                s["obfuscation"] = obfuscation
         s.update(
             exit_private_key=exit_kp["private_key"],
             exit_public_key=exit_kp["public_key"],
             enter_private_key=enter_kp["private_key"],
             enter_public_key=enter_kp["public_key"],
+            obfuscation=obfuscation,
         )
         es.save_secrets(admin_dir, exit_id, s)
-        obfuscation = {} if proto in ("wireguard", "wg") else et.DEFAULT_OBFUSCATION
         conf = erc.render_exit_server_conf(
             private_key=s["exit_private_key"],
             address=esub.exit_address(n),

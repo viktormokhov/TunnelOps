@@ -6,6 +6,13 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { withBusy } from "../ui/busy";
 import { SniCombo } from "../ui/SniCombo";
+import {
+  EMPTY_OBFUSCATION,
+  ExitObfuscationFields,
+  obfuscationFromApi,
+  obfuscationPayload,
+  type ObfuscationValues,
+} from "./ExitObfuscationFields";
 
 const COLOR_SWATCHES = [
   "#22c55e",
@@ -42,14 +49,38 @@ export function ExitAddModal({ open, onClose, onJobStarted }: Props) {
   const [ddnsToken, setDdnsToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [obfuscation, setObfuscation] = useState<ObfuscationValues>(EMPTY_OBFUSCATION);
 
   const isVless = protocol === "vless-reality";
+  const isAwg = protocol === "awg";
   const metaText = isVless ? t("exit.os_vless") : t("exit.os_both");
 
   useEffect(() => {
     if (!open) return;
     setError("");
+    setObfuscation(EMPTY_OBFUSCATION);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || protocol !== "awg") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = (await api("/api/routing/tunnels/generate-obfuscation", {
+          method: "POST",
+          body: "{}",
+        })) as { obfuscation?: Record<string, string> } | null;
+        if (!cancelled && res?.obfuscation) {
+          setObfuscation(obfuscationFromApi(res.obfuscation));
+        }
+      } catch {
+        /* пользователь нажмёт «Сгенерировать» */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, protocol]);
 
   if (!open) return null;
 
@@ -85,6 +116,14 @@ export function ExitAddModal({ open, onClose, onJobStarted }: Props) {
       body.server_name = (realitySni.trim() || "www.vk.com");
       const dest = realityDest.trim();
       if (dest) body.dest = dest;
+    }
+    if (isAwg) {
+      const obf = obfuscationPayload(obfuscation);
+      if (!obf.Jc || !obf.H1) {
+        setError(t("exit.obfuscation_need"));
+        return;
+      }
+      body.obfuscation = obf;
     }
     if (authMode === "key") body.ssh_private_key = sshKey;
     else body.ssh_password = sshPassword;
@@ -307,6 +346,15 @@ export function ExitAddModal({ open, onClose, onJobStarted }: Props) {
             </label>
             <p className="hint">{t("exit.tls_hint")}</p>
           </div>
+
+          {isAwg ? (
+            <ExitObfuscationFields
+              values={obfuscation}
+              onChange={setObfuscation}
+              onError={setError}
+              disabled={busy}
+            />
+          ) : null}
 
           <div className="exit-color-field">
             <span className="ui-field-label">{t("exit.node_color")}</span>

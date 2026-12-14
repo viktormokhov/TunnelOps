@@ -9,6 +9,7 @@ import { RouteBadge, exitColor } from "../../routing/badges";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
 import { ColFilterTh, type ColFacet } from "../../ui/ColFilterTh";
+import { confirmDialog } from "../../ui/confirmDialog";
 import { RefreshButton } from "../../ui/RefreshButton";
 import {
   addJournalGeo,
@@ -241,7 +242,7 @@ export function RoutingPanel({ active }: Props) {
       setGeoHint(`${t("geo.already_prefix")}${geo}`);
       return;
     }
-    if (!window.confirm(`${t("common.add_sp")}${geo}${t("geo.apply_confirm_suffix")}`)) {
+    if (!(await confirmDialog(`${t("common.add_sp")}${geo}${t("geo.apply_confirm_suffix")}`))) {
       return;
     }
     setGeoBusy(geo);

@@ -285,3 +285,8 @@ def save_routing_settings(body: dict) -> dict:
 def generate_tunnel_keys() -> dict:
     return et.generate_keypair()
 
+
+def generate_tunnel_obfuscation() -> dict:
+    """Случайные AWG junk/HPK для UI провижининга и правки подключения."""
+    return {"obfuscation": et.generate_obfuscation(with_hpk=True)}
+

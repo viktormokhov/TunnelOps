@@ -10,6 +10,7 @@ import {
   PROTOCOL_META,
   type ProtocolId,
 } from "../tabs/settings/protocolMeta";
+import { confirmDialog } from "../ui/confirmDialog";
 import { SniCombo } from "../ui/SniCombo";
 
 type ListenPort = { proto?: string; port: number; process?: string };
@@ -278,7 +279,7 @@ export function ProtocolModal({
     }
     const wasOn = !!cfg.enabled;
     if (wasOn && !enabled) {
-      if (!window.confirm(disableProtocolConfirm(meta.title))) return;
+      if (!(await confirmDialog(disableProtocolConfirm(meta.title), { danger: true }))) return;
     }
     setSaving(true);
     setStatus(t("common.applying"));

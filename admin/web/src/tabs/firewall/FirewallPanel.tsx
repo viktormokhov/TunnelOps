@@ -6,6 +6,7 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 import { useShell } from "../../shell/ShellContext";
 import { withBusy } from "../../ui/busy";
+import { confirmDialog } from "../../ui/confirmDialog";
 import { RefreshButton } from "../../ui/RefreshButton";
 
 type FwRule = {
@@ -231,9 +232,9 @@ export function FirewallPanel({ active }: Props) {
     setHint("");
   };
 
-  const onDelete = (num: number) => {
-    if (!confirm(t("firewall.delete_confirm", { num }))) return;
-    withBusy(busy, setBusy, async () => {
+  const onDelete = async (num: number) => {
+    if (!(await confirmDialog(t("firewall.delete_confirm", { num }), { danger: true }))) return;
+    await withBusy(busy, setBusy, async () => {
       setHint(t("firewall.deleting", { num }));
       const data = (await api(`/api/firewall/rules/${num}`, {
         method: "DELETE",

@@ -53,6 +53,43 @@ def test_validate_provision_body_vless_defaults(tmp_path=None):
     assert data["listen_port"] == 443
     assert data["server_name"] == "www.microsoft.com"
     assert data["dest"] == "www.microsoft.com:443"
+    assert data["obfuscation"] == {}
+
+
+def test_validate_provision_body_awg_generates_obfuscation():
+    from app.exits import exit_tunnel as et
+
+    body = {
+        "id": "west",
+        "os": "ubuntu",
+        "protocol": "awg",
+        "ssh_host": "203.0.113.20",
+        "auth_mode": "password",
+        "ssh_password": "secret",
+    }
+    data = ep.validate_provision_body(body)
+    assert data["protocol"] == "awg"
+    et.require_awg_obfuscation(data["obfuscation"])
+    assert "HeaderProtectionKey" in data["obfuscation"]
+
+
+def test_validate_provision_body_awg_keeps_ui_obfuscation():
+    from app.exits import exit_tunnel as et
+
+    custom = et.generate_obfuscation(with_hpk=True)
+    custom["Jc"] = "8"
+    body = {
+        "id": "south",
+        "os": "ubuntu",
+        "protocol": "awg",
+        "ssh_host": "203.0.113.30",
+        "auth_mode": "password",
+        "ssh_password": "secret",
+        "obfuscation": custom,
+    }
+    data = ep.validate_provision_body(body)
+    assert data["obfuscation"]["Jc"] == "8"
+    assert data["obfuscation"]["HeaderProtectionKey"] == custom["HeaderProtectionKey"]
 
 
 def test_validate_provision_body_vless_custom_dest():

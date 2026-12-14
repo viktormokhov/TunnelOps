@@ -9,6 +9,7 @@ import {
   formatUptime,
 } from "../../format";
 import { lang, t, uiLocale } from "../../i18n";
+import { confirmDialog } from "../../ui/confirmDialog";
 import { Modal } from "../../ui/Modal";
 import type { SystemHealth } from "../overview/types";
 
@@ -678,9 +679,9 @@ export function SystemHealthGrid({ health, onUpdated }: Props) {
                   disabled={updating}
                   onClick={async () => {
                     if (
-                      !confirm(
+                      !(await confirmDialog(
                         `${t("health.update_confirm")} ${changelog.latest}?`,
-                      )
+                      ))
                     ) {
                       return;
                     }

@@ -256,11 +256,6 @@ def set_lan_for_client(
                 target = orphan
             else:
                 raise ValueError(t("err.lan_gateway_unknown"))
-        # Сначала убрать ip из чужих LAN
-        for lan in lans:
-            allow = set(lan.get("allow") or [])
-            allow.discard(ip)
-            lan["allow"] = sorted(allow, key=_ip_sort_key)
         allow = set(target.get("allow") or [])
         allow.add(ip)
         target["allow"] = sorted(allow, key=_ip_sort_key)
@@ -498,8 +493,20 @@ def build_apply_script(
                 'iptables -I FORWARD 1 -d "$LAN_CIDR" -i awg0 -j TO_LAN_ACL',
                 'iptables -I FORWARD 1 -d "$LAN_CIDR" -i wg-plain -j TO_LAN_ACL',
             ]
+            if gw:
+                lines += [
+                    f'GW_HOST="{gw}/32"',
+                    'iptables -D FORWARD -d "$GW_HOST" -i awg0 -j TO_LAN_ACL 2>/dev/null || true',
+                    'iptables -D FORWARD -d "$GW_HOST" -i wg-plain -j TO_LAN_ACL 2>/dev/null || true',
+                    'iptables -I FORWARD 1 -d "$GW_HOST" -i awg0 -j TO_LAN_ACL',
+                    'iptables -I FORWARD 1 -d "$GW_HOST" -i wg-plain -j TO_LAN_ACL',
+                    'iptables -t nat -C POSTROUTING -s "$VPN_SUBNET" -d "$GW_HOST" -o "$LAN_IFACE" -j RETURN 2>/dev/null || '
+                    'iptables -t nat -I POSTROUTING 1 -s "$VPN_SUBNET" -d "$GW_HOST" -o "$LAN_IFACE" -j RETURN',
+                ]
             for ip in allow:
                 lines.append(f'iptables -A TO_LAN_ACL -s {ip}/32 -d {cidr} -j ACCEPT')
+                if gw:
+                    lines.append(f"iptables -A TO_LAN_ACL -s {ip}/32 -d {gw}/32 -j ACCEPT")
             lines += [
                 'iptables -t nat -C POSTROUTING -d "$LAN_CIDR" -o "$LAN_IFACE" -j RETURN 2>/dev/null || '
                 'iptables -t nat -I POSTROUTING 1 -d "$LAN_CIDR" -o "$LAN_IFACE" -j RETURN',

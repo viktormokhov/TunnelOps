@@ -18,6 +18,7 @@ import { fetchRoutingSettings, putRoutingSettings } from "../../routing/save";
 import { draftFromSnapshot } from "../../routing/state";
 import type { ExitRow, RoutingSnapshot } from "../../routing/types";
 import { useShell } from "../../shell/ShellContext";
+import { confirmDialog } from "../../ui/confirmDialog";
 
 type Props = {
   onOpenAdd: () => void;
@@ -127,7 +128,7 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
 
   const onDelete = async (id: string) => {
     if (!id) return;
-    if (!confirm(`${t("exit.delete_prefix")}${id}${t("exit.delete_suffix")}`)) return;
+    if (!(await confirmDialog(`${t("exit.delete_prefix")}${id}${t("exit.delete_suffix")}`, { danger: true }))) return;
     try {
       const res = (await api(`/api/exits/${encodeURIComponent(id)}/delete`, {
         method: "POST",

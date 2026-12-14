@@ -56,5 +56,10 @@ from .exits_ops import (
 )
 from .geo import add_geo_domain, geo_has_domain, geo_line_for_ui, normalize_geo_domain, probe_domain_direct
 from .routing_events import invalidate_routing_cache, lookup_dns, query_routing_events, routing_facets
-from .routing_settings import generate_tunnel_keys, get_routing_settings, save_routing_settings
+from .routing_settings import (
+    generate_tunnel_keys,
+    generate_tunnel_obfuscation,
+    get_routing_settings,
+    save_routing_settings,
+)
 from .singbox_util import host_netns_container

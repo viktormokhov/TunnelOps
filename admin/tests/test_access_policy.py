@@ -62,6 +62,20 @@ def test_set_lan_and_admin_toggles(tmp_path: Path):
     assert "10.8.1.3" not in p["lan_allow"]
 
 
+def test_lan_allow_independent_gateways(tmp_path: Path):
+    ap.set_gateway_lan(tmp_path, "10.8.1.10", "192.168.8.0/24")
+    ap.set_gateway_lan(tmp_path, "10.8.1.12", "192.168.88.0/24")
+    ap.set_lan_for_client(tmp_path, "10.8.1.1", True, gateway="10.8.1.10")
+    p = ap.set_lan_for_client(tmp_path, "10.8.1.1", True, gateway="10.8.1.12")
+    by_gw = {x["gateway"]: x["allow"] for x in p["lans"]}
+    assert "10.8.1.1" in by_gw["10.8.1.10"]
+    assert "10.8.1.1" in by_gw["10.8.1.12"]
+    p = ap.set_lan_for_client(tmp_path, "10.8.1.1", False, gateway="10.8.1.12")
+    by_gw = {x["gateway"]: x["allow"] for x in p["lans"]}
+    assert "10.8.1.1" in by_gw["10.8.1.10"]
+    assert "10.8.1.1" not in by_gw["10.8.1.12"]
+
+
 def test_lan_toggle_requires_gateway(tmp_path: Path):
     ap.set_gateway_lan(tmp_path, "10.8.1.10", "10.1.0.0/24")
     ap.set_gateway_lan(tmp_path, "10.8.1.11", "10.2.0.0/24")
@@ -83,6 +97,8 @@ def test_build_apply_script_contains_chains():
     assert "TO_LAN_ACL" in script
     assert "TO_ADMIN_ACL" in script
     assert "TO_PEER_ISO" in script
+    assert '-s "$VPN_SUBNET" -d "$GW_HOST" -o "$LAN_IFACE" -j RETURN' in script
+    assert "-d 10.8.1.10/32" in script
     assert "10.8.1.1/32" in script
     assert "192.168.8.0/24" in script
     assert "172.30.0.53" in script
@@ -104,7 +120,9 @@ def test_build_apply_script_multi_lan():
     assert "192.168.8.0/24" in script
     assert "10.20.0.0/24" in script
     assert "-s 10.8.1.1/32 -d 192.168.8.0/24" in script
+    assert "-s 10.8.1.1/32 -d 10.8.1.10/32" in script
     assert "-s 10.8.1.2/32 -d 10.20.0.0/24" in script
+    assert "-s 10.8.1.2/32 -d 10.8.1.11/32" in script
     assert 'LAN_IFACE="awg0"' in script
 
 

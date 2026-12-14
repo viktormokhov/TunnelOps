@@ -6,6 +6,7 @@ import { api } from "../api";
 import { formatBytes } from "../format";
 import { t } from "../i18n";
 import { useShell } from "../shell/ShellContext";
+import { confirmDialog } from "../ui/confirmDialog";
 import { Modal } from "../ui/Modal";
 
 const PERIODS = ["day", "week", "month"] as const;
@@ -34,7 +35,7 @@ function useClearStats(policyKey: string, scope: "sites" | "dest", reload: () =>
   const [hint, setHint] = useState("");
   const clear = async () => {
     const what = scope === "sites" ? t("clients.top_sites_lower") : t("clients.dest_lower");
-    if (!window.confirm(`${t("common.clear_sp")}${what}${t("clients.for_client")}${policyKey}?`)) {
+    if (!(await confirmDialog(`${t("common.clear_sp")}${what}${t("clients.for_client")}${policyKey}?`))) {
       return;
     }
     try {
