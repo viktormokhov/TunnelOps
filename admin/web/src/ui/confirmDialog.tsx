@@ -10,6 +10,8 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** Если задан — OK крутит спиннер, диалог ждёт завершения, потом закрывается. */
+  run?: () => Promise<void>;
 };
 
 type Pending = {
@@ -47,8 +49,13 @@ function settle(ok: boolean) {
 /** Хост модалки — один раз в Shell. */
 export function ConfirmDialogHost() {
   const [, bump] = useState(0);
+  const [working, setWorking] = useState(false);
+
   useEffect(() => {
-    const onChange = () => bump((n) => n + 1);
+    const onChange = () => {
+      setWorking(false);
+      bump((n) => n + 1);
+    };
     listeners.add(onChange);
     return () => {
       listeners.delete(onChange);
@@ -62,24 +69,47 @@ export function ConfirmDialogHost() {
   const confirmLabel = opts.confirmLabel || t("common.ok");
   const cancelLabel = opts.cancelLabel || t("common.cancel");
 
+  const onConfirm = async () => {
+    if (working) return;
+    const cur = pending;
+    if (!cur) return;
+    const run = cur.opts.run;
+    if (!run) {
+      settle(true);
+      return;
+    }
+    setWorking(true);
+    try {
+      await run();
+      settle(true);
+    } catch {
+      setWorking(false);
+    }
+  };
+
   return (
     <Modal
       id="confirm-dialog"
       title={title}
       cardClass="confirm-dialog-card"
-      onClose={() => settle(false)}
+      onClose={() => {
+        if (working) return;
+        settle(false);
+      }}
       footer={
         <div className="confirm-dialog-actions">
-          <button type="button" onClick={() => settle(false)}>
+          <button type="button" disabled={working} onClick={() => settle(false)}>
             {cancelLabel}
           </button>
           <button
             type="button"
-            className={opts.danger ? "cd-danger-btn" : "primary"}
-            onClick={() => settle(true)}
+            className={`${opts.danger ? "cd-danger-btn" : "primary"}${working ? " is-saving" : ""}`}
+            disabled={working}
+            onClick={() => void onConfirm()}
             autoFocus
+            aria-busy={working}
           >
-            {confirmLabel}
+            {working ? <span className="btn-spinner" aria-hidden="true" /> : confirmLabel}
           </button>
         </div>
       }

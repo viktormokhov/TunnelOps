@@ -52,16 +52,17 @@ elif [ -f /opt/sing-box/admin/access-policy.sh ]; then
 fi
 # --- end lan-acl ---
 # --- tunnel-ops-exit ---
-for _conf in /opt/amnezia/awg/awg-exit*.conf; do
+for _conf in /opt/amnezia/awg/awg-exit*.conf /opt/amnezia/awg/awgx-*.conf; do
   [ -f "$_conf" ] && awg-quick down "$_conf" 2>/dev/null || true
 done
-for _conf in /opt/amnezia/awg/awg-exit*.conf; do
+for _conf in /opt/amnezia/awg/awg-exit*.conf /opt/amnezia/awg/awgx-*.conf; do
   [ -f "$_conf" ] && awg-quick up "$_conf"
 done
 if [ -n "$ADMIN_VIP" ]; then
   ip addr add "${ADMIN_VIP}/32" dev awg0 2>/dev/null || true
 fi
-for _conf in /opt/amnezia/awg/awg-exit*.conf; do
+for _conf in /opt/amnezia/awg/awg-exit*.conf /opt/amnezia/awg/awgx-*.conf; do
+  [ -f "$_conf" ] || continue
   _iface=$(basename "$_conf" .conf)
   iptables -C INPUT -i "$_iface" -j ACCEPT 2>/dev/null || iptables -A INPUT -i "$_iface" -j ACCEPT
   iptables -C FORWARD -i "$_iface" -j ACCEPT 2>/dev/null || iptables -A FORWARD -i "$_iface" -j ACCEPT

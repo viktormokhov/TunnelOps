@@ -426,11 +426,34 @@ def build_policy_rules(
                 rule["domain"] = [s]
             rules.append(rule)
 
-        for item in row.get("routes") or []:
-            route = str(item.get("route") or "").strip().lower()
-            if route not in choices:
-                continue
+        route = str(row.get("exit") or "").strip().lower()
+        all_traffic = bool(row.get("all_traffic"))
+        if not route and all_traffic:
+            route = str(routing.get("default_exit") or rc.pick_exit_id(routing)).strip().lower()
+
+        # all_traffic раньше персональных routes/geo — весь трафик на exit.
+        if all_traffic and route in choices:
             outbound = rc.outbound_for_route(route, routing)
+            base = {
+                "_admin": True,
+                "_admin_vless": True,
+                "_admin_client_exit": True,
+                "_admin_client_full_exit": True,
+                **auth,
+            }
+            if route == "direct":
+                rules.append({**base, "action": "route", "outbound": "direct"})
+            elif outbound in bad:
+                rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
+            else:
+                rules.append({**base, "action": "route", "outbound": outbound})
+            continue
+
+        for item in row.get("routes") or []:
+            route_item = str(item.get("route") or "").strip().lower()
+            if route_item not in choices:
+                continue
+            outbound = rc.outbound_for_route(route_item, routing)
             for domain in item.get("domains") or []:
                 domain = str(domain).strip().lower()
                 if not domain:
@@ -461,29 +484,6 @@ def build_policy_rules(
                 else:
                     rules.append({**base, "action": "route", "outbound": outbound})
 
-        route = str(row.get("exit") or "").strip().lower()
-        all_traffic = bool(row.get("all_traffic"))
-        if not route and all_traffic:
-            route = str(routing.get("default_exit") or rc.pick_exit_id(routing)).strip().lower()
-
-        # Full-tunnel override.
-        if all_traffic and route in choices:
-            outbound = rc.outbound_for_route(route, routing)
-            base = {
-                "_admin": True,
-                "_admin_vless": True,
-                "_admin_client_exit": True,
-                "_admin_client_full_exit": True,
-                **auth,
-            }
-            if route == "direct":
-                rules.append({**base, "action": "route", "outbound": "direct"})
-            elif outbound in bad:
-                rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
-            else:
-                rules.append({**base, "action": "route", "outbound": outbound})
-            continue
-
         # Geo/domain/cidr tunnel policy via auth_user (AWG uses source_ip_cidr).
         if route in choices:
             outbound = rc.outbound_for_route(route, routing)
@@ -510,6 +510,14 @@ def build_policy_rules(
     return rules
 
 
+def _b64url_pad(value: str) -> str:
+    """Дописать = к base64url (v2rayNG иногда спотыкается о unpadded pbk)."""
+    text = (value or "").strip()
+    if not text:
+        return text
+    return text + ("=" * ((-len(text)) % 4))
+
+
 def build_share_uri(
     *,
     uuid_s: str,
@@ -523,15 +531,15 @@ def build_share_uri(
 ) -> str:
     params = {
         "encryption": "none",
-        "flow": flow or ev.DEFAULT_FLOW,
+        "flow": (flow or "").strip() or ev.DEFAULT_FLOW,
         "security": "reality",
         "sni": server_name or ev.DEFAULT_SERVER_NAME,
         "fp": "chrome",
-        "pbk": public_key,
+        "pbk": _b64url_pad(public_key),
         "sid": short_id or "",
         "type": "tcp",
     }
-    query = urlencode(params)
+    query = urlencode(params, safe="=")
     fragment = quote(name or "vless", safe="")
     return f"vless://{uuid_s}@{host}:{int(port)}?{query}#{fragment}"
 
@@ -551,7 +559,7 @@ def build_inbound(
         {
             "name": row["id"],
             "uuid": row["uuid"],
-            "flow": row.get("flow") or ev.DEFAULT_FLOW,
+            "flow": str(row.get("flow") or "").strip() or ev.DEFAULT_FLOW,
         }
         for row in clients
         if bool(row.get("enabled", True))
@@ -634,6 +642,7 @@ def create_client(
         "allow_share": bool(allow_share),
         "max_sessions": 0 if allow_share else 1,
         "enabled": True,
+        "all_traffic": False,
         "vpn_ip": cc.next_free_vpn_ip(allocated),
         "created_at": _now(),
     }
@@ -648,6 +657,7 @@ def reissue_client(admin_dir: Path, client_id: str) -> dict[str, Any]:
     for row in clients:
         if row["id"] == client_id:
             row["uuid"] = ev.generate_uuid()
+            row["flow"] = ev.DEFAULT_FLOW
             found = True
             break
     if not found:
@@ -678,14 +688,15 @@ def get_client_config(admin_dir: Path, client_id: str) -> dict[str, Any]:
     short_id = secrets.get("short_id") or str(ib.get("short_id") or "")
     if not public_key:
         raise ValueError("vless reality secrets missing")
+    share_port = int(ib.get("public_port") or ib.get("listen_port") or 443)
     uri = build_share_uri(
         uuid_s=row["uuid"],
         host=host,
-        port=int(ib.get("listen_port") or 443),
+        port=share_port,
         public_key=public_key,
         short_id=short_id,
         server_name=str(ib.get("server_name") or ev.DEFAULT_SERVER_NAME),
-        flow=row.get("flow") or ev.DEFAULT_FLOW,
+        flow=str(row.get("flow") or "").strip() or ev.DEFAULT_FLOW,
         name=row["name"],
     )
     qr_png = ""
@@ -711,9 +722,10 @@ def get_client_config(admin_dir: Path, client_id: str) -> dict[str, Any]:
         "dest": ib.get("dest"),
         "endpoint_host": host,
         "listen_port": ib.get("listen_port"),
+        "public_port": share_port,
         "public_key": public_key,
         "short_id": short_id,
-        "flow": row.get("flow") or ev.DEFAULT_FLOW,
+        "flow": str(row.get("flow") or "").strip() or ev.DEFAULT_FLOW,
     }
 
 

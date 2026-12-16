@@ -82,12 +82,46 @@ def _public_peer_ip(raw: str) -> str:
     return host
 
 
+def _listen_port(admin_dir: Path) -> int:
+    from app.protocols import protocols_config as pc
+
+    try:
+        return int(pc.inbound(admin_dir, "vless_reality").get("listen_port") or 443)
+    except (TypeError, ValueError):
+        return 443
+
+
+def _peers_from_host(listen_port: int) -> list[str]:
+    """Публичные ESTABLISHED peer IP на host :listen."""
+    from app.infra import dockerutil
+
+    try:
+        lines = dockerutil.run_script(
+            "vless-presence-peers.sh",
+            argv=[str(int(listen_port))],
+            timeout=8,
+        )
+    except Exception:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in lines or []:
+        ip = _public_peer_ip(str(raw or "").strip())
+        if not ip or ip in seen:
+            continue
+        if "FAIL" in ip or "usage:" in ip:
+            continue
+        seen.add(ip)
+        out.append(ip)
+    return out
+
+
 def _active_from_clash(
     enabled_ids: set[str],
     *,
     now: float,
 ) -> dict[str, dict[str, Any]]:
-    """Онлайн только после успешного Reality (Clash metadata.user = client id)."""
+    """Онлайн по Clash metadata.user = client id."""
     from app.clients import vless_clients as vc
     from app.clients import vless_session_watch as vsw
 
@@ -108,7 +142,6 @@ def _active_from_clash(
             str(meta.get("sourceIP") or meta.get("sourceIp") or ""),
         )
         prev = active.get(user)
-        # Несколько коннектов одного user — оставить любой публичный IP.
         if prev and prev.get("real_ip") and not rip:
             continue
         active[user] = {
@@ -120,8 +153,41 @@ def _active_from_clash(
     return active
 
 
+def _active_from_host_peers(
+    enabled_ids: set[str],
+    stored: dict[str, dict[str, Any]],
+    peers: list[str],
+    *,
+    now: float,
+) -> dict[str, dict[str, Any]]:
+    """Fallback: живые TCP на Reality-порту (один клиент → он; иначе match last real_ip)."""
+    if not peers or not enabled_ids:
+        return {}
+    peer_set = set(peers)
+    active: dict[str, dict[str, Any]] = {}
+    if len(enabled_ids) == 1:
+        cid = next(iter(enabled_ids))
+        active[cid] = {
+            "real_ip": peers[0],
+            "latest_handshake_unix": int(now),
+            "handshake_age_sec": 0,
+            "online": True,
+        }
+        return active
+    for cid in enabled_ids:
+        rip = _public_peer_ip(str((stored.get(cid) or {}).get("real_ip") or ""))
+        if rip and rip in peer_set:
+            active[cid] = {
+                "real_ip": rip,
+                "latest_handshake_unix": int(now),
+                "handshake_age_sec": 0,
+                "online": True,
+            }
+    return active
+
+
 def live_presence_map(admin_dir: Path) -> dict[str, dict[str, Any]]:
-    """client_id → real_ip / age: Clash auth sessions + sticky last-seen."""
+    """client_id → real_ip / age: Clash auth или host TCP peers."""
     global _LIVE_AT, _LIVE_MAP
     now = time.time()
     if now - _LIVE_AT < _LIVE_TTL_SEC and _LIVE_MAP:
@@ -135,6 +201,9 @@ def live_presence_map(admin_dir: Path) -> dict[str, dict[str, Any]]:
     all_ids = [str(c["id"]) for c in clients]
 
     active = _active_from_clash(enabled_ids, now=now)
+    if not active:
+        peers = _peers_from_host(_listen_port(admin_dir))
+        active = _active_from_host_peers(enabled_ids, stored, peers, now=now)
 
     for cid, row in active.items():
         stored[cid] = {

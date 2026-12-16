@@ -34,6 +34,7 @@ SCRIPT_ALLOW = frozenset(
                 "apt-updates-status.sh",
                 "update-component.sh",
                 "exit-vless-traffic.sh",
+                "vless-presence-peers.sh",
             ]
         ),
     ).split(",")

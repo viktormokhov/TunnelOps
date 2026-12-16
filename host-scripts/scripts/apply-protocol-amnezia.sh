@@ -348,6 +348,13 @@ restore_vips_inside() {
         || iptables -t nat -A PREROUTING -i awg0 -d "${ADGUARD_VIP}/32" -p tcp --dport 3000 -j DNAT --to-destination "${ADGUARD_REAL}:3000"
       iptables -t nat -C PREROUTING -i awg0 -d "${ADGUARD_VIP}/32" -p udp --dport 53 -j DNAT --to-destination "${ADGUARD_REAL}:53" 2>/dev/null \
         || iptables -t nat -A PREROUTING -i awg0 -d "${ADGUARD_VIP}/32" -p udp --dport 53 -j DNAT --to-destination "${ADGUARD_REAL}:53"
+      # OUTPUT: VLESS/sing-box dial VIP from netns (не через -i awg0 PREROUTING).
+      iptables -t nat -C OUTPUT -d "${ADGUARD_VIP}/32" -p tcp --dport 3000 -j DNAT --to-destination "${ADGUARD_REAL}:3000" 2>/dev/null \
+        || iptables -t nat -A OUTPUT -d "${ADGUARD_VIP}/32" -p tcp --dport 3000 -j DNAT --to-destination "${ADGUARD_REAL}:3000"
+      iptables -t nat -C OUTPUT -d "${ADGUARD_VIP}/32" -p udp --dport 53 -j DNAT --to-destination "${ADGUARD_REAL}:53" 2>/dev/null \
+        || iptables -t nat -A OUTPUT -d "${ADGUARD_VIP}/32" -p udp --dport 53 -j DNAT --to-destination "${ADGUARD_REAL}:53"
+      iptables -t nat -C OUTPUT -d "${ADGUARD_VIP}/32" -p tcp --dport 53 -j DNAT --to-destination "${ADGUARD_REAL}:53" 2>/dev/null \
+        || iptables -t nat -A OUTPUT -d "${ADGUARD_VIP}/32" -p tcp --dport 53 -j DNAT --to-destination "${ADGUARD_REAL}:53"
       if [ -f /opt/sing-box/admin/access-policy.sh ]; then sh /opt/sing-box/admin/access-policy.sh || true
       elif [ -f /opt/amnezia/awg/access-policy.sh ]; then sh /opt/amnezia/awg/access-policy.sh || true
       fi

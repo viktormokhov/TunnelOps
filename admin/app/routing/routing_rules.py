@@ -222,7 +222,7 @@ def build_client_exit_rules(
     *,
     unhealthy_outbounds: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Override exit only for tunnel-bound traffic (geo/domain/…), not .ru/direct."""
+    """all_traffic → весь трафик клиента на exit; иначе только geo/tunnel matchers."""
     rules: list[dict[str, Any]] = []
     choices = route_choices(routing)
     bad = unhealthy_outbounds or set()

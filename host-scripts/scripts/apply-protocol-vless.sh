@@ -52,6 +52,15 @@ host_ufw() {
   fi
 }
 
+# iptables с реальным exit code (host_ufw глотает ошибки).
+host_ipt() {
+  if command -v nsenter >/dev/null 2>&1; then
+    nsenter -t 1 -m -u -i -n -- iptables "$@"
+    return $?
+  fi
+  iptables "$@"
+}
+
 core_ip() {
   docker inspect -f '{{(index .NetworkSettings.Networks "bridge").IPAddress}}' "$CORE" 2>/dev/null || true
 }
@@ -60,32 +69,91 @@ tcp_published() {
   docker port "$CORE" 2>/dev/null | grep -qE "(^|[^0-9])${1}/tcp"
 }
 
+public_ip() {
+  local hip
+  hip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -1)"
+  echo "$hip"
+}
+
 ensure_host_map() {
   local port="$1"
-  local ip
+  local ip hip
   ip="$(core_ip)"
   if [ -z "$ip" ]; then
     log "WARN: no bridge IP for ${CORE}"
     return 1
   fi
-  if ss -tln 2>/dev/null | grep -qE ":${port}\\b" || ss -tlnp 2>/dev/null | grep -qE ":${port}\\b"; then
-    if docker ps --format '{{.Names}}' | grep -qx "$MAPPER_NAME"; then
-      log "host map :${port} via ${MAPPER_NAME} ok"
-      return 0
-    fi
-  fi
   docker rm -f "$MAPPER_NAME" >/dev/null 2>&1 || true
-  if docker run -d --name "$MAPPER_NAME" --restart unless-stopped --network host \
-    alpine/socat:1.8.0.3 TCP-LISTEN:"${port}",fork,reuseaddr TCP:"${ip}:${port}" >/dev/null; then
-    log "published host :${port} -> ${ip}:${port} via socat"
-    return 0
+  host_ipt -t nat -C PREROUTING -p tcp --dport "$port" -j DNAT --to-destination "${ip}:${port}" 2>/dev/null \
+    || host_ipt -t nat -I PREROUTING -p tcp --dport "$port" -j DNAT --to-destination "${ip}:${port}"
+  host_ipt -C FORWARD -p tcp -d "$ip" --dport "$port" -j ACCEPT 2>/dev/null \
+    || host_ipt -I FORWARD -p tcp -d "$ip" --dport "$port" -j ACCEPT
+  host_ipt -C FORWARD -p tcp -s "$ip" --sport "$port" -j ACCEPT 2>/dev/null \
+    || host_ipt -I FORWARD -p tcp -s "$ip" --sport "$port" -j ACCEPT
+  hip="$(public_ip)"
+  if [ -n "$hip" ]; then
+    host_ipt -t nat -C OUTPUT -p tcp -d "$hip" --dport "$port" -j DNAT --to-destination "${ip}:${port}" 2>/dev/null \
+      || host_ipt -t nat -I OUTPUT -p tcp -d "$hip" --dport "$port" -j DNAT --to-destination "${ip}:${port}"
   fi
-  log "WARN: socat publish failed"
-  return 1
+  sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
+  log "published host :${port} -> ${ip}:${port} via DNAT"
 }
 
 remove_host_map() {
+  local port="${1:-}"
+  local ip hip
   docker rm -f "$MAPPER_NAME" >/dev/null 2>&1 || true
+  [ -n "$port" ] || return 0
+  ip="$(core_ip)"
+  hip="$(public_ip)"
+  if [ -n "$ip" ]; then
+    host_ipt -t nat -D PREROUTING -p tcp --dport "$port" -j DNAT --to-destination "${ip}:${port}" 2>/dev/null || true
+    host_ipt -D FORWARD -p tcp -d "$ip" --dport "$port" -j ACCEPT 2>/dev/null || true
+    host_ipt -D FORWARD -p tcp -s "$ip" --sport "$port" -j ACCEPT 2>/dev/null || true
+  fi
+  if [ -n "$hip" ] && [ -n "$ip" ]; then
+    host_ipt -t nat -D OUTPUT -p tcp -d "$hip" --dport "$port" -j DNAT --to-destination "${ip}:${port}" 2>/dev/null || true
+  fi
+}
+
+ufw_delete_vless_rules() {
+  local port="$1"
+  host_ufw ufw delete allow "${port}/tcp"
+  host_ufw ufw delete limit "${port}/tcp"
+}
+
+ensure_vless_input_limits() {
+  local port="$1"
+  local chain="TUNNELOPS-VLESS"
+  host_ipt -N "$chain" 2>/dev/null || true
+  host_ipt -F "$chain" 2>/dev/null || true
+  host_ipt -A "$chain" -p tcp --dport "$port" -m connlimit --connlimit-above 256 --connlimit-mask 32 -j REJECT --reject-with tcp-reset
+  host_ipt -A "$chain" -p tcp --dport "$port" --syn -m hashlimit \
+    --hashlimit-name "tovless${port}" --hashlimit-mode srcip \
+    --hashlimit-above 80/sec --hashlimit-burst 160 --hashlimit-htable-expire 60000 -j DROP
+  # без ACCEPT пакеты уходят в ufw-user-input limit/recent
+  host_ipt -A "$chain" -j ACCEPT
+  if ! host_ipt -C INPUT -p tcp --dport "$port" -j "$chain" 2>/dev/null; then
+    host_ipt -I INPUT 1 -p tcp --dport "$port" -j "$chain"
+  fi
+  # DNAT → FORWARD, не INPUT
+  if ! host_ipt -C FORWARD -p tcp --dport "$port" -j "$chain" 2>/dev/null; then
+    host_ipt -I FORWARD 1 -p tcp --dport "$port" -j "$chain"
+  fi
+  log "INPUT/FORWARD limits on :${port}/tcp (connlimit 256, syn 80/s, ACCEPT)"
+}
+
+remove_vless_input_limits() {
+  local port="$1"
+  local chain="TUNNELOPS-VLESS"
+  while host_ipt -C INPUT -p tcp --dport "$port" -j "$chain" 2>/dev/null; do
+    host_ipt -D INPUT -p tcp --dport "$port" -j "$chain" || break
+  done
+  while host_ipt -C FORWARD -p tcp --dport "$port" -j "$chain" 2>/dev/null; do
+    host_ipt -D FORWARD -p tcp --dport "$port" -j "$chain" || break
+  done
+  host_ipt -F "$chain" 2>/dev/null || true
+  host_ipt -X "$chain" 2>/dev/null || true
 }
 
 if [ ! -f "$PROTOCOLS_JSON" ]; then
@@ -97,7 +165,9 @@ read_vless_cfg
 
 if [ "$ENABLED" -eq 1 ]; then
   log "enable TCP ${PORT}"
+  ufw_delete_vless_rules "$PORT"
   host_ufw ufw allow "${PORT}/tcp" comment "tunnelops-vless"
+  ensure_vless_input_limits "$PORT" || log "WARN: iptables vless limits failed"
   if tcp_published "$PORT"; then
     log "tcp :${PORT} already on docker publish"
   else
@@ -106,7 +176,8 @@ if [ "$ENABLED" -eq 1 ]; then
   log "OK enabled :${PORT}/tcp"
 else
   log "disable TCP ${PORT}"
-  host_ufw ufw delete allow "${PORT}/tcp"
-  remove_host_map
+  ufw_delete_vless_rules "$PORT"
+  remove_vless_input_limits "$PORT"
+  remove_host_map "$PORT"
   log "OK disabled :${PORT}/tcp"
 fi

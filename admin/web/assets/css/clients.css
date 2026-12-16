@@ -538,6 +538,37 @@ button.is-saving::after {
   border-radius: 50%;
   animation: btn-spin 0.7s linear infinite;
 }
+button.secondary.is-saving::after {
+  display: none;
+}
+.client-config-reissue {
+  min-width: 5.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.client-config-reissue.is-saving {
+  color: inherit !important;
+}
+.btn-spinner {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgba(226, 232, 240, 0.25);
+  border-top-color: #e2e8f0;
+  border-radius: 50%;
+  animation: btn-spin 0.7s linear infinite;
+}
+.cd-danger-btn.is-saving {
+  color: transparent !important;
+}
+.cd-danger-btn.is-saving .btn-spinner {
+  border-color: rgba(248, 113, 113, 0.25);
+  border-top-color: #fca5a5;
+}
+.cd-danger-btn.is-saving::after {
+  display: none;
+}
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 
 .panel-title-row {

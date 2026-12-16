@@ -83,6 +83,10 @@ def inbound(admin_dir: Path, key: str = "amnezia") -> dict[str, Any]:
         out["server_name"] = _str(block.get("server_name")) or "www.cloudflare.com"
         out["dest"] = _str(block.get("dest")) or "www.cloudflare.com:443"
         out["short_id"] = _str(block.get("short_id"))
+        # публичный порт (SNI-mux на 443), если listen внутри netns другой
+        pub = block.get("public_port")
+        if pub is not None and str(pub).strip() != "":
+            out["public_port"] = _port(pub, out["listen_port"])
     return out
 
 
@@ -109,6 +113,8 @@ def normalize_protocols(data: dict[str, Any] | None) -> dict[str, Any]:
         if key == "vless_reality":
             if "listen_port" in block:
                 cur["listen_port"] = _port(block.get("listen_port"), DEFAULT_VLESS_PORT)
+            if "public_port" in block and str(block.get("public_port") or "").strip() != "":
+                cur["public_port"] = _port(block.get("public_port"), cur["listen_port"])
             if "endpoint_host" in block:
                 cur["endpoint_host"] = _str(block.get("endpoint_host"))
             if "server_name" in block:

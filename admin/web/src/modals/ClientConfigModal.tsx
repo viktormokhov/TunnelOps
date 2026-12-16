@@ -142,19 +142,24 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
 
   const onReissue = async () => {
     const label = name || t("common.client_lower");
-    if (!(await confirmDialog(`${t("clients.reissue_prefix")}${label}${t("clients.reissue_suffix")}`, { danger: true }))) {
-      return;
-    }
-    await withBusy(busy, setBusy, async () => {
-      const res = (await api("/api/amnezia/clients/reissue", {
-        method: "POST",
-        body: JSON.stringify({ client_id: cid }),
-      })) as ClientConfigData | null;
-      if (!res) return;
-      if (res.client_id) setCid(res.client_id);
-      apply(res);
-      onChanged();
-    }).catch((err) => showError(errText(err)));
+    await confirmDialog(`${t("clients.reissue_prefix")}${label}${t("clients.reissue_suffix")}`, {
+      danger: true,
+      run: async () => {
+        try {
+          const res = (await api("/api/amnezia/clients/reissue", {
+            method: "POST",
+            body: JSON.stringify({ client_id: cid }),
+          })) as ClientConfigData | null;
+          if (!res) throw new Error(t("common.error"));
+          if (res.client_id) setCid(res.client_id);
+          apply(res);
+          onChanged();
+        } catch (err) {
+          showError(errText(err));
+          throw err;
+        }
+      },
+    });
   };
 
   const onSaveReality = () => {
@@ -241,9 +246,9 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
               <p className="hint">{t("clients.amnezia_reissue_hint")}</p>
               <button
                 type="button"
-                className="secondary"
+                className="secondary client-config-reissue"
                 disabled={busy}
-                onClick={onReissue}
+                onClick={() => void onReissue()}
               >
                 {t("common.reissue")}
               </button>
@@ -256,7 +261,12 @@ export function ClientConfigModal({ clientId, name, initial, onChanged, onClose 
                 <span className="client-config-meta-label">VPN IP</span>
                 <span className="client-config-meta-value">{ipText}</span>
               </div>
-              <button type="button" className="secondary" disabled={busy} onClick={onReissue}>
+              <button
+                type="button"
+                className="secondary client-config-reissue"
+                disabled={busy}
+                onClick={() => void onReissue()}
+              >
                 {t("common.reissue")}
               </button>
               <div className="client-config-meta-chip client-config-meta-chip-wide">

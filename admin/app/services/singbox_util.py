@@ -36,7 +36,43 @@ def _migrate_tun_inbound(inbound: dict) -> dict:
     return out
 
 
+def ensure_dns(cfg: dict) -> dict:
+    """DNS → AdGuard (иначе lookup через публичные резолверы / local-only)."""
+    from app.config.settings import settings
+
+    adguard = (settings.adguard_real or settings.adguard_vip or "").strip() or "172.30.0.53"
+    dns = cfg.get("dns")
+    if not isinstance(dns, dict):
+        dns = {}
+    servers = dns.get("servers")
+    if not isinstance(servers, list) or not servers:
+        dns["servers"] = [
+            {"type": "udp", "tag": "dns-adguard", "server": adguard},
+            {"type": "local", "tag": "dns-local"},
+        ]
+    else:
+        # Держим AdGuard первым, если уже был dns-блок без него.
+        tags = {str(s.get("tag") or "") for s in servers if isinstance(s, dict)}
+        if "dns-adguard" not in tags:
+            dns["servers"] = [
+                {"type": "udp", "tag": "dns-adguard", "server": adguard},
+                *servers,
+            ]
+    if not str(dns.get("final") or "").strip() or dns.get("final") in ("dns-remote", "dns-google"):
+        dns["final"] = "dns-adguard"
+    if not str(dns.get("strategy") or "").strip():
+        dns["strategy"] = "ipv4_only"
+    cfg["dns"] = dns
+    route = cfg.setdefault("route", {})
+    if not str(route.get("default_domain_resolver") or "").strip() or route.get(
+        "default_domain_resolver"
+    ) in ("dns-remote", "dns-google"):
+        route["default_domain_resolver"] = "dns-adguard"
+    return cfg
+
+
 def _sanitize_singbox_config(cfg: dict) -> dict:
+    cfg = ensure_dns(cfg)
     rules = cfg.get("route", {}).get("rules", [])
     cfg.setdefault("route", {})["rules"] = [_sanitize_singbox_rule(rule) for rule in rules]
     cfg["inbounds"] = [_migrate_tun_inbound(dict(row)) for row in (cfg.get("inbounds") or [])]

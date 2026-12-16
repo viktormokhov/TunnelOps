@@ -94,8 +94,10 @@ def test_uri_shape():
     )
     assert uri.startswith("vless://bf000d23-0752-40b4-affe-68f7707a9661@vpn.example.com:443?")
     assert "security=reality" in uri
-    assert "pbk=pubKEY" in uri
+    assert "pbk=pubKEY==" in uri
     assert "sid=abcd" in uri
+    assert "flow=xtls-rprx-vision" in uri
+    assert "packetEncoding=" not in uri
     assert uri.endswith("#phone")
 
 
@@ -160,9 +162,12 @@ def test_reissue_changes_uuid(tmp_path: Path):
     )
     created = vc.create_client(tmp_path, "pad")
     old = created["uuid"]
+    assert created.get("flow") == ev.DEFAULT_FLOW
     again = vc.reissue_client(tmp_path, created["client_id"])
     assert again["uuid"] != old
     assert again["client_id"] == created["client_id"]
+    assert again.get("flow") == ev.DEFAULT_FLOW
+    assert "flow=xtls-rprx-vision" in (again.get("uri") or "")
 
 
 def test_vless_policy_rules_use_auth_user_not_source_ip(tmp_path: Path):

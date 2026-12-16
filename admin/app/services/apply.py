@@ -291,13 +291,22 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
         cfg,
         unhealthy_outbounds=unhealthy,
     )
-    # DPI route-options до terminating route; LAN bypass до full-exit.
+    # Порядок: TLS fragment (не terminates) → LAN → all_traffic (бьёт geo/DPI/domain)
+    # → персональные routes → DPI route → client geo-exit → global domain/ip.
     dpi_rules = build_dpi_bypass_rules(routing)
+    dpi_opts = [r for r in dpi_rules if r.get("action") == "route-options"]
+    dpi_routes = [r for r in dpi_rules if r.get("action") != "route-options"]
+    full_exit_rules = [r for r in client_exit_rules if r.get("_admin_client_full_exit")]
+    tunnel_exit_rules = [
+        r for r in client_exit_rules if not r.get("_admin_client_full_exit")
+    ]
     admin_rules = (
-        dpi_rules
-        + client_route_rules
+        dpi_opts
         + lan_bypass_rules
-        + client_exit_rules
+        + full_exit_rules
+        + client_route_rules
+        + dpi_routes
+        + tunnel_exit_rules
         + rc.build_admin_rules(routing, unhealthy_outbounds=unhealthy)
     )
     disabled_rules = tp.build_disabled_client_rules(disabled)

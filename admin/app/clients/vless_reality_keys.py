@@ -73,11 +73,15 @@ def _normalize_short_id(raw: str | None) -> str:
     return sid or ev.generate_short_id()
 
 
+def _keys_safe(priv: str, pub: str) -> bool:
+    return bool(priv and pub and priv[:1] not in "-+" and pub[:1] not in "-+")
+
+
 def ensure_secrets(admin_dir: Path, *, short_id: str | None = None) -> dict[str, str]:
     """Вернуть существующие секреты или сгенерировать новые."""
     existing = load_secrets(admin_dir)
     wanted_sid = _normalize_short_id(short_id) if (short_id or "").strip() else ""
-    if existing:
+    if existing and _keys_safe(existing.get("private_key") or "", existing.get("public_key") or ""):
         cur = _normalize_short_id(existing.get("short_id"))
         if wanted_sid and cur != wanted_sid:
             existing["short_id"] = wanted_sid
@@ -87,7 +91,7 @@ def ensure_secrets(admin_dir: Path, *, short_id: str | None = None) -> dict[str,
             return save_secrets(admin_dir, existing)
         return existing
     kp = ev.generate_reality_keypair()
-    sid = wanted_sid or ev.generate_short_id()
+    sid = wanted_sid or _normalize_short_id((existing or {}).get("short_id")) or ev.generate_short_id()
     return save_secrets(
         admin_dir,
         {

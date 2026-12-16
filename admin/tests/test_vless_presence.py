@@ -1,4 +1,4 @@
-"""Presence VLESS: только Clash-auth, не сырой TCP."""
+"""Presence VLESS: Clash user или host TCP peers."""
 
 from pathlib import Path
 
@@ -28,7 +28,7 @@ def _seed_client(tmp_path: Path) -> str:
 
 def test_presence_ignores_tcp_only_uses_clash_user(tmp_path: Path, monkeypatch):
     cid = _seed_client(tmp_path)
-    # Старый sticky last-seen от ложного TCP не должен стать online без Clash user.
+    # Старый sticky last-seen от ложного TCP не должен стать online без сигнала.
     vp._save_last_seen(
         tmp_path,
         {cid: {"real_ip": "203.0.113.50", "latest_handshake_unix": 1_700_000_000}},
@@ -39,6 +39,7 @@ def test_presence_ignores_tcp_only_uses_clash_user(tmp_path: Path, monkeypatch):
         "app.clients.vless_session_watch.fetch_connections",
         lambda: [],
     )
+    monkeypatch.setattr(vp, "_peers_from_host", lambda _port: [])
     offline = vp.live_presence_map(tmp_path)
     assert offline[cid]["online"] is False
     assert offline[cid]["real_ip"] == "203.0.113.50"
@@ -61,4 +62,19 @@ def test_presence_ignores_tcp_only_uses_clash_user(tmp_path: Path, monkeypatch):
     online = vp.live_presence_map(tmp_path)
     assert online[cid]["online"] is True
     assert online[cid]["real_ip"] == "198.51.100.9"
+    assert online[cid]["handshake_age_sec"] == 0
+
+
+def test_presence_host_peers_single_client(tmp_path: Path, monkeypatch):
+    cid = _seed_client(tmp_path)
+    monkeypatch.setattr(vp, "_LIVE_AT", 0.0)
+    monkeypatch.setattr(vp, "_LIVE_MAP", {})
+    monkeypatch.setattr(
+        "app.clients.vless_session_watch.fetch_connections",
+        lambda: [],
+    )
+    monkeypatch.setattr(vp, "_peers_from_host", lambda _port: ["198.51.100.20"])
+    online = vp.live_presence_map(tmp_path)
+    assert online[cid]["online"] is True
+    assert online[cid]["real_ip"] == "198.51.100.20"
     assert online[cid]["handshake_age_sec"] == 0
