@@ -257,6 +257,13 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
         client_exits=cc.exits_by_vpn(_common.ADMIN_DIR),
         admin_dir=_common.ADMIN_DIR,
     )
+    if unhealthy:
+        unhealthy = et.unhealthy_outbounds_for_routing(
+            routing,
+            client_exits=cc.exits_by_vpn(_common.ADMIN_DIR),
+            admin_dir=_common.ADMIN_DIR,
+            include_all=True,
+        )
     cfg = json.loads(_common.CONFIG_FILE.read_text(encoding="utf-8"))
     cfg = _strip_admin_rules(cfg)
     cfg = rc.strip_destination_ip_cidr_rules(cfg)

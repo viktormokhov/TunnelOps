@@ -578,6 +578,7 @@ from app.routing.routing_rules import (  # noqa: E402
     build_client_route_rules,
     build_lan_bypass_rules,
     extract_tunnel_matchers,
+    failover_action,
     is_destination_ip_cidr_rule,
     is_regeneratable_admin_rule,
     remap_orphan_exit_outbounds,

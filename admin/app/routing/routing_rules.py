@@ -215,6 +215,23 @@ def build_lan_bypass_rules(access_policy: dict[str, Any] | None) -> list[dict[st
     return rules
 
 
+def failover_action(
+    outbound: str,
+    bad: set[str],
+    routing: dict[str, Any],
+) -> dict[str, Any]:
+    """Route на outbound; если он мёртв — на живую ноду (default, затем остальные), иначе fail-closed."""
+    if outbound not in bad:
+        return {"action": "route", "outbound": outbound}
+    exits = merged_exits(routing)
+    default_id = str(routing.get("default_exit") or pick_exit_id(routing)).strip().lower()
+    for exit_id in (default_id, *exits):
+        alt = str((exits.get(exit_id) or {}).get("outbound") or "")
+        if alt.startswith("exit-") and alt not in bad:
+            return {"action": "route", "outbound": alt}
+    return unhealthy_rule_action(fail_closed=fail_closed_enabled(routing))
+
+
 def build_client_exit_rules(
     client_exits: list[dict[str, Any]],
     routing: dict[str, Any],
@@ -226,7 +243,6 @@ def build_client_exit_rules(
     rules: list[dict[str, Any]] = []
     choices = route_choices(routing)
     bad = unhealthy_outbounds or set()
-    fc = fail_closed_enabled(routing)
     default_outbound = outbound_for_route(routing.get("default_exit") or pick_exit_id(routing), routing)
     templates = extract_tunnel_matchers(cfg, routing)
 
@@ -243,10 +259,8 @@ def build_client_exit_rules(
             base = {"_admin": True, "_admin_client_exit": True, "_admin_client_full_exit": True, "source_ip_cidr": [f"{vpn_ip}/32"]}
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
-            elif outbound in bad:
-                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
             else:
-                rules.append({**base, "action": "route", "outbound": outbound})
+                rules.append({**base, **failover_action(outbound, bad, routing)})
             continue
         if route != "direct" and outbound == default_outbound:
             continue
@@ -260,10 +274,8 @@ def build_client_exit_rules(
             }
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
-            elif outbound in bad:
-                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
             else:
-                rules.append({**base, "action": "route", "outbound": outbound})
+                rules.append({**base, **failover_action(outbound, bad, routing)})
     return rules
 
 
@@ -336,7 +348,6 @@ def build_client_route_rules(
     """Per-vpn_ip domain/CIDR overrides; must precede global domain_routes."""
     rules: list[dict] = []
     bad = unhealthy_outbounds or set()
-    fc = fail_closed_enabled(routing)
     choices = route_choices(routing)
     for item in client_routes or []:
         vpn_ip = str(item.get("vpn_ip", "")).strip()
@@ -356,17 +367,11 @@ def build_client_route_rules(
                 "domain": [domain, f"www.{domain}"],
                 "domain_suffix": [f".{domain}"],
             }
-            if outbound in bad:
-                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
-            else:
-                rules.append({**base, "action": "route", "outbound": outbound})
+            rules.append({**base, **failover_action(outbound, bad, routing)})
         cidrs = [c for c in (item.get("cidrs") or []) if c]
         if cidrs:
             base = {"_admin": True, "_admin_client_route": True, **source, "ip_cidr": cidrs}
-            if outbound in bad:
-                rules.append({**base, **unhealthy_rule_action(fail_closed=fc)})
-            else:
-                rules.append({**base, "action": "route", "outbound": outbound})
+            rules.append({**base, **failover_action(outbound, bad, routing)})
     return rules
 
 

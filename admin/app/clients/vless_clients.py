@@ -354,7 +354,6 @@ def build_policy_rules(
 
     rules: list[dict[str, Any]] = []
     bad = unhealthy_outbounds or set()
-    fc = rc.fail_closed_enabled(routing)
     choices = rc.route_choices(routing)
     default_outbound = rc.outbound_for_route(
         routing.get("default_exit") or rc.pick_exit_id(routing), routing
@@ -443,10 +442,8 @@ def build_policy_rules(
             }
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
-            elif outbound in bad:
-                rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
             else:
-                rules.append({**base, "action": "route", "outbound": outbound})
+                rules.append({**base, **rc.failover_action(outbound, bad, routing)})
             continue
 
         for item in row.get("routes") or []:
@@ -466,10 +463,7 @@ def build_policy_rules(
                     "domain": [domain, f"www.{domain}"],
                     "domain_suffix": [f".{domain}"],
                 }
-                if outbound in bad:
-                    rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
-                else:
-                    rules.append({**base, "action": "route", "outbound": outbound})
+                rules.append({**base, **rc.failover_action(outbound, bad, routing)})
             cidrs = [c for c in (item.get("cidrs") or []) if c]
             if cidrs:
                 base = {
@@ -479,10 +473,7 @@ def build_policy_rules(
                     **auth,
                     "ip_cidr": cidrs,
                 }
-                if outbound in bad:
-                    rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
-                else:
-                    rules.append({**base, "action": "route", "outbound": outbound})
+                rules.append({**base, **rc.failover_action(outbound, bad, routing)})
 
         # Geo/domain/cidr tunnel policy via auth_user (AWG uses source_ip_cidr).
         if route in choices:
@@ -503,10 +494,8 @@ def build_policy_rules(
             }
             if route == "direct":
                 rules.append({**base, "action": "route", "outbound": "direct"})
-            elif outbound in bad:
-                rules.append({**base, **rc.unhealthy_rule_action(fail_closed=fc)})
             else:
-                rules.append({**base, "action": "route", "outbound": outbound})
+                rules.append({**base, **rc.failover_action(outbound, bad, routing)})
     return rules
 
 

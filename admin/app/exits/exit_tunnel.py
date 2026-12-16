@@ -612,7 +612,9 @@ def unhealthy_outbounds_for_routing(
     client_exits: dict[str, str] | None = None,
     max_age_sec: int = 180,
     admin_dir: Path | None = None,
+    include_all: bool = False,
 ) -> set[str]:
+    """Мёртвые exit-outbound; include_all — проверить и неиспользуемые (кандидаты на failover)."""
     from app.exits import exit_vless as ev
     from app.routing import routing_config as rc
 
@@ -620,7 +622,7 @@ def unhealthy_outbounds_for_routing(
     bad: set[str] = set()
     for spec in rc.merged_exits(routing).values():
         outbound = spec.get("outbound", "")
-        if not outbound or outbound not in used:
+        if not outbound or not (include_all or outbound in used):
             continue
         proto = str(spec.get("protocol") or "awg").lower()
         if proto == "vless-reality":
