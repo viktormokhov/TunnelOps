@@ -259,15 +259,16 @@ export function GeoPanel({ active }: Props) {
         domain_routes: domainRoutes,
         dpi_bypass,
       };
-      const routingResult = await putRoutingSettings(draft);
+      // Сначала список без apply, потом один routing-save с reload (раньше было 2× apply).
       const geoData = (await api("/api/lists/geo", {
         method: "PUT",
-        body: JSON.stringify({ items: geoDomains }),
+        body: JSON.stringify({ items: geoDomains, apply: false }),
       })) as {
         apply?: { steps?: string[] };
         message?: string;
         count?: number;
       } | null;
+      const routingResult = await putRoutingSettings(draft, { probeHealth: false });
       const loaded = await fetchRoutingSettings(false, routing);
       if (loaded) {
         setRouting(loaded);

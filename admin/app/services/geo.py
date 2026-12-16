@@ -53,7 +53,8 @@ def add_geo_domain(domain: str, *, apply: bool = True) -> dict:
     if apply:
         from .apply import apply_changes
 
-        out["apply"] = apply_changes()
+        # Без probe exit: добавление домена не меняет health, а handshake/TCP — дорого.
+        out["apply"] = apply_changes(probe_health=False)
     return out
 
 def probe_domain_direct(domain: str, timeout: float = 1.5) -> dict:

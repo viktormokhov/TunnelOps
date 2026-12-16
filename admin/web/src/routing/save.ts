@@ -19,10 +19,13 @@ export function routingPutBody(snapshot: RoutingSnapshot): Record<string, unknow
 
 export async function putRoutingSettings(
   snapshot: RoutingSnapshot,
+  opts?: { probeHealth?: boolean },
 ): Promise<{ steps?: string[] } | null> {
+  const body = routingPutBody(snapshot);
+  if (opts && opts.probeHealth === false) body.probe_health = false;
   const data = (await api("/api/routing/settings", {
     method: "PUT",
-    body: JSON.stringify(routingPutBody(snapshot)),
+    body: JSON.stringify(body),
   })) as { steps?: string[] } | null;
   return data;
 }

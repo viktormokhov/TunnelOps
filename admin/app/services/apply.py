@@ -232,7 +232,8 @@ def _write_singbox_config(cfg: dict) -> list[str]:
     return results
 
 
-def apply_changes(*, nudge_clients: bool = False) -> dict:
+def apply_changes(*, nudge_clients: bool = False, probe_health: bool = True) -> dict:
+    """Пересобрать sing-box. probe_health=False — без WG/TCP probe exit (быстрее для geo-списка)."""
     ensure_admin_files()
     results: list[str] = []
 
@@ -252,18 +253,20 @@ def apply_changes(*, nudge_clients: bool = False) -> dict:
 
     routing = rc.read_routing(_common.ADMIN_DIR)
     client_exits = cc.read_client_exits(_common.ADMIN_DIR)
-    unhealthy = et.unhealthy_outbounds_for_routing(
-        routing,
-        client_exits=cc.exits_by_vpn(_common.ADMIN_DIR),
-        admin_dir=_common.ADMIN_DIR,
-    )
-    if unhealthy:
+    unhealthy: set[str] = set()
+    if probe_health:
         unhealthy = et.unhealthy_outbounds_for_routing(
             routing,
             client_exits=cc.exits_by_vpn(_common.ADMIN_DIR),
             admin_dir=_common.ADMIN_DIR,
-            include_all=True,
         )
+        if unhealthy:
+            unhealthy = et.unhealthy_outbounds_for_routing(
+                routing,
+                client_exits=cc.exits_by_vpn(_common.ADMIN_DIR),
+                admin_dir=_common.ADMIN_DIR,
+                include_all=True,
+            )
     cfg = json.loads(_common.CONFIG_FILE.read_text(encoding="utf-8"))
     cfg = _strip_admin_rules(cfg)
     cfg = rc.strip_destination_ip_cidr_rules(cfg)

@@ -26,11 +26,14 @@ async def put_list(name: str, body: dict, _: None = Depends(require_auth)):
     if not isinstance(items, list):
         raise HTTPException(400, t("err.items_list"))
     services.write_lines(services.GEO_FILE, items, LIST_HEADERS.get(name, GEO_HEADER))
-    return {
+    out: dict = {
         "ok": True,
         "count": len(services.read_lines(services.GEO_FILE)),
-        "apply": services.apply_changes(),
     }
+    # apply=false — запись списка без reload (UI делает один apply через routing).
+    if bool((body or {}).get("apply", True)):
+        out["apply"] = services.apply_changes(probe_health=False)
+    return out
 
 
 @router.post("/geo/probe")

@@ -318,13 +318,16 @@ def save_routing_settings(body: dict) -> dict:
     exit_changed = previous.get("default_exit") != routing.get("default_exit")
     from .apply import apply_changes
 
-    result = apply_changes(nudge_clients=exit_changed)
-    tunnel_steps = et.sync_custom_tunnels(
-        routing.get("custom_exits", []),
-        previous_exits=previous.get("custom_exits", []),
-        restart_container=False,
-        admin_dir=_common.ADMIN_DIR,
-    )
+    probe_health = bool(body.get("probe_health", True))
+    result = apply_changes(nudge_clients=exit_changed, probe_health=probe_health)
+    tunnel_steps: list[str] = []
+    if probe_health:
+        tunnel_steps = et.sync_custom_tunnels(
+            routing.get("custom_exits", []),
+            previous_exits=previous.get("custom_exits", []),
+            restart_container=False,
+            admin_dir=_common.ADMIN_DIR,
+        )
     result["steps"] = (result.get("steps") or []) + tunnel_steps
     masked = dict(routing)
     masked["custom_exits"] = et.load_routing_tunnels(_common.ADMIN_DIR, routing)

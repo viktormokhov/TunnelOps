@@ -6,6 +6,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         "label": "YouTube",
         "domains": [
             "accounts.youtube.com",
+            "ggpht.com",
             "googlevideo.com",
             "i.ytimg.com",
             "m.youtube.com",
