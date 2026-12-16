@@ -24,14 +24,18 @@ async def lifespan(_app: FastAPI):
     from app.exits import exit_ddns as eddns
     from app.clients import vless_session_watch as vsw
 
+    from app.telegram import bot_worker as tgbot
+
     pj.recover_stale_jobs(services.ADMIN_DIR)
     eddns.start_watchdog(services.ADMIN_DIR)
     vsw.start_watchdog(services.ADMIN_DIR)
+    tgbot.start_watchdog(services.ADMIN_DIR)
     try:
         yield
     finally:
         eddns.stop_watchdog()
         vsw.stop_watchdog()
+        tgbot.stop_watchdog()
 
 
 class NoCacheStaticFiles(StaticFiles):

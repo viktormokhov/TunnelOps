@@ -66,3 +66,5 @@ __pycache__/
 /AGENTS.md
 /CLAUDE.md
 /.claude/plugin_code_graph_mcp.md
+/PROJECT_CONTEXT.md
+/scripts/deploy-moscow-web.ps1

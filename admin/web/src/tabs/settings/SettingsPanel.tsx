@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { t } from "../../i18n";
 import { useShell, type ProtocolsMap } from "../../shell/ShellContext";
+import { Modal } from "../../ui/Modal";
 import { withBusy } from "../../ui/busy";
 import { confirmDialog } from "../../ui/confirmDialog";
 import {
@@ -13,6 +14,33 @@ import {
   protocolDesc,
   type ProtocolId,
 } from "./protocolMeta";
+
+type TelegramNotify = {
+  exit_tunnel: boolean;
+  exit_host: boolean;
+  enter_health: boolean;
+  updates_available: boolean;
+  job_failed: boolean;
+  client_online: boolean;
+};
+
+const TELEGRAM_NOTIFY_KEYS: (keyof TelegramNotify)[] = [
+  "exit_tunnel",
+  "exit_host",
+  "enter_health",
+  "updates_available",
+  "job_failed",
+  "client_online",
+];
+
+const DEFAULT_TELEGRAM_NOTIFY: TelegramNotify = {
+  exit_tunnel: true,
+  exit_host: true,
+  enter_health: true,
+  updates_available: true,
+  job_failed: true,
+  client_online: false,
+};
 
 type AccessPolicy = {
   lans?: { gateway?: string; cidr?: string; allow?: string[] }[];
@@ -43,6 +71,7 @@ export function SettingsPanel({ onOpenProtocol, protocolsHint }: Props) {
         />
         <AccessTile routing={routing} setRouting={setRouting} />
         <LlmTile />
+        <TelegramTile />
         <BackupTile />
       </div>
     </>
@@ -167,6 +196,7 @@ function AccessTile({
         const routeBody = {
           default_exit: routing.default_exit,
           exit_colors: routing.exit_colors || {},
+          exit_flags: routing.exit_flags || {},
           domain_routes: routing.domain_routes || [],
           ip_cidr_routes: routing.ip_cidr_routes || [],
           custom_exits: routing.custom_exits || [],
@@ -388,6 +418,388 @@ function LlmTile() {
         </div>
       </form>
     </article>
+  );
+}
+
+function TelegramTile() {
+  const [enabled, setEnabled] = useState(false);
+  const [token, setToken] = useState("");
+  const [tokenHint, setTokenHint] = useState("");
+  const [chatIds, setChatIds] = useState<string[]>([]);
+  const [chatDraft, setChatDraft] = useState("");
+  const [notify, setNotify] = useState<TelegramNotify>(DEFAULT_TELEGRAM_NOTIFY);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [pairCode, setPairCode] = useState("");
+  const [pairExpires, setPairExpires] = useState(0);
+
+  const load = async () => {
+    const data = (await api("/api/settings/telegram")) as {
+      enabled?: boolean;
+      bot_token_configured?: boolean;
+      chat_ids?: string[];
+      notify?: Partial<TelegramNotify>;
+      pairing_active?: boolean;
+      pairing_expires_at?: number;
+    } | null;
+    if (!data) return;
+    setEnabled(!!data.enabled);
+    setTokenHint(
+      data.bot_token_configured ? t("tg.token_set") : t("tg.token_missing"),
+    );
+    setChatIds(Array.isArray(data.chat_ids) ? data.chat_ids.map(String) : []);
+    setNotify({ ...DEFAULT_TELEGRAM_NOTIFY, ...(data.notify || {}) });
+    if (data.pairing_active && data.pairing_expires_at) {
+      setPairExpires(Number(data.pairing_expires_at) || 0);
+    }
+  };
+
+  useEffect(() => {
+    void load().catch((err) => {
+      setStatus(err instanceof Error ? err.message : String(err));
+    });
+  }, []);
+
+  async function save(
+    extra: Record<string, unknown> = {},
+    chats: string[] = chatIds,
+  ) {
+    const body: Record<string, unknown> = {
+      enabled,
+      notify,
+      chat_ids: chats,
+      ...extra,
+    };
+    if (token.trim()) body.bot_token = token.trim();
+    setStatus(t("common.saving_alt"));
+    const data = (await api("/api/settings/telegram", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    })) as {
+      bot_token_configured?: boolean;
+      chat_ids?: string[];
+      notify?: Partial<TelegramNotify>;
+      enabled?: boolean;
+    } | null;
+    setToken("");
+    setStatus(t("common.saved"));
+    if (!data) return;
+    setEnabled(!!data.enabled);
+    setTokenHint(
+      data.bot_token_configured ? t("tg.token_set") : t("tg.token_missing"),
+    );
+    setChatIds(Array.isArray(data.chat_ids) ? data.chat_ids.map(String) : []);
+    setNotify({ ...DEFAULT_TELEGRAM_NOTIFY, ...(data.notify || {}) });
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    await withBusy(busy, setBusy, async () => {
+      try {
+        await save();
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  async function onTest() {
+    await withBusy(busy, setBusy, async () => {
+      setStatus(t("tg.checking"));
+      try {
+        await save();
+        const data = (await api("/api/settings/telegram/test", {
+          method: "POST",
+          body: "{}",
+        })) as {
+          ok?: boolean;
+          bot?: string;
+          sent?: number;
+          hint?: string;
+          error?: string;
+          errors?: string[];
+        } | null;
+        if (!data) return;
+        if (data.ok) {
+          const bot = data.bot ? `@${data.bot}` : "";
+          setStatus(
+            t("tg.test_ok", {
+              bot,
+              n: data.sent ?? 0,
+            }) + (data.hint ? ` · ${data.hint}` : ""),
+          );
+        } else {
+          setStatus(
+            t("common.error_mid") +
+              (data.error || (data.errors || []).join("; ") || "unknown"),
+          );
+        }
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  async function onPair() {
+    await withBusy(busy, setBusy, async () => {
+      try {
+        await save();
+        const data = (await api("/api/settings/telegram/pairing", {
+          method: "POST",
+          body: "{}",
+        })) as { code?: string; expires_at?: number } | null;
+        if (!data?.code) {
+          setStatus(t("common.error"));
+          return;
+        }
+        setPairCode(data.code);
+        setPairExpires(Number(data.expires_at) || 0);
+        setStatus(t("tg.pair_ready"));
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  async function onAddChat() {
+    const cid = chatDraft.trim();
+    if (!cid || !/^-?\d+$/.test(cid)) {
+      setStatus(t("tg.chats_invalid"));
+      return;
+    }
+    if (chatIds.includes(cid)) {
+      setChatDraft("");
+      return;
+    }
+    const next = [...chatIds, cid];
+    await withBusy(busy, setBusy, async () => {
+      try {
+        await save({}, next);
+        setChatDraft("");
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  async function onRemoveChat(cid: string) {
+    await withBusy(busy, setBusy, async () => {
+      try {
+        const data = (await api(
+          `/api/settings/telegram/chats/${encodeURIComponent(cid)}`,
+          { method: "DELETE" },
+        )) as { chat_ids?: string[] } | null;
+        setChatIds(
+          Array.isArray(data?.chat_ids) ? data!.chat_ids!.map(String) : [],
+        );
+        setStatus(t("common.saved"));
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  return (
+    <>
+      <article
+        className="settings-tile settings-tile-compact settings-tile-wide tg-tile"
+        aria-labelledby="settings-tg-title"
+      >
+        <header className="settings-tile-head">
+          <span className="settings-tile-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path
+                fill="currentColor"
+                d="M9.9 16.2l-.3 4.2c.4 0 .6-.2.8-.4l1.9-1.8 3.9 2.9c.7.4 1.2.2 1.4-.7L21.8 5c.3-1.2-.4-1.7-1.2-1.4L3.3 10.1C2.1 10.6 2.1 11.3 3 11.6l4.4 1.4 10.2-6.4c.5-.3.9-.1.5.2L9.9 16.2z"
+              />
+            </svg>
+          </span>
+          <div>
+            <h3 id="settings-tg-title">{t("tg.title")}</h3>
+            <p className="settings-tile-desc">{t("tg.lead")}</p>
+          </div>
+        </header>
+        <form className="settings-form tg-form" onSubmit={onSubmit}>
+          <label
+            className="client-detail-all-traffic settings-toggle-row tg-span"
+            htmlFor="tg-enabled"
+          >
+            <input
+              type="checkbox"
+              id="tg-enabled"
+              className="ui-toggle"
+              checked={enabled}
+              onChange={(e) => setEnabled(e.target.checked)}
+            />
+            <span className="toggle-ui" aria-hidden="true" />
+            <span className="client-detail-all-traffic-text">{t("tg.enabled")}</span>
+          </label>
+
+          <div className="ui-field tg-span">
+            <span className="ui-field-label">{t("tg.token")}</span>
+            <div className="tg-inline-row">
+              <input
+                type="password"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder={t("tg.token_ph")}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                className="settings-ghost-btn"
+                disabled={busy}
+                onClick={() => void onTest()}
+              >
+                {t("common.check")}
+              </button>
+              <button
+                type="button"
+                className="settings-ghost-btn"
+                disabled={busy}
+                onClick={() => void onPair()}
+              >
+                {t("tg.pair")}
+              </button>
+            </div>
+            <span className="ui-field-hint">{tokenHint}</span>
+          </div>
+
+          {pairCode ? (
+            <p className="hint tg-pair-code tg-span" role="status">
+              {t("tg.pair_cmd", { code: pairCode })}
+              {pairExpires
+                ? ` · ${new Date(pairExpires * 1000).toLocaleTimeString()}`
+                : ""}
+            </p>
+          ) : null}
+
+          <div className="ui-field">
+            <span className="ui-field-label">{t("tg.chats")}</span>
+            <div className="tg-inline-row">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                placeholder={t("tg.chats_ph")}
+                autoComplete="off"
+              />
+              <button
+                type="button"
+                className="settings-ghost-btn"
+                disabled={busy}
+                onClick={() => void onAddChat()}
+              >
+                {t("tg.chats_add")}
+              </button>
+            </div>
+            <span className="ui-field-hint">{t("tg.chats_hint")}</span>
+          </div>
+
+          <div className="tg-chats">
+            <span className="ui-field-label">{t("tg.chats_list")}</span>
+            {!chatIds.length ? (
+              <p className="hint settings-hint-tight">{t("tg.chats_empty")}</p>
+            ) : (
+              <ul className="tg-chat-list">
+                {chatIds.map((cid) => (
+                  <li key={cid}>
+                    <code>{cid}</code>
+                    <button
+                      type="button"
+                      className="linkish"
+                      disabled={busy}
+                      onClick={() => void onRemoveChat(cid)}
+                    >
+                      {t("common.remove")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="settings-form-footer tg-span">
+            <button type="submit" className="primary" disabled={busy}>
+              {t("common.save")}
+            </button>
+            <button
+              type="button"
+              className="settings-ghost-btn"
+              disabled={busy}
+              onClick={() => setNotifyOpen(true)}
+            >
+              {t("tg.notify")}
+            </button>
+            <span className="hint tg-status" role="status">
+              {status}
+            </span>
+          </div>
+        </form>
+      </article>
+
+      {notifyOpen ? (
+        <Modal
+          id="tg-notify-modal"
+          title={t("tg.notify_title")}
+          onClose={() => setNotifyOpen(false)}
+          cardClass="modal-card-wide"
+          footer={
+            <>
+              <button type="button" onClick={() => setNotifyOpen(false)}>
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => {
+                  void withBusy(busy, setBusy, async () => {
+                    try {
+                      await save({ notify });
+                      setNotifyOpen(false);
+                    } catch (err) {
+                      setStatus(err instanceof Error ? err.message : String(err));
+                    }
+                  });
+                }}
+              >
+                {t("common.save")}
+              </button>
+            </>
+          }
+        >
+          <div className="modal-body tg-notify-body">
+            <p className="hint">{t("tg.notify_lead")}</p>
+            <div className="tg-notify-list">
+              {TELEGRAM_NOTIFY_KEYS.map((key) => (
+                <label
+                  key={key}
+                  className="client-detail-all-traffic settings-toggle-row"
+                  htmlFor={`tg-notify-${key}`}
+                >
+                  <input
+                    type="checkbox"
+                    id={`tg-notify-${key}`}
+                    className="ui-toggle"
+                    checked={!!notify[key]}
+                    onChange={(e) =>
+                      setNotify((prev) => ({ ...prev, [key]: e.target.checked }))
+                    }
+                  />
+                  <span className="toggle-ui" aria-hidden="true" />
+                  <span className="client-detail-all-traffic-text">
+                    {t(`tg.notify_${key}`)}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 

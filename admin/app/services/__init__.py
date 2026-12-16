@@ -63,3 +63,10 @@ from .routing_settings import (
     save_routing_settings,
 )
 from .singbox_util import host_netns_container
+from .telegram_ops import (
+    create_telegram_pairing,
+    get_telegram_settings,
+    remove_telegram_chat,
+    save_telegram_settings,
+    test_telegram_settings,
+)

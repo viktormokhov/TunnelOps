@@ -59,6 +59,31 @@ async def test_llm_settings(_: None = Depends(require_auth)):
     return services.test_llm_settings()
 
 
+@router.get("/settings/telegram")
+async def get_telegram_settings(_: None = Depends(require_auth)):
+    return services.get_telegram_settings()
+
+
+@router.put("/settings/telegram")
+async def put_telegram_settings(body: dict, _: None = Depends(require_auth)):
+    return services.save_telegram_settings(body or {})
+
+
+@router.post("/settings/telegram/test")
+async def test_telegram_settings(_: None = Depends(require_auth)):
+    return services.test_telegram_settings()
+
+
+@router.post("/settings/telegram/pairing")
+async def create_telegram_pairing(_: None = Depends(require_auth)):
+    return services.create_telegram_pairing()
+
+
+@router.delete("/settings/telegram/chats/{chat_id}")
+async def delete_telegram_chat(chat_id: str, _: None = Depends(require_auth)):
+    return services.remove_telegram_chat(chat_id)
+
+
 @router.post("/settings/password")
 async def change_password(body: dict, _: None = Depends(require_auth)):
     return auth.change_password(
