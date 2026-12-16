@@ -123,8 +123,12 @@
   color: #f8fafc !important;
 }
 .geomap-popup .maplibregl-popup-close-button {
-  color: #94a3b8 !important;
-  font-size: 16px;
+  display: none !important;
+}
+.geomap-popup-meta {
+  color: #94a3b8;
+  font-size: 0.78rem;
+  margin: 0.1rem 0 0.25rem;
 }
 .geomap-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
 .geomap-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,

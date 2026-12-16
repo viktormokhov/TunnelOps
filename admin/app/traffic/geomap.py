@@ -163,12 +163,18 @@ def collect_geomap() -> dict[str, Any]:
     if enter_ip:
         enter_geo = geo.get(enter_ip) or {}
         enter_label = str(enter_geo.get("country") or "").strip() or "Enter"
+        enter_cc = str(enter_geo.get("country_code") or "").strip().lower()
+        enter_extra: dict[str, Any] = {}
+        if len(enter_cc) == 2 and enter_cc.isalpha():
+            enter_extra["flag"] = enter_cc
+            enter_extra["country_code"] = enter_cc
         push(
             nid="enter",
             label=enter_label,
             kind="enter",
             ip=enter_ip,
             color="#38bdf8",
+            extra=enter_extra or None,
         )
 
     for row in exits:
@@ -207,19 +213,24 @@ def collect_geomap() -> dict[str, Any]:
             )
             continue
         base_color = str(row.get("color") or "#4ade80")
+        flag = str(row.get("flag") or "").strip().lower()
+        extra = {
+            "exit_id": eid,
+            "protocol": row.get("protocol") or "",
+            "online": healthy,
+            "healthy": healthy,
+            "handshake_age_sec": live.get("handshake_age_sec"),
+        }
+        if len(flag) == 2 and flag.isalpha():
+            extra["flag"] = flag
+            extra["country_code"] = flag
         push(
             nid=f"exit:{eid}",
             label=str(row.get("label") or eid),
             kind="exit",
             ip=ip,
             color=base_color if healthy else "#64748b",
-            extra={
-                "exit_id": eid,
-                "protocol": row.get("protocol") or "",
-                "online": healthy,
-                "healthy": healthy,
-                "handshake_age_sec": live.get("handshake_age_sec"),
-            },
+            extra=extra,
         )
 
     default_exit = str(

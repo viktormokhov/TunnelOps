@@ -9,13 +9,14 @@ export type GeoMapNode = {
   lon?: number | null;
   country?: string;
   country_code?: string;
+  flag?: string;
   color?: string;
   protocol?: string;
   online?: boolean;
   healthy?: boolean;
   handshake_age_sec?: number | null;
   exit_id?: string;
-  /** Клиенты за одним IP (после группировки на карте). */
+  /** Клиенты за одним IP / exits в одном кластере на отдалении. */
   members?: { id: string; label: string; exit_id?: string; online?: boolean }[];
   member_count?: number;
 };

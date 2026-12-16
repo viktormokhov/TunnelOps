@@ -93,12 +93,24 @@ function GeoSelect({
   );
 }
 
+const EXIT_GROUP_MAX_ZOOM = 5.5;
+const EXIT_GROUP_MAX_KM = 40;
+
 function coordKey(lat: number | null | undefined, lon: number | null | undefined): string {
   if (lat == null || lon == null) return "";
   return `${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`;
 }
 
-/** Развести совпадающие geo разных IP — иначе маркеры в одной точке. */
+function haversineKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
+  const toR = Math.PI / 180;
+  const dLat = (bLat - aLat) * toR;
+  const dLon = (bLon - aLon) * toR;
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(aLat * toR) * Math.cos(bLat * toR) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
 function offsetSameCoords(nodes: GeoMapNode[]): GeoMapNode[] {
   const groups = new Map<string, number[]>();
   nodes.forEach((n, i) => {
@@ -125,7 +137,82 @@ function offsetSameCoords(nodes: GeoMapNode[]): GeoMapNode[] {
   return out;
 }
 
-/** Одна точка на публичный IP; несколько клиентов на IP — число в круге. */
+function groupNearbyExits(exits: GeoMapNode[], maxKm = EXIT_GROUP_MAX_KM): GeoMapNode[] {
+  const pending = new Set(
+    exits
+      .map((n, i) => (n.lat != null && n.lon != null ? i : -1))
+      .filter((i) => i >= 0),
+  );
+  const used = new Set<number>();
+  const out: GeoMapNode[] = [];
+  for (let seed = 0; seed < exits.length; seed++) {
+    if (exits[seed]!.lat == null || exits[seed]!.lon == null) {
+      out.push(exits[seed]!);
+      continue;
+    }
+    if (used.has(seed) || !pending.has(seed)) continue;
+    pending.delete(seed);
+    used.add(seed);
+    const cluster = [seed];
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const i of [...pending]) {
+        const a = exits[i]!;
+        const hit = cluster.some((j) => {
+          const b = exits[j]!;
+          return (
+            haversineKm(
+              Number(a.lat),
+              Number(a.lon),
+              Number(b.lat),
+              Number(b.lon),
+            ) <= maxKm
+          );
+        });
+        if (!hit) continue;
+        pending.delete(i);
+        used.add(i);
+        cluster.push(i);
+        changed = true;
+      }
+    }
+    const members = cluster.map((i) => exits[i]!);
+    members.sort((a, b) => a.label.localeCompare(b.label));
+    if (members.length === 1) {
+      out.push(members[0]!);
+      continue;
+    }
+    const lat =
+      members.reduce((s, m) => s + Number(m.lat), 0) / members.length;
+    const lon =
+      members.reduce((s, m) => s + Number(m.lon), 0) / members.length;
+    const ids = members.map((m) => m.id).sort();
+    out.push({
+      id: `exit-group:${ids.join("+")}`,
+      label: members.map((m) => m.label).join("\n"),
+      kind: "exit",
+      lat,
+      lon,
+      ip: members.map((m) => m.ip).filter(Boolean).join(", "),
+      country: members[0]!.country,
+      country_code: members[0]!.country_code,
+      flag: members[0]!.flag || members[0]!.country_code,
+      color: members[0]!.color,
+      protocol: members[0]!.protocol,
+      online: members.every((m) => m.online !== false),
+      member_count: members.length,
+      members: members.map((m) => ({
+        id: m.id,
+        label: m.label,
+        exit_id: m.id.replace(/^exit:/, ""),
+        online: m.online !== false,
+      })),
+    });
+  }
+  return out;
+}
+
 function groupClientNodes(clients: GeoMapNode[]): GeoMapNode[] {
   const byIp = new Map<string, GeoMapNode[]>();
   for (const c of clients) {
@@ -168,13 +255,46 @@ function groupClientNodes(clients: GeoMapNode[]): GeoMapNode[] {
   return offsetSameCoords(out);
 }
 
+function nudgeClientsFromEnter(
+  clients: GeoMapNode[],
+  enter: GeoMapNode | undefined,
+): GeoMapNode[] {
+  if (!enter || enter.lat == null || enter.lon == null) return clients;
+  const eLat = Number(enter.lat);
+  const eLon = Number(enter.lon);
+  const overlapping = clients.filter(
+    (c) =>
+      c.lat != null &&
+      c.lon != null &&
+      haversineKm(Number(c.lat), Number(c.lon), eLat, eLon) < 5,
+  );
+  if (!overlapping.length) return clients;
+  return clients.map((c) => {
+    const idx = overlapping.findIndex((o) => o.id === c.id);
+    if (idx < 0) return c;
+    const ang = Math.PI / 2 + (idx * (2 * Math.PI)) / overlapping.length;
+    const r = 0.35;
+    const cos = Math.cos((eLat * Math.PI) / 180) || 1;
+    return {
+      ...c,
+      lat: eLat + r * Math.cos(ang),
+      lon: eLon + (r * Math.sin(ang)) / cos,
+    };
+  });
+}
+
 function withGroupedClients(
   nodes: GeoMapNode[],
   selectedClientId: string | null,
+  groupExits: boolean,
 ): GeoMapNode[] {
-  const infra = nodes.filter((n) => n.kind === "enter" || n.kind === "exit");
-  // Офлайн-клиенты скрыты: stale real_ip часто «липнет» к enter и перекрывает подпись.
-  const clients = nodes.filter((n) => {
+  const enter = nodes.filter((n) => n.kind === "enter");
+  const exits = nodes.filter((n) => n.kind === "exit");
+  const infra = [
+    ...enter,
+    ...(groupExits ? groupNearbyExits(exits) : exits),
+  ];
+  const rawClients = nodes.filter((n) => {
     if (n.kind !== "client") return false;
     if (n.online === true) return true;
     if (!selectedClientId) return false;
@@ -184,23 +304,41 @@ function withGroupedClients(
       n.label === selectedClientId
     );
   });
-  return [...infra, ...groupClientNodes(clients)];
+  const clients = nudgeClientsFromEnter(
+    groupClientNodes(rawClients),
+    enter[0],
+  );
+  return [...infra, ...clients];
+}
+
+function isClientSelection(id: string | null): boolean {
+  if (!id) return false;
+  return (
+    id.startsWith("client:") ||
+    id.startsWith("client-ip:") ||
+    (!id.startsWith("exit:") &&
+      !id.startsWith("exit-group:") &&
+      id !== "enter")
+  );
 }
 
 function filterNodes(
   data: GeoMapData | null,
   mode: GeoMapMode,
   selectedClientId: string | null,
+  mapZoom: number,
 ): GeoMapNode[] {
   const nodes = data?.nodes || [];
   const base =
     mode === "clients" ? nodes : nodes.filter((n) => n.kind !== "client");
-  const grouped = withGroupedClients(base, selectedClientId);
-  if (mode !== "clients" || !selectedClientId) return grouped;
+  const groupExits = mapZoom < EXIT_GROUP_MAX_ZOOM;
+  const clientSel = isClientSelection(selectedClientId) ? selectedClientId : null;
+  const grouped = withGroupedClients(base, clientSel, groupExits);
+  if (mode !== "clients" || !clientSel) return grouped;
   return grouped.flatMap((n) => {
     if (n.kind !== "client") return [n];
-    const member = n.members?.find((m) => m.id === selectedClientId);
-    if (!member && n.id !== selectedClientId) return [];
+    const member = n.members?.find((m) => m.id === clientSel);
+    if (!member && n.id !== clientSel) return [];
     if (!member) return [n];
     return [
       {
@@ -216,17 +354,38 @@ function filterNodes(
   });
 }
 
+function exitIdAlias(nodes: GeoMapNode[]): Map<string, string> {
+  /** exit:frankfurt → exit-group:… когда схлопнуты. */
+  const alias = new Map<string, string>();
+  for (const n of nodes) {
+    if (!n.id.startsWith("exit-group:") || !n.members?.length) continue;
+    for (const m of n.members) {
+      alias.set(m.id, n.id);
+      const bare = String(m.exit_id || "").trim();
+      if (bare) alias.set(`exit:${bare}`, n.id);
+    }
+  }
+  return alias;
+}
+
 function edgesForNodes(
   data: GeoMapData | null,
   nodes: GeoMapNode[],
   mode: GeoMapMode,
 ): { from: string; to: string; kind?: string }[] {
   const nodeIds = new Set(nodes.map((n) => n.id));
+  const alias = exitIdAlias(nodes);
   const edges: { from: string; to: string; kind?: string }[] = [];
+  const seen = new Set<string>();
   for (const e of data?.edges || []) {
-    if (e.kind === "tunnel" && nodeIds.has(e.from) && nodeIds.has(e.to)) {
-      edges.push(e);
-    }
+    if (e.kind !== "tunnel") continue;
+    const from = alias.get(e.from) || e.from;
+    const to = alias.get(e.to) || e.to;
+    if (!nodeIds.has(from) || !nodeIds.has(to)) continue;
+    const key = `${from}>${to}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    edges.push({ ...e, from, to });
   }
   if (mode === "clients" && nodeIds.has("enter")) {
     for (const n of nodes) {
@@ -246,6 +405,7 @@ function activeIdsForSelection(
   selectedClientId: string | null,
   defaultExit: string,
 ): Set<string> | null {
+  if (!isClientSelection(selectedClientId)) return null;
   if (!selectedClientId) return null;
   const group = nodes.find(
     (n) =>
@@ -259,7 +419,20 @@ function activeIdsForSelection(
     member?.exit_id || group.exit_id || defaultExit || "",
   ).trim();
   const ids = new Set<string>([group.id, "enter"]);
-  if (exitId) ids.add(`exit:${exitId}`);
+  if (exitId) {
+    const exitNodeId = `exit:${exitId}`;
+    ids.add(exitNodeId);
+    for (const n of nodes) {
+      if (
+        n.id.startsWith("exit-group:") &&
+        n.members?.some(
+          (m) => m.id === exitNodeId || m.exit_id === exitId,
+        )
+      ) {
+        ids.add(n.id);
+      }
+    }
+  }
   return ids;
 }
 
@@ -277,6 +450,7 @@ function pointCollection(nodes: GeoMapNode[], active: Set<string> | null) {
           ip: n.ip || "",
           color: n.color || "#94a3b8",
           country: n.country || "",
+          flag: n.flag || n.country_code || "",
           online: n.online === false ? 0 : 1,
           exit_id: n.exit_id || "",
           member_count: n.member_count || 1,
@@ -285,6 +459,9 @@ function pointCollection(nodes: GeoMapNode[], active: Set<string> | null) {
           member_online: (n.members || [])
             .map((m) => (m.online === false ? "0" : "1"))
             .join("\n"),
+          protocol: n.protocol || "",
+          handshake_age_sec:
+            n.handshake_age_sec == null ? "" : String(n.handshake_age_sec),
           dim: active && !active.has(n.id) ? 1 : 0,
         },
         geometry: {
@@ -320,7 +497,6 @@ function lineCollection(
         let kind = e.kind || "tunnel";
         if (active) {
           const onPath = active.has(e.from) && active.has(e.to);
-          // не схлопывать client-off → client: офлайн-линия остаётся серой
           if (!onPath) kind = "muted";
         }
         return {
@@ -339,7 +515,108 @@ function lineCollection(
   };
 }
 
+type ClientLineFeat = {
+  type: "Feature";
+  properties: { kind: string };
+  geometry: { type: "LineString"; coordinates: LngLat[] };
+};
+
+function clientLineKind(
+  p: Record<string, unknown>,
+  active: Set<string> | null,
+  clustered: boolean,
+): string {
+  let kind = "client";
+  if (!clustered && Number(p.online) === 0) kind = "client-off";
+  if (active && !clustered) {
+    const id = String(p.id || "");
+    const memberIds = String(p.member_ids || "")
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const onPath =
+      active.has(id) || memberIds.some((m) => active.has(m));
+    if (!onPath) kind = "muted";
+  }
+  return kind;
+}
+
+function clientLinesFromNodes(
+  enter: GeoMapNode,
+  clients: GeoMapNode[],
+  active: Set<string> | null,
+): ClientLineFeat[] {
+  if (enter.lat == null || enter.lon == null) return [];
+  const enterLL: LngLat = [Number(enter.lon), Number(enter.lat)];
+  const out: ClientLineFeat[] = [];
+  for (const n of clients) {
+    if (n.lat == null || n.lon == null) continue;
+    const coords: LngLat = [Number(n.lon), Number(n.lat)];
+    const memberIds = (n.members || []).map((m) => m.id);
+    const kind = clientLineKind(
+      {
+        id: n.id,
+        online: n.online === false ? 0 : 1,
+        member_ids: memberIds.join("\n"),
+      },
+      active,
+      false,
+    );
+    out.push({
+      type: "Feature",
+      properties: { kind },
+      geometry: {
+        type: "LineString",
+        coordinates: greatCircle(coords, enterLL),
+      },
+    });
+  }
+  return out;
+}
+
+function clientLinesFromVisible(
+  map: MlMap,
+  enter: GeoMapNode,
+  active: Set<string> | null,
+): ClientLineFeat[] {
+  if (enter.lat == null || enter.lon == null) return [];
+  const enterLL: LngLat = [Number(enter.lon), Number(enter.lat)];
+  const feats = map.querySourceFeatures("geomap-clients");
+  const seen = new Set<string>();
+  const out: ClientLineFeat[] = [];
+  for (const f of feats) {
+    if (f.geometry?.type !== "Point") continue;
+    const coords = f.geometry.coordinates as LngLat;
+    const p = (f.properties || {}) as Record<string, unknown>;
+    const clustered = Boolean(p.cluster);
+    const key = clustered
+      ? `c:${p.cluster_id}`
+      : `p:${String(p.id || coords.join(","))}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      type: "Feature",
+      properties: { kind: clientLineKind(p, active, clustered) },
+      geometry: {
+        type: "LineString",
+        coordinates: greatCircle(coords, enterLL),
+      },
+    });
+  }
+  return out;
+}
+
 function ensureLayers(map: MlMap) {
+  if (map.getSource("geomap-clients") && !map.getLayer("geomap-clusters")) {
+    for (const id of [
+      "geomap-client-labels",
+      "geomap-client-count",
+      "geomap-client-circles",
+    ]) {
+      if (map.getLayer(id)) map.removeLayer(id);
+    }
+    if (map.getSource("geomap-clients")) map.removeSource("geomap-clients");
+  }
   if (!map.getSource("geomap-lines")) {
     map.addSource("geomap-lines", {
       type: "geojson",
@@ -424,11 +701,14 @@ function ensureLayers(map: MlMap) {
           ["get", "label"],
         ],
         "text-size": 11,
-        "text-offset": [0, 1.2],
+        "text-offset": [0, 1.85],
+        "text-anchor": "top",
+        "text-line-height": 1.15,
+        "text-max-width": 18,
         "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"],
         "text-optional": true,
-        "text-allow-overlap": true,
-        "text-ignore-placement": true,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
       },
       paint: {
         "text-color": [
@@ -451,7 +731,6 @@ function ensureLayers(map: MlMap) {
       cluster: true,
       clusterMaxZoom: 10,
       clusterRadius: 52,
-      // В кластере — сумма клиентов по IP, не число «точек-адресов».
       clusterProperties: {
         clients: ["+", ["get", "member_count"]],
       },
@@ -477,6 +756,8 @@ function ensureLayers(map: MlMap) {
         "text-field": ["to-string", ["get", "clients"]],
         "text-size": 12,
         "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+        "text-allow-overlap": true,
+        "text-ignore-placement": true,
       },
       paint: { "text-color": "#0f172a" },
     });
@@ -490,7 +771,7 @@ function ensureLayers(map: MlMap) {
           "case",
           [">", ["get", "member_count"], 1],
           8,
-          4.5,
+          5,
         ],
         "circle-color": ["get", "color"],
         "circle-opacity": [
@@ -517,6 +798,7 @@ function ensureLayers(map: MlMap) {
         "text-size": 12,
         "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
         "text-allow-overlap": true,
+        "text-ignore-placement": true,
       },
       paint: { "text-color": "#0f172a" },
     });
@@ -544,7 +826,6 @@ function ensureLayers(map: MlMap) {
       },
     });
   }
-  // Enter/exit поверх клиентских маркеров — иначе подпись enter перекрывается.
   if (map.getLayer("geomap-infra-circles")) {
     map.moveLayer("geomap-infra-circles");
   }
@@ -574,22 +855,42 @@ function showPopup(
           })
           .join("")}</ul>`
       : "";
-  const title =
-    String(p.country || "").trim() ||
-    String(p.label || "").trim() ||
-    members[0] ||
-    "";
+  const kind = String(p.kind || "");
+  const isExit = kind === "exit" || kind === "enter";
+  const title = isExit
+    ? String(p.label || "").trim() || members[0] || ""
+    : String(p.country || "").trim() ||
+      String(p.label || "").trim() ||
+      members[0] ||
+      "";
+  const flag = String(p.flag || "").trim().toLowerCase();
+  const flagHtml =
+    flag.length === 2
+      ? `<img class="exit-flag-round geomap-popup-flag" src="https://flagcdn.com/w80/${flag}.png" width="18" height="18" alt="" /> `
+      : "";
   const down =
-    p.kind === "exit" && Number(p.online) === 0
+    kind === "exit" && Number(p.online) === 0
       ? `<div class="geomap-popup-down">down</div>`
       : "";
-  const html = `${title ? `<strong>${title}</strong><br/>` : ""}${down}<code>${String(
+  const proto = String(p.protocol || "").trim();
+  const hsRaw = String(p.handshake_age_sec || "").trim();
+  const hs =
+    hsRaw && Number.isFinite(Number(hsRaw))
+      ? `<div class="geomap-popup-meta">handshake ${Math.round(Number(hsRaw))}s</div>`
+      : "";
+  const protoHtml = proto
+    ? `<div class="geomap-popup-meta">${proto}</div>`
+    : "";
+  const meta = isExit ? `${protoHtml}${hs}` : "";
+  const html = `${title ? `<strong>${flagHtml}${title}</strong><br/>` : ""}${down}${meta}<code>${String(
     p.ip || "",
   )}</code>${list}`;
   new maplibregl.Popup({
     offset: 12,
     className: "geomap-popup",
-    maxWidth: "260px",
+    maxWidth: "280px",
+    closeButton: false,
+    closeOnClick: true,
   })
     .setLngLat(lngLat)
     .setHTML(html)
@@ -599,10 +900,23 @@ function showPopup(
 export function GeoMapPanel({ active }: Props) {
   const [mode, setMode] = useState<GeoMapMode>(readMode);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mapZoom, setMapZoom] = useState(3.2);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MlMap | null>(null);
   const fitted = useRef(false);
+  const flagMarkersRef = useRef<maplibregl.Marker[]>([]);
   const selectedRef = useRef<string | null>(null);
+  const linePaintRef = useRef<{
+    enter: GeoMapNode | null;
+    activeSet: Set<string> | null;
+    tunnelFeatures: ClientLineFeat[];
+    leafLines: ClientLineFeat[];
+  }>({
+    enter: null,
+    activeSet: null,
+    tunnelFeatures: [],
+    leafLines: [],
+  });
   selectedRef.current = selectedId;
 
   const q = useQuery({
@@ -615,20 +929,21 @@ export function GeoMapPanel({ active }: Props) {
   const data = q.data;
   const defaultExit = String(data?.default_exit || "");
   const visibleNodes = useMemo(
-    () => filterNodes(data || null, mode, selectedId),
-    [data, mode, selectedId],
+    () => filterNodes(data || null, mode, selectedId, mapZoom),
+    [data, mode, selectedId, mapZoom],
   );
+  const clientSel = isClientSelection(selectedId) ? selectedId : null;
   const visibleEdges = useMemo(() => {
     const all = edgesForNodes(data || null, visibleNodes, mode);
-    if (!selectedId) return all;
+    if (!clientSel) return all;
     const active = activeIdsForSelection(
       visibleNodes,
-      selectedId,
+      clientSel,
       defaultExit,
     );
     if (!active) return all;
     return all.filter((e) => active.has(e.from) && active.has(e.to));
-  }, [data, visibleNodes, mode, selectedId, defaultExit]);
+  }, [data, visibleNodes, mode, clientSel, defaultExit]);
   const clientOptions = useMemo(() => {
     const opts = [{ value: "", label: t("geomap.pick_client_all") }];
     for (const n of data?.nodes || []) {
@@ -755,7 +1070,36 @@ export function GeoMapPanel({ active }: Props) {
       if (!hits.length) setSelectedId(null);
     });
 
+    const syncExitGroupZoom = () => {
+      const z = map.getZoom();
+      setMapZoom((prev) => {
+        const was = prev < EXIT_GROUP_MAX_ZOOM;
+        const now = z < EXIT_GROUP_MAX_ZOOM;
+        return was !== now ? z : prev;
+      });
+    };
+    const repaintClientLines = () => {
+      const ctx = linePaintRef.current;
+      if (!ctx.enter || ctx.enter.lat == null || ctx.enter.lon == null) return;
+      const visible = clientLinesFromVisible(map, ctx.enter, ctx.activeSet);
+      const clientFeats = visible.length ? visible : ctx.leafLines;
+      (map.getSource("geomap-lines") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: [...ctx.tunnelFeatures, ...clientFeats],
+      } as never);
+    };
+    const onZoomEnd = () => {
+      syncExitGroupZoom();
+      map.once("idle", repaintClientLines);
+    };
+    map.on("zoomend", onZoomEnd);
+    map.on("load", syncExitGroupZoom);
+
     return () => {
+      map.off("zoomend", onZoomEnd);
+      map.off("load", syncExitGroupZoom);
+      for (const m of flagMarkersRef.current) m.remove();
+      flagMarkersRef.current = [];
       map.remove();
       mapRef.current = null;
       fitted.current = false;
@@ -771,7 +1115,7 @@ export function GeoMapPanel({ active }: Props) {
 
       const activeSet = activeIdsForSelection(
         visibleNodes,
-        selectedId,
+        clientSel,
         defaultExit,
       );
       const infraNodes = visibleNodes.filter(
@@ -794,9 +1138,91 @@ export function GeoMapPanel({ active }: Props) {
       (map.getSource("geomap-clients") as GeoJSONSource | undefined)?.setData(
         pointCollection(clientPainted, activeSet) as never,
       );
-      (map.getSource("geomap-lines") as GeoJSONSource | undefined)?.setData(
-        lineCollection(painted, visibleEdges, activeSet) as never,
+      const infraEdges = visibleEdges.filter(
+        (e) => !String(e.kind || "").startsWith("client"),
       );
+      const tunnelFc = lineCollection(painted, infraEdges, activeSet);
+      const enterNode = painted.find((n) => n.id === "enter") || null;
+      const tunnelFeatures = (tunnelFc.features || []) as ClientLineFeat[];
+      const leafLines = enterNode
+        ? clientLinesFromNodes(enterNode, clientPainted, activeSet)
+        : [];
+      linePaintRef.current = {
+        enter: enterNode,
+        activeSet,
+        tunnelFeatures,
+        leafLines,
+      };
+      (map.getSource("geomap-lines") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: [...tunnelFeatures, ...leafLines],
+      } as never);
+      map.once("idle", () => {
+        if (!enterNode) return;
+        const visible = clientLinesFromVisible(map, enterNode, activeSet);
+        const clientFeats = visible.length ? visible : leafLines;
+        (map.getSource("geomap-lines") as GeoJSONSource | undefined)?.setData({
+          type: "FeatureCollection",
+          features: [...tunnelFeatures, ...clientFeats],
+        } as never);
+      });
+
+      map.setFilter("geomap-infra-circles", ["==", ["get", "flag"], ""]);
+
+      for (const m of flagMarkersRef.current) m.remove();
+      flagMarkersRef.current = [];
+      for (const n of infraPainted) {
+        const code = String(n.flag || n.country_code || "")
+          .trim()
+          .toLowerCase();
+        if (
+          (n.kind !== "exit" && n.kind !== "enter") ||
+          code.length !== 2 ||
+          n.lat == null ||
+          n.lon == null
+        ) {
+          continue;
+        }
+        const wrap = document.createElement("button");
+        wrap.type = "button";
+        wrap.className = "geomap-node-marker";
+        if (activeSet && !activeSet.has(n.id)) wrap.classList.add("is-dim");
+        if (n.kind === "exit" && n.online === false) {
+          wrap.classList.add("is-down");
+        }
+        wrap.style.setProperty("--node-color", n.color || "#94a3b8");
+        wrap.title = n.label || n.id;
+        wrap.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (selectedRef.current) setSelectedId(null);
+          showPopup(map, [Number(n.lon), Number(n.lat)], {
+            id: n.id,
+            label: n.label,
+            kind: n.kind,
+            ip: n.ip || "",
+            protocol: n.protocol || "",
+            country: n.country || "",
+            flag: code,
+            online: n.online === false ? 0 : 1,
+            handshake_age_sec:
+              n.handshake_age_sec == null ? "" : String(n.handshake_age_sec),
+            members: (n.members || []).map((m) => m.label).join("\n"),
+            member_online: (n.members || [])
+              .map((m) => (m.online === false ? "0" : "1"))
+              .join("\n"),
+          });
+        });
+        const img = document.createElement("img");
+        img.src = `https://flagcdn.com/w80/${code}.png`;
+        img.alt = "";
+        img.draggable = false;
+        wrap.appendChild(img);
+        flagMarkersRef.current.push(
+          new maplibregl.Marker({ element: wrap, anchor: "center" })
+            .setLngLat([Number(n.lon), Number(n.lat)])
+            .addTo(map),
+        );
+      }
 
       const coords = [...infraNodes, ...clientNodes]
         .filter((n) => n.lat != null && n.lon != null)
@@ -817,7 +1243,7 @@ export function GeoMapPanel({ active }: Props) {
     active,
     visibleNodes,
     visibleEdges,
-    selectedId,
+    clientSel,
     defaultExit,
     q.dataUpdatedAt,
   ]);
@@ -854,7 +1280,7 @@ export function GeoMapPanel({ active }: Props) {
           <label className="geomap-client-pick">
             <span>{t("geomap.pick_client")}</span>
             <GeoSelect
-              value={selectedId || ""}
+              value={clientSel || ""}
               options={clientOptions}
               onChange={(v) => setSelectedId(v || null)}
             />

@@ -1,4 +1,4 @@
-"""Cached IP → ISP / country / coords (ipinfo.io)."""
+"""Кэш IP → ISP / country / coords."""
 
 import ipaddress
 import json
@@ -8,12 +8,18 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-CACHE_FILE = "dest-geo-cache-v3.json"
+CACHE_FILE = "dest-geo-cache-v5.json"
 CHUNK_SIZE = 40
 REQUEST_GAP_SEC = 0.12
-LOOKUP_URL = "https://ipinfo.io/{ip}/json"
 RETRY_EMPTY_AFTER_SEC = 6 * 3600
 _UA = "tunnel-ops/1.0"
+
+_FREEIPAPI_URL = "https://freeipapi.com/api/json/{ip}"
+_IP_API_URL = (
+    "http://ip-api.com/json/{ip}"
+    "?fields=status,message,country,countryCode,regionName,city,lat,lon,isp,org,as,query"
+)
+_IPINFO_URL = "https://ipinfo.io/{ip}/json"
 
 _last_request_at = 0.0
 
@@ -80,12 +86,11 @@ def _throttle() -> None:
         time.sleep(wait)
 
 
-def _fetch_one(ip: str) -> dict[str, Any] | None:
-    """Один IP через ipinfo.io; None при ошибке."""
+def _http_json(url: str) -> dict[str, Any] | None:
     global _last_request_at
     _throttle()
     req = urllib.request.Request(
-        LOOKUP_URL.format(ip=ip),
+        url,
         headers={"User-Agent": _UA, "Accept": "application/json"},
     )
     try:
@@ -95,29 +100,128 @@ def _fetch_one(ip: str) -> dict[str, Any] | None:
         return None
     finally:
         _last_request_at = time.time()
+    return row if isinstance(row, dict) else None
 
-    if not isinstance(row, dict) or row.get("bogon") or row.get("error"):
+
+def _normalize_org(org: str) -> str:
+    org = (org or "").strip()
+    if org.upper().startswith("AS") and " " in org:
+        return org.split(" ", 1)[1].strip() or org
+    return org
+
+
+def _from_freeipapi(row: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        lat = float(row["latitude"])
+        lon = float(row["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    city = str(row.get("cityName") or "").strip()
+    region = str(row.get("regionName") or "").strip()
+    code = str(row.get("countryCode") or "").strip()
+    return {
+        "isp": "—",
+        "country": city or region or code or "—",
+        "country_code": code,
+        "city": city,
+        "lat": lat,
+        "lon": lon,
+        "source": "freeipapi",
+    }
+
+
+def _from_ip_api(row: dict[str, Any]) -> dict[str, Any] | None:
+    if str(row.get("status") or "") != "success":
+        return None
+    try:
+        lat = float(row["lat"])
+        lon = float(row["lon"])
+    except (KeyError, TypeError, ValueError):
         return None
     city = str(row.get("city") or "").strip()
-    region = str(row.get("region") or "").strip()
-    code = str(row.get("country") or "").strip()
-    org = str(row.get("org") or "").strip()
-    if org.upper().startswith("AS") and " " in org:
-        org = org.split(" ", 1)[1].strip() or org
-    info: dict[str, Any] = {
+    region = str(row.get("regionName") or "").strip()
+    code = str(row.get("countryCode") or "").strip()
+    org = _normalize_org(str(row.get("isp") or row.get("org") or ""))
+    return {
         "isp": org or "—",
         "country": city or region or code or "—",
         "country_code": code,
         "city": city,
+        "lat": lat,
+        "lon": lon,
+        "source": "ip-api",
     }
+
+
+def _from_ipinfo(row: dict[str, Any]) -> dict[str, Any] | None:
+    if row.get("bogon") or row.get("error"):
+        return None
+    city = str(row.get("city") or "").strip()
+    region = str(row.get("region") or "").strip()
+    code = str(row.get("country") or "").strip()
+    org = _normalize_org(str(row.get("org") or ""))
     loc = str(row.get("loc") or "").strip()
     try:
         lat_s, lon_s = loc.split(",", 1)
-        info["lat"] = float(lat_s)
-        info["lon"] = float(lon_s)
+        lat = float(lat_s)
+        lon = float(lon_s)
     except (ValueError, TypeError):
         return None
-    return info
+    return {
+        "isp": org or "—",
+        "country": city or region or code or "—",
+        "country_code": code,
+        "city": city,
+        "lat": lat,
+        "lon": lon,
+        "source": "ipinfo",
+    }
+
+
+def _city_key(info: dict[str, Any]) -> str:
+    return str(info.get("city") or info.get("country") or "").strip().lower()
+
+
+def _pick_by_sources(
+    pool: list[dict[str, Any]],
+    prefs: tuple[str, ...],
+) -> dict[str, Any]:
+    for pref in prefs:
+        for c in pool:
+            if c.get("source") == pref:
+                return c
+    return pool[0]
+
+
+def _pick_geo(candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Несколько провайдеров: при споре по city — ip-api/freeipapi (ipinfo часто столица)."""
+    ok = [c for c in candidates if c and _cache_has_coords(c)]
+    if not ok:
+        return None
+    if len(ok) == 1:
+        return ok[0]
+    cities = {_city_key(c) for c in ok if _city_key(c)}
+    if len(cities) > 1:
+        return _pick_by_sources(ok, ("ip-api", "freeipapi", "ipinfo"))
+    return _pick_by_sources(ok, ("ipinfo", "ip-api", "freeipapi"))
+
+
+def _fetch_one(ip: str) -> dict[str, Any] | None:
+    """Собрать ответы провайдеров и выбрать лучший."""
+    parsers: list[tuple[str, Any]] = [
+        (_IPINFO_URL, _from_ipinfo),
+        (_FREEIPAPI_URL, _from_freeipapi),
+        (_IP_API_URL, _from_ip_api),
+    ]
+    found: list[dict[str, Any]] = []
+    for url_tmpl, parse in parsers:
+        row = _http_json(url_tmpl.format(ip=ip))
+        if not row:
+            continue
+        parsed = parse(row)
+        if parsed:
+            found.append(parsed)
+    return _pick_geo(found)
 
 
 def _fetch_chunk(ips: list[str]) -> dict[str, dict[str, Any]]:
@@ -141,7 +245,7 @@ def _cache_has_coords(cached: dict[str, Any] | None) -> bool:
 
 
 def enrich_ips(admin_dir: Path, ips: list[str]) -> dict[str, dict[str, Any]]:
-    """Return geo map for IPs; fills cache for unknown public IPs."""
+    """Гео по публичным IP; неизвестные дописываются в кэш."""
     cache = _load_cache(admin_dir)
     stored: dict[str, dict[str, Any]] = cache.get("ips") or {}
     result: dict[str, dict[str, Any]] = {}

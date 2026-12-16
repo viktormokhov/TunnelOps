@@ -78,7 +78,7 @@ def _auto_iface_label(name: str, *, wan: str | None = None) -> str:
         return BASE_INTERFACES[name]
     if wan and name == wan:
         return f"Internet ({name})"
-    if name.startswith("awg-exit") or name.startswith("wg-exit"):
+    if name.startswith(("awg-exit", "awgx-", "wg-exit")):
         return t("traffic.exit_iface", label=name)
     if name.startswith(("awg", "wg")):
         return f"VPN ({name})"
@@ -97,6 +97,27 @@ def _interesting_iface(name: str) -> bool:
     if _NIC_RE.match(name):
         return True
     return name.startswith(("awg", "wg", "tun"))
+
+
+def _exit_flag_by_iface(admin_dir: Path) -> dict[str, str]:
+    """iface / exit:<id> → ISO country code."""
+    out: dict[str, str] = {}
+    try:
+        from app.routing import routing_config as rc
+
+        for ex in rc.exits_list(rc.read_routing(admin_dir)):
+            flag = str(ex.get("flag") or "").strip().lower()
+            if len(flag) != 2 or not flag.isalpha():
+                continue
+            eid = str(ex.get("id") or "").strip()
+            iface = str(ex.get("interface") or "").strip()
+            if iface:
+                out[iface] = flag
+            elif eid:
+                out[f"exit:{eid}"] = flag
+    except Exception:
+        pass
+    return out
 
 
 def tracked_interfaces(admin_dir: Path) -> dict[str, str]:
@@ -551,6 +572,7 @@ def collect_traffic_stats(admin_dir: Path) -> dict[str, Any]:
     name_map = {row["vpn_ip"]: row.get("display_name") or row.get("amnezia_name") or row["vpn_ip"]
                 for row in cc.list_merged_clients(admin_dir) if row.get("vpn_ip")}
 
+    iface_flags = _exit_flag_by_iface(admin_dir)
     iface_rows = []
     for iface_id, label in tracked.items():
         cur = interfaces.get(iface_id, {"rx": 0, "tx": 0})
@@ -562,12 +584,16 @@ def collect_traffic_stats(admin_dir: Path) -> dict[str, Any]:
                 "tx": d["tx"],
                 "total": d["rx"] + d["tx"],
             }
-        iface_rows.append({
+        row: dict[str, Any] = {
             "id": iface_id,
             "label": label,
             "current": {"rx": cur["rx"], "tx": cur["tx"], "total": cur["rx"] + cur["tx"]},
             "periods": periods,
-        })
+        }
+        flag = iface_flags.get(iface_id)
+        if flag:
+            row["flag"] = flag
+        iface_rows.append(row)
 
     client_rows = []
     all_vpns = sorted(set(clients) | set(name_map))
