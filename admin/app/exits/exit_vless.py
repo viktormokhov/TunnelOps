@@ -49,15 +49,20 @@ def generate_reality_keypair(*, sing_box_bin: str | None = None) -> dict[str, st
                         priv = line.split(":", 1)[1].strip()
                     elif low.startswith("publickey:"):
                         pub = line.split(":", 1)[1].strip()
-                if priv and pub:
+                if priv and pub and pub[:1] not in "-+" and priv[:1] not in "-+":
                     return {"private_key": priv, "public_key": pub}
         except (OSError, subprocess.TimeoutExpired):
             pass
 
-    priv_key = X25519PrivateKey.generate()
-    priv_bytes = priv_key.private_bytes_raw()
-    pub_bytes = priv_key.public_key().public_bytes_raw()
-    return {"private_key": _b64url(priv_bytes), "public_key": _b64url(pub_bytes)}
+    # Некоторые клиенты криво парсят pbk с ведущим '-'/'+' в URI/поле.
+    priv = pub = ""
+    for _ in range(32):
+        priv_key = X25519PrivateKey.generate()
+        priv = _b64url(priv_key.private_bytes_raw())
+        pub = _b64url(priv_key.public_key().public_bytes_raw())
+        if pub[:1] not in "-+" and priv[:1] not in "-+":
+            return {"private_key": priv, "public_key": pub}
+    return {"private_key": priv, "public_key": pub}
 
 
 def generate_short_id() -> str:

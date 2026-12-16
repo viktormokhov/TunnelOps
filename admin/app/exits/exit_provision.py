@@ -22,8 +22,10 @@ from app.exits.exit_provision_remote import (
     remote_configure_vless,
     remote_harden_exit,
     remote_install_amnezia,
+    remote_install_awg_kernel,
     remote_install_docker,
     remote_install_singbox,
+    remote_prepare_awg_userspace,
     remote_system_update,
     remote_teardown,
     ssh_connect_from_secrets,
@@ -35,6 +37,7 @@ PROVISION_STEPS_AWG: list[tuple[str, str]] = [
     ("ssh_connect", "SSH connect"),
     ("system_update", "System update"),
     ("install_docker", "Install Docker"),
+    ("awg_dataplane", "AmneziaWG dataplane"),
     ("install_exit_stack", "Install AmneziaWG container"),
     ("configure_exit", "Configure exit peer"),
     ("harden", "Harden firewall"),
@@ -63,7 +66,13 @@ def _llm_configured(admin_dir: Path) -> bool:
 
 def provision_step_defs(admin_dir: Path, protocol: str = "awg") -> list[tuple[str, str]]:
     proto = (protocol or "awg").strip().lower()
-    steps = list(PROVISION_STEPS_VLESS if proto == "vless-reality" else PROVISION_STEPS_AWG)
+    if proto == "vless-reality":
+        steps = list(PROVISION_STEPS_VLESS)
+    elif proto == "awg":
+        steps = list(PROVISION_STEPS_AWG)
+    else:
+        # WireGuard: те же шаги, без kernel/userspace dataplane.
+        steps = [(sid, label) for sid, label in PROVISION_STEPS_AWG if sid != "awg_dataplane"]
     if _llm_configured(admin_dir):
         steps.append(("advice", "Server recommendations"))
     return steps
@@ -79,7 +88,6 @@ DELETE_STEPS: list[tuple[str, str]] = [
 
 # Enter behind NAT / wrong endpoint often never handshakes — fail fast + rollback.
 HANDSHAKE_TIMEOUT_SEC = 30
-CLIENT_SUBNET = settings.vpn_subnet
 _start_lock = threading.Lock()
 # Serializes routing.json read-modify-write + tunnel sync/apply on enter-node.
 _enter_lock = threading.Lock()
@@ -173,6 +181,28 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
     if protocol == "vless-reality":
         server_name = ev.normalize_server_name(body.get("server_name"))
         dest = ev.normalize_dest(str(body.get("dest") or ""), server_name)
+    # userspace — дефолт (проще: без PPA/headers; на свежих ядрах модуль часто не встаёт).
+    awg_dataplane = str(body.get("awg_dataplane") or "userspace").strip().lower()
+    if awg_dataplane in ("go", "userspace-go"):
+        awg_dataplane = "userspace"
+    if awg_dataplane in ("module", "kmod"):
+        awg_dataplane = "kernel"
+    if protocol == "awg" and awg_dataplane not in ("userspace", "kernel"):
+        raise ValueError(t("err.awg_dataplane"))
+    if protocol != "awg":
+        awg_dataplane = "userspace"
+    route_internal = bool(body.get("route_internal"))
+    internal_subnet: str | None = None
+    if route_internal and protocol != "vless-reality":
+        raw_internal = body.get("internal_subnet")
+        if raw_internal in (None, ""):
+            raw_internal = settings.vpn_subnet
+        try:
+            internal_subnet = esub.normalize_internal_subnet(str(raw_internal))
+        except ValueError as exc:
+            raise ValueError(t("err.internal_subnet")) from exc
+        if not internal_subnet:
+            raise ValueError(t("err.internal_subnet"))
     return {
         "id": exit_id,
         "label": label,
@@ -193,7 +223,11 @@ def validate_provision_body(body: dict[str, Any]) -> dict[str, Any]:
         "server_name": server_name,
         "dest": dest,
         "color": (str(body.get("color") or "").strip() or "#38bdf8"),
+        "flag": (str(body.get("flag") or "").strip().lower()[:2] or ""),
         "obfuscation": _resolve_provision_obfuscation(protocol, body.get("obfuscation")),
+        "awg_dataplane": awg_dataplane,
+        "route_internal": bool(internal_subnet),
+        "internal_subnet": internal_subnet or "",
     }
 
 
@@ -327,18 +361,30 @@ def wire_enter(
             "id": exit_id,
             "label": label,
             "outbound": f"exit-{exit_id}",
-            "interface": f"awg-exit-{exit_id}",
+            "interface": et.awg_exit_iface(exit_id),
             "protocol": proto,
             "transport": transport,
             "tunnel": tunnel,
             "color": str(secrets.get("color") or "#38bdf8"),
         }
+    flag = str(secrets.get("flag") or "").strip().lower()
+    if len(flag) == 2 and flag.isalpha():
+        row["flag"] = flag
     with _enter_lock:
         previous = rc.read_routing(admin_dir)
         routing = dict(previous)
         routing["custom_exits"] = [
             r for r in previous.get("custom_exits", []) if r.get("id") != exit_id
         ] + [row]
+        colors = dict(routing.get("exit_colors") or {})
+        colors[exit_id] = str(row.get("color") or "#38bdf8")
+        routing["exit_colors"] = colors
+        flags = dict(routing.get("exit_flags") or {})
+        if row.get("flag"):
+            flags[exit_id] = str(row["flag"])
+        else:
+            flags.pop(exit_id, None)
+        routing["exit_flags"] = flags
         routing = rc.write_routing(admin_dir, routing)
         for line in et.sync_custom_tunnels(
             routing.get("custom_exits", []),
@@ -372,7 +418,7 @@ def enter_teardown(*, admin_dir: Path, exit_id: str, log: LogFn) -> None:
         iface = str(prev.get("interface") or "").strip()
         if proto != "vless-reality":
             if not iface:
-                iface = f"awg-exit-{exit_id}"
+                iface = et.awg_exit_iface(exit_id)
             _down_iface(iface)
         remaining = [r for r in rows if r.get("id") != exit_id]
         replacement = rc.pick_exit_id({"custom_exits": remaining, "default_exit": previous.get("default_exit")})
@@ -383,6 +429,11 @@ def enter_teardown(*, admin_dir: Path, exit_id: str, log: LogFn) -> None:
             colors.pop(exit_id, None)
             routing["exit_colors"] = colors
             log(f"exit_colors removed {exit_id}")
+        flags = dict(routing.get("exit_flags") or {})
+        if exit_id in flags:
+            flags.pop(exit_id, None)
+            routing["exit_flags"] = flags
+            log(f"exit_flags removed {exit_id}")
         if routing.get("default_exit") == exit_id:
             routing["default_exit"] = replacement
             log(f"default_exit {exit_id} -> {replacement}")
@@ -439,7 +490,23 @@ def wait_handshake(interface: str, log: LogFn, timeout_sec: int = HANDSHAKE_TIME
             return True
         left = int(deadline - time.monotonic())
         if left <= 0:
-            log(f"handshake timeout after {timeout_sec}s on {interface}")
+            st = et.tunnel_status(interface)
+            log(
+                f"handshake timeout after {timeout_sec}s on {interface} "
+                f"(endpoint={st.get('endpoint') or '?'} "
+                f"tx={st.get('transfer_tx') or 0} rx={st.get('transfer_rx') or 0} "
+                f"up={st.get('up')})"
+            )
+            try:
+                raw = et._docker_exec(
+                    ["sh", "-c", f"awg show {interface} 2>&1 | head -n 40"],
+                    timeout=8,
+                )
+                snippet = (raw.stdout or raw.stderr or "").strip()
+                if snippet:
+                    log(f"awg show {interface}:\n{snippet[:800]}")
+            except Exception as exc:  # noqa: BLE001 — только диагностика
+                log(f"awg show {interface} failed: {exc}")
             return False
         log(f"waiting for handshake on {interface}… ({left}s left)")
         time.sleep(min(2, max(1, left)))
@@ -535,6 +602,20 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
     def s_docker() -> None:
         remote_install_docker(state["client"], log)
 
+    def s_awg_dataplane() -> None:
+        s = secrets()
+        proto = str(s.get("protocol") or "awg").lower()
+        if proto != "awg":
+            log("awg dataplane skipped: not awg")
+            return
+        mode = str(s.get("awg_dataplane") or "userspace").strip().lower()
+        if mode == "kernel":
+            log("awg dataplane: kernel module")
+            remote_install_awg_kernel(state["client"], log)
+            return
+        log("awg dataplane: userspace")
+        remote_prepare_awg_userspace(state["client"], log)
+
     def s_harden() -> None:
         s = secrets()
         transport = str(s.get("transport") or "").strip().lower()
@@ -546,6 +627,7 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             enter_ip=enter_public_ip(),
             log=log,
             transport=transport,
+            ssh_port=int(s.get("ssh_port") or 22),
         )
 
     def s_install_stack() -> None:
@@ -623,12 +705,13 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             obfuscation=obfuscation,
         )
         es.save_secrets(admin_dir, exit_id, s)
+        internal = esub.normalize_internal_subnet(s.get("internal_subnet")) if s.get("route_internal") else None
         conf = erc.render_exit_server_conf(
             private_key=s["exit_private_key"],
             address=esub.exit_address(n),
             listen_port=int(s["listen_port"]),
             peer_public_key=s["enter_public_key"],
-            peer_allowed_ips=f"10.77.{n}.2/32, {CLIENT_SUBNET}",
+            peer_allowed_ips=esub.peer_allowed_ips(n, internal),
             obfuscation=obfuscation,
         )
         remote_configure_exit(
@@ -638,6 +721,7 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             conf_text=conf,
             listen_port=int(s["listen_port"]),
             log=log,
+            internal_subnet=internal,
         )
         _setup_ddns(s)
 
@@ -669,6 +753,7 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
                     int(snap.get("listen_port") or 0) or None,
                     log,
                     transport=transport,
+                    awg_dataplane=str(snap.get("awg_dataplane") or ""),
                 )
             except Exception as exc:  # noqa: BLE001
                 log(f"remote rollback error: {exc}")
@@ -678,9 +763,9 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
     def s_handshake() -> None:
         s = secrets()
         proto = str(s.get("protocol") or "awg").lower()
+        ep_host = str(s.get("ddns_hostname") or s["ssh_host"]).strip()
+        endpoint = _endpoint(ep_host, int(s["listen_port"]))
         if proto == "vless-reality":
-            ep_host = str(s.get("ddns_hostname") or s["ssh_host"]).strip()
-            endpoint = _endpoint(ep_host, int(s["listen_port"]))
             outbound = f"exit-{exit_id}"
             if wait_vless_ready(endpoint, log, outbound=outbound):
                 return
@@ -693,7 +778,8 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
                     sec=HANDSHAKE_TIMEOUT_SEC,
                 )
             )
-        if wait_handshake(f"awg-exit-{exit_id}", log):
+        log(f"handshake endpoint {endpoint} (enter {enter_public_ip()})")
+        if wait_handshake(et.awg_exit_iface(exit_id), log):
             return
         _rollback_failed_ready("handshake failed")
         raise RuntimeError(t("exit.awg_handshake", sec=HANDSHAKE_TIMEOUT_SEC))
@@ -731,16 +817,23 @@ def run_provision(admin_dir: Path, job_id: str, exit_id: str) -> bool:
         wired["ok"] = True
 
     try:
+        proto = str((es.load_secrets(admin_dir, exit_id) or {}).get("protocol") or "awg").lower()
         step_fns: list[tuple[str, Any]] = [
             ("ssh_connect", s_connect),
             ("system_update", s_update),
             ("install_docker", s_docker),
-            ("install_exit_stack", s_install_stack),
-            ("configure_exit", s_configure),
-            ("harden", s_harden),
-            ("wire_enter", s_wire_tracked),
-            ("handshake", s_handshake),
         ]
+        if proto == "awg":
+            step_fns.append(("awg_dataplane", s_awg_dataplane))
+        step_fns.extend(
+            [
+                ("install_exit_stack", s_install_stack),
+                ("configure_exit", s_configure),
+                ("harden", s_harden),
+                ("wire_enter", s_wire_tracked),
+                ("handshake", s_handshake),
+            ]
+        )
         if _llm_configured(admin_dir):
             step_fns.append(("advice", s_advice))
         ok = _run_steps(admin_dir, job_id, step_fns, log)
@@ -813,6 +906,7 @@ def run_delete(admin_dir: Path, job_id: str, exit_id: str) -> bool:
             s.get("listen_port"),
             log,
             transport=transport,
+            awg_dataplane=str(s.get("awg_dataplane") or ""),
         )
 
     def s_enter() -> None:

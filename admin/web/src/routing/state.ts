@@ -32,6 +32,7 @@ export function mergeLoadedRouting(
     ...data,
     custom_exits: data.custom_exits || [],
     exit_colors: data.exit_colors || {},
+    exit_flags: data.exit_flags || {},
     domain_routes: data.domain_routes || [],
     ip_cidr_routes: data.ip_cidr_routes || [],
     fail_closed: data.fail_closed !== false,
@@ -96,6 +97,8 @@ export function removeCustomExitLocal(snapshot: RoutingSnapshot, id: string): Ro
   const ip_cidr_routes = (snapshot.ip_cidr_routes || []).filter((row) => row.route !== id);
   const exit_colors = { ...(snapshot.exit_colors || {}) };
   delete exit_colors[id];
+  const exit_flags = { ...(snapshot.exit_flags || {}) };
+  delete exit_flags[id];
   const base = {
     ...snapshot,
     custom_exits,
@@ -103,6 +106,7 @@ export function removeCustomExitLocal(snapshot: RoutingSnapshot, id: string): Ro
     domain_routes,
     ip_cidr_routes,
     exit_colors,
+    exit_flags,
   };
   return rebuildRoutingExitsFromState(base);
 }
@@ -111,6 +115,7 @@ export function draftFromSnapshot(snapshot: RoutingSnapshot): RoutingSnapshot {
   return {
     default_exit: snapshot.default_exit,
     exit_colors: { ...(snapshot.exit_colors || {}) },
+    exit_flags: { ...(snapshot.exit_flags || {}) },
     domain_routes: [...(snapshot.domain_routes || [])],
     ip_cidr_routes: (snapshot.ip_cidr_routes || []).map((r) => ({
       ...r,

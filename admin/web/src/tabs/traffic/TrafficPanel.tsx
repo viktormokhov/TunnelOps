@@ -201,6 +201,16 @@ export function TrafficPanel({ active }: Props) {
                 return (
                   <tr key={ifaceName(row)}>
                     <td className="traffic-name">
+                      {row.flag ? (
+                        <img
+                          className="exit-flag-round"
+                          src={`https://flagcdn.com/w80/${String(row.flag).toLowerCase()}.png`}
+                          alt=""
+                          width={16}
+                          height={16}
+                          loading="lazy"
+                        />
+                      ) : null}{" "}
                       <strong>{row.label}</strong>{" "}
                       <code className="muted">{row.id}</code>
                     </td>

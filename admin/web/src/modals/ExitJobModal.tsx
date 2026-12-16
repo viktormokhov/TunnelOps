@@ -57,7 +57,10 @@ export function ExitJobModal({ jobId, onClose, onInProgress }: Props) {
   const [job, setJob] = useState<ExitJob | null>(null);
   const [logOpen, setLogOpen] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const logPreRef = useRef<HTMLPreElement | null>(null);
   const failures = useRef(0);
+  const routingRef = useRef(routing);
+  routingRef.current = routing;
 
   useEffect(() => {
     if (!jobId) {
@@ -92,14 +95,12 @@ export function ExitJobModal({ jobId, onClose, onInProgress }: Props) {
       setJob(next);
       const running = next.status === "pending" || next.status === "running";
       onInProgress(running);
-      if (next.status === "done" || next.status === "error") {
-        setLogOpen(false);
-      }
       if (running) {
         timer.current = setTimeout(poll, 1000);
         return;
       }
-      const loaded = await fetchRoutingSettings(false, routing);
+      const snap = routingRef.current;
+      const loaded = await fetchRoutingSettings(false, snap);
       if (loaded) setRouting(loaded);
       if (next.status === "done") {
         onInProgress(false);
@@ -113,7 +114,7 @@ export function ExitJobModal({ jobId, onClose, onInProgress }: Props) {
           (await confirmDialog(t("exit.delete_manual_confirm"), { danger: true }))
         ) {
           const id = next.exit_id || "";
-          if (routing) setRouting(removeCustomExitLocal(routing, id));
+          if (snap) setRouting(removeCustomExitLocal(snap, id));
         }
       }
       onInProgress(false);
@@ -123,7 +124,14 @@ export function ExitJobModal({ jobId, onClose, onInProgress }: Props) {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [jobId, onInProgress, routing, setRouting, showError]);
+    // routing в deps давал рестарт poll → модалка дёргалась на ошибке
+  }, [jobId, onInProgress, setRouting, showError]);
+
+  useEffect(() => {
+    const el = logPreRef.current;
+    if (!el || !logOpen) return;
+    el.scrollTop = el.scrollHeight;
+  }, [job?.log_tail, job?.error, job?.status, logOpen]);
 
   if (!jobId) return null;
 
@@ -191,7 +199,7 @@ export function ExitJobModal({ jobId, onClose, onInProgress }: Props) {
               onToggle={(e) => setLogOpen((e.target as HTMLDetailsElement).open)}
             >
               <summary>{t("exit.install_log")}</summary>
-              <pre id="exit-job-log" className="exit-job-log">
+              <pre id="exit-job-log" className="exit-job-log" ref={logPreRef}>
                 {lines.length ? lines.join("\n") : t("common.starting")}
               </pre>
             </details>

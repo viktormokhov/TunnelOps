@@ -2,6 +2,8 @@
 
 import { formatHandshakeAge } from "../format";
 import { t } from "../i18n";
+import { ExitFlagImg } from "../ui/FlagSelect";
+import { normalizeFlagCode } from "../modals/countryFlags";
 import type { ExitRow, RoutingSnapshot, TunnelStatus } from "./types";
 
 const HS_OK_MAX_SEC = 180;
@@ -26,6 +28,21 @@ export function exitColor(snapshot: RoutingSnapshot, id: string): string {
   if (!resolved) return "";
   const ex = (snapshot.exits || []).find((e) => e.id === resolved);
   return (ex && ex.color) || (snapshot.exit_colors || {})[resolved] || "";
+}
+
+export function exitFlag(snapshot: RoutingSnapshot, id: string): string {
+  const raw = String(id || "").trim().toLowerCase();
+  if (!raw || raw === "reject" || raw === "block") return "";
+  if (raw === "direct") {
+    return normalizeFlagCode(snapshot.enter_country_code || "");
+  }
+  const resolved =
+    raw === "global" ? String(snapshot.default_exit || "").trim() : raw;
+  if (!resolved) return "";
+  const ex = (snapshot.exits || []).find((e) => e.id === resolved);
+  return normalizeFlagCode(
+    (ex && ex.flag) || (snapshot.exit_flags || {})[resolved] || "",
+  );
 }
 
 export function isDefaultExitRoute(
@@ -65,14 +82,16 @@ export function RouteBadge({
   route: string;
 }) {
   const color = exitColor(snapshot, route);
+  const flag = exitFlag(snapshot, route);
   const label = routeLabel(snapshot, route);
+  const flagEl = flag ? <ExitFlagImg code={flag} size={14} /> : null;
   if (color) {
     return (
       <span
         className="route-badge route-badge-colored"
         style={{ ["--exit-color" as string]: color }}
       >
-        <i className="dot" style={{ background: color }} />
+        {flagEl || <i className="dot" style={{ background: color }} />}
         {label}
       </span>
     );
@@ -81,7 +100,7 @@ export function RouteBadge({
   const dotCls = cls === "pending" ? "direct" : cls;
   return (
     <span className={`route-badge ${cls}`}>
-      <i className={`dot ${dotCls}`} />
+      {flagEl || <i className={`dot ${dotCls}`} />}
       {label}
     </span>
   );

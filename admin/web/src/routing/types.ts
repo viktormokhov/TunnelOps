@@ -24,6 +24,7 @@ export type ExitRow = {
   label: string;
   protocol?: string;
   color?: string;
+  flag?: string;
   builtin?: boolean;
   outbound?: string;
   interface?: string;
@@ -33,6 +34,8 @@ export type ExitRow = {
   listen_port?: number;
   port?: number;
   tunnel?: ExitTunnel;
+  route_internal?: boolean;
+  internal_subnet?: string;
 };
 
 export type DomainRoute = {
@@ -50,6 +53,8 @@ export type RouteChoice = {
   id: string;
   label: string;
   outbound?: string;
+  color?: string;
+  flag?: string;
 };
 
 /** off не хранится на сервере; record = лёгкий, fragment = тяжёлый. */
@@ -65,6 +70,8 @@ export type RoutingSnapshot = {
   domain_routes?: DomainRoute[];
   ip_cidr_routes?: IpCidrRoute[];
   exit_colors?: Record<string, string>;
+  exit_flags?: Record<string, string>;
+  enter_country_code?: string;
   custom_exits?: ExitRow[];
   fail_closed?: boolean;
   dpi_bypass?: DpiBypass;

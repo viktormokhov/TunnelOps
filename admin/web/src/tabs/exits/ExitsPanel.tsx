@@ -18,7 +18,9 @@ import { fetchRoutingSettings, putRoutingSettings } from "../../routing/save";
 import { draftFromSnapshot } from "../../routing/state";
 import type { ExitRow, RoutingSnapshot } from "../../routing/types";
 import { useShell } from "../../shell/ShellContext";
+import { FlagSelect } from "../../ui/FlagSelect";
 import { confirmDialog } from "../../ui/confirmDialog";
+import { normalizeFlagCode } from "../../modals/countryFlags";
 
 type Props = {
   onOpenAdd: () => void;
@@ -94,6 +96,28 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
     schedulePersist(`color:${id}`);
   };
 
+  const onFlagChange = (id: string, value: string) => {
+    if (!snapshot) return;
+    const code = normalizeFlagCode(value);
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const exit_flags = { ...(prev.exit_flags || {}) };
+      if (code) exit_flags[id] = code;
+      else delete exit_flags[id];
+      const patch = (r: ExitRow) =>
+        r.id === id ? { ...r, flag: code || undefined } : r;
+      const next = {
+        ...prev,
+        exit_flags,
+        custom_exits: (prev.custom_exits || []).map(patch),
+        exits: (prev.exits || []).map(patch),
+      };
+      draftRef.current = next;
+      return next;
+    });
+    schedulePersist(`flag:${id}`);
+  };
+
   const onDefaultExit = (id: string) => {
     setDraft((prev) => {
       if (!prev) return prev;
@@ -157,10 +181,12 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
                 <th>{t("common.type")}</th>
                 <th>{t("common.ip")}</th>
                 <th>{t("common.port")}</th>
-                <th>{t("common.transport")}</th>
+                <th>{t("exits.address")}</th>
+                <th>{t("exit.internal_subnet")}</th>
                 <th>{t("common.global")}</th>
                 <th>{t("common.tunnel")}</th>
                 <th>{t("exits.host")}</th>
+                <th>{t("exit.node_flag")}</th>
                 <th>{t("common.color")}</th>
                 <th />
               </tr>
@@ -168,15 +194,27 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
             <tbody id="exit-servers-body">
               {!exits.length ? (
                 <tr>
-                  <td colSpan={11} className="muted">
+                  <td colSpan={13} className="muted">
                     {t("s.87eb2d722b").replace(/<[^>]+>/g, "")}
                   </td>
                 </tr>
               ) : (
                 exits.map((ex: ExitRow) => {
                   const color = exitColor(snapshot, ex.id) || ex.color || "#94a3b8";
+                  const flag = normalizeFlagCode(
+                    (snapshot.exit_flags || {})[ex.id] || ex.flag || "",
+                  );
                   const isDef = ex.id === def;
                   const proto = String(ex.protocol || "awg").toLowerCase();
+                  const tunAddr = String(ex.tunnel?.address || "").trim();
+                  const internalNet =
+                    ex.route_internal && String(ex.internal_subnet || "").trim()
+                      ? String(ex.internal_subnet).trim()
+                      : "";
+                  const transport = String(exitTransport(ex) || "").toUpperCase();
+                  const port = String(exitEndpointPort(ex) || "").trim();
+                  const portTransport =
+                    transport && port ? `${transport}/${port}` : transport || port || "—";
                   return (
                     <tr
                       key={ex.id}
@@ -234,10 +272,17 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
                         <code>{exitEndpointHost(ex)}</code>
                       </td>
                       <td className="exit-col-port">
-                        <code>{exitEndpointPort(ex)}</code>
+                        <code>{portTransport}</code>
                       </td>
-                      <td className="exit-col-transport">
-                        <code>{exitTransport(ex)}</code>
+                      <td className="exit-col-tun-addr">
+                        {tunAddr ? <code>{tunAddr}</code> : <span className="muted">—</span>}
+                      </td>
+                      <td className="exit-col-internal">
+                        {internalNet ? (
+                          <code title={t("exit.route_internal")}>{internalNet}</code>
+                        ) : (
+                          <span className="muted">{t("exit.internal_off")}</span>
+                        )}
                       </td>
                       <td className="exit-col-global">
                         <label className="exit-default-switch" title={t("common.global")}>
@@ -256,6 +301,14 @@ export function ExitsPanel({ onOpenAdd, onOpenSpeedtest, onJobStarted }: Props) 
                       </td>
                       <td className="exit-col-host">
                         <HostReachBadge status={ex.tunnel_status} />
+                      </td>
+                      <td className="exit-col-flag">
+                        <FlagSelect
+                          value={flag}
+                          onChange={(code) => onFlagChange(ex.id, code)}
+                          className="exit-row-flag-select"
+                          compact
+                        />
                       </td>
                       <td className="exit-col-color">
                         <label

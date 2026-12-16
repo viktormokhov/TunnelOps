@@ -13,6 +13,7 @@ export type TrafficRow = {
   label?: string;
   name?: string;
   vpn_ip?: string;
+  flag?: string;
   current?: TrafficStats;
   periods?: Partial<Record<TrafficPeriod, TrafficStats>>;
 };

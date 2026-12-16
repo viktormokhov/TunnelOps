@@ -17,7 +17,7 @@ BACKUP_VERSION = 1
 ADMIN_FILES = paths.ADMIN_BACKUP_FILES
 AMNEZIA_DIR = paths.AMNEZIA_DIR
 AMNEZIA_STATIC_FILES = paths.AMNEZIA_STATIC_FILES
-EXIT_CONF_RE = re.compile(r"^awg-exit[-\w]*\.conf$")
+EXIT_CONF_RE = re.compile(r"^(awg-exit|awgx-)[\w-]*\.conf$")
 
 
 def _admin_dir() -> Path:

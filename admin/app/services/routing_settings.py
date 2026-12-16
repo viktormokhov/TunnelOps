@@ -177,9 +177,38 @@ def _vless_tunnel_status(row: dict, *, unhealthy: set[str] | None = None) -> dic
 def get_routing_settings(*, include_tunnels: bool = True) -> dict:
     ensure_admin_files()
     routing = rc.read_routing(_common.ADMIN_DIR)
+    from app.exits import exit_secrets as es
+    from app.services.exits_ops import attach_exit_link_meta
+
+    # Подтянуть флаги из secrets, если routing.exit_flags опустел.
+    flags = dict(routing.get("exit_flags") or {})
+    flags_dirty = False
+    for row in routing.get("custom_exits") or []:
+        if not isinstance(row, dict):
+            continue
+        eid = str(row.get("id") or "").strip().lower()
+        if not eid or (len(str(flags.get(eid) or "")) == 2):
+            continue
+        f = str(row.get("flag") or "").strip().lower()
+        if len(f) != 2 or not f.isalpha():
+            sec = es.load_secrets(_common.ADMIN_DIR, eid) or {}
+            f = str(sec.get("flag") or "").strip().lower()
+        if len(f) == 2 and f.isalpha():
+            flags[eid] = f
+            flags_dirty = True
+    if flags_dirty:
+        routing = dict(routing)
+        routing["exit_flags"] = flags
+        for row in routing.get("custom_exits") or []:
+            if isinstance(row, dict) and row.get("id") in flags:
+                row["flag"] = flags[str(row["id"])]
+        rc.write_routing(_common.ADMIN_DIR, routing)
+        routing = rc.read_routing(_common.ADMIN_DIR)
+
     exits = rc.exits_list(routing)
     for row in exits:
         _ensure_vless_tunnel(row)
+        attach_exit_link_meta(row)
     if include_tunnels:
         interfaces = [row["interface"] for row in exits if row.get("interface")]
         tunnel_status = et.all_tunnel_statuses(interfaces)
@@ -200,16 +229,37 @@ def get_routing_settings(*, include_tunnels: bool = True) -> dict:
                 row["tunnel_status"] = _vless_tunnel_status(row, unhealthy=None)
             else:
                 row["tunnel_status"] = None
+    enter_cc = ""
+    try:
+        from app.exits.exit_provision_remote import enter_public_ip
+        from app.traffic import dest_geo as dg
+
+        eip = enter_public_ip()
+        if eip:
+            geo = dg.enrich_ips(_common.ADMIN_DIR, [eip])
+            enter_cc = str((geo.get(eip) or {}).get("country_code") or "").strip().lower()
+            if len(enter_cc) != 2 or not enter_cc.isalpha():
+                enter_cc = ""
+    except Exception:
+        enter_cc = ""
+    choices = list(rc.route_choices(routing).values())
+    if enter_cc:
+        for choice in choices:
+            if str(choice.get("id") or "").lower() == "direct":
+                choice["flag"] = enter_cc
+                break
     return {
         "default_exit": routing["default_exit"],
         "domain_routes": routing["domain_routes"],
         "ip_cidr_routes": routing.get("ip_cidr_routes", []),
         "exit_colors": routing.get("exit_colors") or {},
+        "exit_flags": routing.get("exit_flags") or {},
+        "enter_country_code": enter_cc,
         "fail_closed": rc.fail_closed_enabled(routing),
         "dpi_bypass": routing.get("dpi_bypass") or {},
         "exits": exits,
         "custom_exits": et.load_routing_tunnels(_common.ADMIN_DIR, routing),
-        "route_choices": list(rc.route_choices(routing).values()),
+        "route_choices": choices,
     }
 
 

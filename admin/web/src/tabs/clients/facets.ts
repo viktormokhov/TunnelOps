@@ -1,6 +1,6 @@
 /** Фильтры колонок таблицы клиентов и общие хелперы вкладки. */
 
-import { exitColor, routeLabel } from "../../routing/badges";
+import { exitColor, exitFlag, routeLabel } from "../../routing/badges";
 import type { RoutingSnapshot } from "../../routing/types";
 import type { ProtocolsMap } from "../../shell/ShellContext";
 import type { ColFacet } from "../../ui/ColFilterTh";
@@ -53,11 +53,24 @@ export function exitInfo(
   snap: ClientsSnapshot,
   routing: RoutingSnapshot | null,
   id: string,
-): { label: string; color: string } {
+): { label: string; color: string; flag: string } {
+  const raw = String(id || "").trim().toLowerCase();
   const hit = snap.route_choices?.find((c) => c.id === id);
+  const fromRouting = routing
+    ? (routing.exits || []).find((e) => e.id === id)
+    : undefined;
+  let flag =
+    hit?.flag ||
+    fromRouting?.flag ||
+    (routing?.exit_flags || {})[id] ||
+    "";
+  if ((!flag || raw === "direct") && routing) {
+    flag = exitFlag(routing, raw || id) || flag;
+  }
   return {
     label: hit?.label || (routing ? routeLabel(routing, id) : id),
     color: hit?.color || (routing ? exitColor(routing, id) : ""),
+    flag,
   };
 }
 

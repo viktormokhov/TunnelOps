@@ -8,6 +8,7 @@ export function routingPutBody(snapshot: RoutingSnapshot): Record<string, unknow
   return {
     default_exit: snapshot.default_exit || "",
     exit_colors: snapshot.exit_colors || {},
+    exit_flags: snapshot.exit_flags || {},
     domain_routes: snapshot.domain_routes || [],
     ip_cidr_routes: snapshot.ip_cidr_routes || [],
     custom_exits: snapshot.custom_exits || [],

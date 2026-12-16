@@ -1,4 +1,4 @@
-"""AWG exit tunnel configs for custom exit servers (awg-exit-*.conf)."""
+"""AWG exit tunnel configs for custom exit servers (awg-exit-*.conf / awgx-*.conf)."""
 
 import base64
 import re
@@ -13,6 +13,16 @@ from app.i18n import t
 
 MARKER_START = "# --- tunnel-ops-exit ---"
 MARKER_END = "# --- end tunnel-ops-exit ---"
+
+# Linux IFNAMSIZ=16 (с NUL) → максимум 15 символов в имени iface.
+_IFACE_MAX = 15
+_EXIT_CONF_GLOB = "/opt/amnezia/awg/awg-exit*.conf /opt/amnezia/awg/awgx-*.conf"
+
+
+def awg_exit_iface(exit_id: str) -> str:
+    """Короткое имя интерфейса enter↔exit (≤15 символов, иначе kernel: Filename too long)."""
+    eid = re.sub(r"[^a-z0-9]", "", (exit_id or "").strip().lower()) or "x"
+    return f"awgx-{eid}"[:_IFACE_MAX]
 
 # Junk/HPK для AmneziaWG — задаются в UI или через generate_obfuscation().
 OBFUSCATION_KEYS = (
@@ -104,14 +114,15 @@ def _write_start_sh(content: str) -> None:
 
 def exit_block() -> str:
     return f"""{MARKER_START}
-for _conf in /opt/amnezia/awg/awg-exit*.conf; do
+for _conf in {_EXIT_CONF_GLOB}; do
   [ -f "$_conf" ] && awg-quick down "$_conf" 2>/dev/null || true
 done
-for _conf in /opt/amnezia/awg/awg-exit*.conf; do
+for _conf in {_EXIT_CONF_GLOB}; do
   [ -f "$_conf" ] && awg-quick up "$_conf"
 done
 ip addr add {settings.admin_vip}/32 dev awg0 2>/dev/null || true
-for _conf in /opt/amnezia/awg/awg-exit*.conf; do
+for _conf in {_EXIT_CONF_GLOB}; do
+  [ -f "$_conf" ] || continue
   _iface=$(basename "$_conf" .conf)
   iptables -C INPUT -i "$_iface" -j ACCEPT 2>/dev/null || iptables -A INPUT -i "$_iface" -j ACCEPT
   iptables -C FORWARD -i "$_iface" -j ACCEPT 2>/dev/null || iptables -A FORWARD -i "$_iface" -j ACCEPT
@@ -141,18 +152,60 @@ def patch_start_sh() -> str:
     return "start.sh: AWG exit block updated"
 
 
-def _h_range() -> str:
-    """Случайный диапазон H для AmneziaWG (a-b в uint32)."""
-    lo = secrets.randbelow(0x7FFFF000) + 1
-    span = secrets.randbelow(0x10000000) + 0x1000
-    hi = min(lo + span, 0xFFFFFFFF)
-    return f"{lo}-{hi}"
+def _parse_h_range(raw: str) -> tuple[int, int] | None:
+    """Разобрать `a-b` (или одно число) в lo/hi включительно."""
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    if "-" in text:
+        left, right = text.split("-", 1)
+        try:
+            lo = int(left.strip())
+            hi = int(right.strip())
+        except ValueError:
+            return None
+    else:
+        try:
+            lo = hi = int(text)
+        except ValueError:
+            return None
+    if lo < 0 or hi < 0 or lo > 0xFFFFFFFF or hi > 0xFFFFFFFF or lo > hi:
+        return None
+    return lo, hi
+
+
+def h_ranges_overlap(obf: dict[str, Any]) -> bool:
+    """True, если H1–H4 пересекаются (awg setconf → Invalid argument)."""
+    spans: list[tuple[int, int]] = []
+    for key in ("H1", "H2", "H3", "H4"):
+        parsed = _parse_h_range(str(obf.get(key) or ""))
+        if parsed is None:
+            return True
+        spans.append(parsed)
+    for i, (a0, a1) in enumerate(spans):
+        for b0, b1 in spans[i + 1 :]:
+            if a0 <= b1 and b0 <= a1:
+                return True
+    return False
+
+
+def _four_disjoint_h_ranges() -> list[str]:
+    """Четыре непересекающихся H-диапазона в uint32 (иначе userspace setconf падает)."""
+    while True:
+        cuts = sorted(secrets.randbelow(0xFFFFFFFC) + 2 for _ in range(3))
+        if len(set(cuts)) == 3:
+            break
+    edges = [1, *cuts, 0x100000000]
+    ranges = [f"{edges[i]}-{edges[i + 1] - 1}" for i in range(4)]
+    secrets.SystemRandom().shuffle(ranges)
+    return ranges
 
 
 def generate_obfuscation(*, with_hpk: bool = True) -> dict[str, str]:
     """Случайные Jc/J*/S*/H* (+ HPK) для AWG enter↔exit."""
     jmin = 10 + secrets.randbelow(41)
     jmax = jmin + 10 + secrets.randbelow(41)
+    h1, h2, h3, h4 = _four_disjoint_h_ranges()
     out: dict[str, str] = {
         "Jc": str(3 + secrets.randbelow(8)),
         "Jmin": str(jmin),
@@ -161,10 +214,10 @@ def generate_obfuscation(*, with_hpk: bool = True) -> dict[str, str]:
         "S2": str(15 + secrets.randbelow(120)),
         "S3": str(15 + secrets.randbelow(120)),
         "S4": str(15 + secrets.randbelow(120)),
-        "H1": _h_range(),
-        "H2": _h_range(),
-        "H3": _h_range(),
-        "H4": _h_range(),
+        "H1": h1,
+        "H2": h2,
+        "H3": h3,
+        "H4": h4,
     }
     if with_hpk:
         out["HeaderProtectionKey"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
@@ -207,6 +260,11 @@ def require_awg_obfuscation(obf: dict[str, Any] | None) -> dict[str, str]:
     missing = [k for k in OBFUSCATION_KEYS if k not in normalized]
     if missing:
         raise ValueError(f"obfuscation incomplete: {', '.join(missing)}")
+    for key in ("H1", "H2", "H3", "H4"):
+        if _parse_h_range(normalized[key]) is None:
+            raise ValueError(f"obfuscation invalid {key}: {normalized[key]!r}")
+    if h_ranges_overlap(normalized):
+        raise ValueError("obfuscation H1–H4 must be non-overlapping")
     return normalized
 
 
@@ -378,8 +436,13 @@ def endpoint_host_port(endpoint: str) -> tuple[str, int] | None:
     return host, port
 
 
-def host_reachable(endpoint: str, *, timeout: float = 2.0) -> bool | None:
-    """Доступность VPS: ICMP, иначе TCP 443/22. None если endpoint пустой."""
+def host_reachable(
+    endpoint: str,
+    *,
+    timeout: float = 2.0,
+    tcp_ports: tuple[int, ...] | None = None,
+) -> bool | None:
+    """Доступность VPS: ICMP, иначе TCP (ssh_port/443/22). None если endpoint пустой."""
     import socket
 
     parsed = endpoint_host_port(endpoint)
@@ -398,7 +461,16 @@ def host_reachable(endpoint: str, *, timeout: float = 2.0) -> bool | None:
             return True
     except (OSError, subprocess.TimeoutExpired):
         pass
-    for port in (443, 22):
+    ports: list[int] = []
+    for raw in (*(tcp_ports or ()), 443, 22):
+        try:
+            port = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if port < 1 or port > 65535 or port in ports:
+            continue
+        ports.append(port)
+    for port in ports:
         try:
             with socket.create_connection((host, port), timeout=timeout):
                 return True
@@ -407,11 +479,27 @@ def host_reachable(endpoint: str, *, timeout: float = 2.0) -> bool | None:
     return False
 
 
+def _exit_ssh_tcp_ports(row: dict[str, Any]) -> tuple[int, ...]:
+    """SSH listen из row/secrets — для host_reachable, если 22 закрыт."""
+    candidates: list[Any] = [row.get("ssh_port")]
+    ssh = row.get("ssh") if isinstance(row.get("ssh"), dict) else {}
+    candidates.append(ssh.get("ssh_port"))
+    ports: list[int] = []
+    for raw in candidates:
+        try:
+            port = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 65535 and port not in ports:
+            ports.append(port)
+    return tuple(ports)
+
+
 def attach_host_reachability(exits: list[dict[str, Any]]) -> None:
     """Проставить tunnel_status.host_reachable по endpoint (параллельно)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    jobs: list[tuple[dict[str, Any], str]] = []
+    jobs: list[tuple[dict[str, Any], str, tuple[int, ...]]] = []
     for row in exits:
         st = row.get("tunnel_status")
         if not isinstance(st, dict):
@@ -423,11 +511,14 @@ def attach_host_reachability(exits: list[dict[str, Any]]) -> None:
         if not ep:
             st["host_reachable"] = None
             continue
-        jobs.append((st, ep))
+        jobs.append((st, ep, _exit_ssh_tcp_ports(row)))
     if not jobs:
         return
     with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
-        futs = {pool.submit(host_reachable, ep): st for st, ep in jobs}
+        futs = {
+            pool.submit(host_reachable, ep, tcp_ports=ports): st
+            for st, ep, ports in jobs
+        }
         for fut in as_completed(futs):
             st = futs[fut]
             try:
@@ -677,9 +768,9 @@ def apply_live_tunnels() -> str:
         [
             "sh",
             "-c",
-            "for _conf in /opt/amnezia/awg/awg-exit*.conf; do "
+            f"for _conf in {_EXIT_CONF_GLOB}; do "
             '[ -f "$_conf" ] && awg-quick down "$_conf" 2>/dev/null || true; done; '
-            "for _conf in /opt/amnezia/awg/awg-exit*.conf; do "
+            f"for _conf in {_EXIT_CONF_GLOB}; do "
             '[ -f "$_conf" ] && awg-quick up "$_conf"; done',
         ],
         timeout=90,

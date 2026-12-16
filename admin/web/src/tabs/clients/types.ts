@@ -57,7 +57,12 @@ export type AccessPolicy = {
   admin_ips?: string[];
 };
 
-export type RouteChoice = { id: string; label: string; color?: string };
+export type RouteChoice = {
+  id: string;
+  label: string;
+  color?: string;
+  flag?: string;
+};
 
 export type ClientsSnapshot = {
   clients: ClientRow[];

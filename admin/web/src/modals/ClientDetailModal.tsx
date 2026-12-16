@@ -561,15 +561,26 @@ export function ClientDetailModal({
             <div className="ui-field cd-exit-field">
               <span className="ui-field-label">{t("common.exit")}</span>
               <div className="cd-exit-select-row">
-                <span
-                  className={`cd-exit-dot${selectedExitInfo.color ? " is-on" : ""}`}
-                  style={
-                    selectedExitInfo.color
-                      ? { background: selectedExitInfo.color }
-                      : undefined
-                  }
-                  aria-hidden="true"
-                />
+                {selectedExitInfo.flag ? (
+                  <img
+                    className="exit-flag-round"
+                    src={`https://flagcdn.com/w80/${selectedExitInfo.flag}.png`}
+                    alt=""
+                    width={18}
+                    height={18}
+                    loading="lazy"
+                  />
+                ) : (
+                  <span
+                    className={`cd-exit-dot${selectedExitInfo.color ? " is-on" : ""}`}
+                    style={
+                      selectedExitInfo.color
+                        ? { background: selectedExitInfo.color }
+                        : undefined
+                    }
+                    aria-hidden="true"
+                  />
+                )}
                 <select
                   className="ui-select cd-exit-select"
                   disabled={!policyKey}
@@ -577,11 +588,17 @@ export function ClientDetailModal({
                   onChange={(e) => setSelectedExit(e.target.value)}
                 >
                   <option value="">{`${t("common.default")} · ${defaultLabel}`}</option>
-                  {exitOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label || c.id}
-                    </option>
-                  ))}
+                  {exitOptions.map((c) => {
+                    const info = exitInfo(snap, routing, c.id);
+                    const flag = (info.flag || "").toLowerCase();
+                    const prefix = flag ? `${flag.toUpperCase()} · ` : "";
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {prefix}
+                        {c.label || c.id}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>

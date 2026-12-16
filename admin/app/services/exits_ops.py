@@ -72,6 +72,37 @@ def delete_exit_server(exit_id: str) -> dict:
     return {"ok": True, "job_id": job["id"]}
 
 
+def attach_exit_link_meta(row: dict) -> None:
+    """Добавить route_internal / internal_subnet из secrets (для UI списка exit)."""
+    from app.config.settings import settings
+    from app.exits import exit_secrets as es
+
+    exit_id = str(row.get("id") or "").strip()
+    if not exit_id or row.get("builtin"):
+        row["route_internal"] = False
+        row["internal_subnet"] = ""
+        return
+    sec = es.load_secrets(_common.ADMIN_DIR, exit_id) or {}
+    try:
+        ssh_port = int(sec.get("ssh_port") or 22)
+    except (TypeError, ValueError):
+        ssh_port = 22
+    if 1 <= ssh_port <= 65535:
+        row["ssh_port"] = ssh_port
+    proto = str(row.get("protocol") or "awg").lower()
+    if "route_internal" in sec:
+        row["route_internal"] = bool(sec.get("route_internal"))
+        row["internal_subnet"] = str(sec.get("internal_subnet") or "") if row["route_internal"] else ""
+        return
+    # Старые AWG/WG без флага — внутренняя сеть была всегда.
+    if proto in ("awg", "wireguard", "wg"):
+        row["route_internal"] = True
+        row["internal_subnet"] = str(sec.get("internal_subnet") or settings.vpn_subnet)
+    else:
+        row["route_internal"] = False
+        row["internal_subnet"] = ""
+
+
 def list_exits_overview() -> list[dict]:
     ensure_admin_files()
     _reconcile_exit_jobs()
@@ -84,6 +115,7 @@ def list_exits_overview() -> list[dict]:
             active = ej.find_active_job_for_exit(_common.ADMIN_DIR, exit_id)
             if active:
                 item["active_job"] = active
+        attach_exit_link_meta(item)
         items.append(item)
     return items
 
@@ -151,6 +183,14 @@ def get_exit_connection(exit_id: str) -> dict:
         (tun and tun.get("private_key"))
         or sec.get("enter_private_key")
     )
+    auth_mode = str(sec.get("auth_mode") or "").strip().lower()
+    if auth_mode not in {"key", "password"}:
+        if sec.get("ssh_private_key"):
+            auth_mode = "key"
+        elif sec.get("ssh_password"):
+            auth_mode = "password"
+        else:
+            auth_mode = "key"
     return {
         "ok": True,
         "exit_id": eid,
@@ -162,7 +202,9 @@ def get_exit_connection(exit_id: str) -> dict:
             "ssh_host": str(sec.get("ssh_host") or ""),
             "ssh_port": sec.get("ssh_port") or 22,
             "ssh_user": str(sec.get("ssh_user") or "root"),
-            "has_key": bool(sec.get("ssh_private_key") or sec.get("ssh_password")),
+            "auth_mode": auth_mode,
+            "has_key": bool(sec.get("ssh_private_key")),
+            "has_password": bool(sec.get("ssh_password")),
         },
     }
 
@@ -173,7 +215,6 @@ def _push_remote_awg_conf(exit_id: str, obfuscation: dict, sec: dict) -> str:
     from app.exits import exit_remote_conf as erc
     from app.exits import exit_subnet as esub
     from app.exits.exit_provision_remote import (
-        CLIENT_SUBNET,
         remote_configure_exit,
         ssh_connect_from_secrets,
     )
@@ -187,12 +228,21 @@ def _push_remote_awg_conf(exit_id: str, obfuscation: dict, sec: dict) -> str:
         listen_port = int(sec["listen_port"])
     except (KeyError, TypeError, ValueError):
         return "exit remote: skip (no subnet/port)"
+    # Старые secrets без флага — сохраняем прежнее поведение (VPN_SUBNET на exit).
+    if "route_internal" in sec:
+        internal = (
+            esub.normalize_internal_subnet(sec.get("internal_subnet"))
+            if sec.get("route_internal")
+            else None
+        )
+    else:
+        internal = esub.normalize_internal_subnet(settings.vpn_subnet)
     conf = erc.render_exit_server_conf(
         private_key=str(sec["exit_private_key"]),
         address=esub.exit_address(n),
         listen_port=listen_port,
         peer_public_key=str(sec["enter_public_key"]),
-        peer_allowed_ips=f"10.77.{n}.2/32, {CLIENT_SUBNET}",
+        peer_allowed_ips=esub.peer_allowed_ips(n, internal),
         obfuscation=obfuscation,
     )
     logs: list[str] = []
@@ -205,6 +255,7 @@ def _push_remote_awg_conf(exit_id: str, obfuscation: dict, sec: dict) -> str:
             conf_text=conf,
             listen_port=listen_port,
             log=logs.append,
+            internal_subnet=internal,
         )
     finally:
         try:
@@ -312,19 +363,22 @@ def update_exit_connection(exit_id: str, body: dict) -> dict:
             text = str(val).strip()
             if key in {"ssh_private_key", "ssh_password"} and not text:
                 continue
-            patch[key] = text if key != "ssh_port" else text
+            patch[key] = text
         if "ssh_port" in ssh_in:
             try:
                 patch["ssh_port"] = int(ssh_in.get("ssh_port") or 22)
             except (TypeError, ValueError):
                 patch["ssh_port"] = 22
+        mode_in = str(ssh_in.get("auth_mode") or "").strip().lower()
+        if mode_in in {"key", "password"}:
+            patch["auth_mode"] = mode_in
         if patch:
-            # auth_mode всегда явный: ключ важнее пароля при одновременной подаче
+            # Новый секрет задаёт режим; иначе — явный auth_mode или уже сохранённый.
             if patch.get("ssh_private_key"):
                 patch["auth_mode"] = "key"
             elif patch.get("ssh_password"):
                 patch["auth_mode"] = "password"
-            else:
+            elif "auth_mode" not in patch:
                 existing = es.load_secrets(_common.ADMIN_DIR, eid) or {}
                 mode = str(existing.get("auth_mode") or "").strip().lower()
                 if mode not in {"key", "password"}:
@@ -334,6 +388,16 @@ def update_exit_connection(exit_id: str, body: dict) -> dict:
                         patch["auth_mode"] = "password"
                     else:
                         raise ValueError("auth_mode required: set ssh key or password")
+            existing = es.load_secrets(_common.ADMIN_DIR, eid) or {}
+            final_mode = str(patch.get("auth_mode") or existing.get("auth_mode") or "").lower()
+            if final_mode == "key" and not (
+                patch.get("ssh_private_key") or existing.get("ssh_private_key")
+            ):
+                raise ValueError("ssh_private_key required for key auth")
+            if final_mode == "password" and not (
+                patch.get("ssh_password") or existing.get("ssh_password")
+            ):
+                raise ValueError("ssh_password required for password auth")
             es.merge_secrets(_common.ADMIN_DIR, eid, patch)
             steps.append("ssh secrets: updated")
 

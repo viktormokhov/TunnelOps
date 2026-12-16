@@ -69,8 +69,30 @@ def test_validate_provision_body_awg_generates_obfuscation():
     }
     data = ep.validate_provision_body(body)
     assert data["protocol"] == "awg"
+    assert data["awg_dataplane"] == "userspace"
     et.require_awg_obfuscation(data["obfuscation"])
     assert "HeaderProtectionKey" in data["obfuscation"]
+
+
+def test_validate_provision_body_awg_kernel_dataplane():
+    body = {
+        "id": "east",
+        "os": "ubuntu",
+        "protocol": "awg",
+        "ssh_host": "203.0.113.40",
+        "auth_mode": "password",
+        "ssh_password": "secret",
+        "awg_dataplane": "kernel",
+    }
+    data = ep.validate_provision_body(body)
+    assert data["awg_dataplane"] == "kernel"
+
+
+def test_provision_step_defs_awg_includes_dataplane():
+    steps = [sid for sid, _ in ep.provision_step_defs(__import__("pathlib").Path("/tmp"), "awg")]
+    assert "awg_dataplane" in steps
+    steps_wg = [sid for sid, _ in ep.provision_step_defs(__import__("pathlib").Path("/tmp"), "wireguard")]
+    assert "awg_dataplane" not in steps_wg
 
 
 def test_validate_provision_body_awg_keeps_ui_obfuscation():

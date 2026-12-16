@@ -32,12 +32,16 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
   const [sshHost, setSshHost] = useState("");
   const [sshPort, setSshPort] = useState("22");
   const [sshUser, setSshUser] = useState("root");
+  const [sshAuthMode, setSshAuthMode] = useState<"key" | "password">("key");
   const [sshKey, setSshKey] = useState("");
+  const [sshPassword, setSshPassword] = useState("");
   const [hasPriv, setHasPriv] = useState(false);
-  const [hasSsh, setHasSsh] = useState(false);
+  const [hasSshKey, setHasSshKey] = useState(false);
+  const [hasSshPassword, setHasSshPassword] = useState(false);
   const [obfuscation, setObfuscation] = useState<ObfuscationValues>(EMPTY_OBFUSCATION);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<TabId>("tunnel");
 
   const proto = String(exit?.protocol || "awg").toLowerCase();
@@ -46,11 +50,14 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (!open || !exit) return;
+    let cancelled = false;
     setError("");
     setPrivKey("");
     setSshKey("");
+    setSshPassword("");
     setObfuscation(EMPTY_OBFUSCATION);
     setTab(isAwg ? "tunnel" : "ssh");
+    setLoading(true);
     void (async () => {
       try {
         const data = (await api(
@@ -67,10 +74,13 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
             ssh_host?: string;
             ssh_port?: number | string;
             ssh_user?: string;
+            auth_mode?: string;
             has_key?: boolean;
+            has_password?: boolean;
           } | null;
           has_private_key?: boolean;
         } | null;
+        if (cancelled) return;
         const tun = data?.tunnel || exit.tunnel || {};
         setEndpoint(String(tun.endpoint || ""));
         setPeerPub(String(tun.peer_public_key || ""));
@@ -81,11 +91,23 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
         setSshHost(String(ssh.ssh_host || ""));
         setSshPort(String(ssh.ssh_port || 22));
         setSshUser(String(ssh.ssh_user || "root"));
-        setHasSsh(Boolean(ssh.has_key));
+        const mode =
+          String(ssh.auth_mode || "").toLowerCase() === "password"
+            ? "password"
+            : "key";
+        setSshAuthMode(mode);
+        setHasSshKey(Boolean(ssh.has_key));
+        setHasSshPassword(Boolean(ssh.has_password));
       } catch (err) {
+        if (cancelled) return;
         setError(String(err instanceof Error ? err.message : err));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [open, exit, isAwg]);
 
   if (!open || !exit) return null;
@@ -129,11 +151,27 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
         }
         body.tunnel = tunnel;
       }
+      if (sshAuthMode === "key" && !sshKey.trim() && !hasSshKey) {
+        setTab("ssh");
+        setError(t("exit.need_ssh_key"));
+        return;
+      }
+      if (sshAuthMode === "password" && !sshPassword.trim() && !hasSshPassword) {
+        setTab("ssh");
+        setError(t("exit.need_ssh_password"));
+        return;
+      }
       body.ssh = {
         ssh_host: sshHost.trim(),
         ssh_port: Number(sshPort || 22),
         ssh_user: sshUser.trim() || "root",
-        ...(sshKey.trim() ? { ssh_private_key: sshKey.trim() } : {}),
+        auth_mode: sshAuthMode,
+        ...(sshAuthMode === "key" && sshKey.trim()
+          ? { ssh_private_key: sshKey.trim() }
+          : {}),
+        ...(sshAuthMode === "password" && sshPassword.trim()
+          ? { ssh_password: sshPassword.trim() }
+          : {}),
       };
       try {
         await api(`/api/exits/${encodeURIComponent(exit.id)}/connection`, {
@@ -162,21 +200,28 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
       cardClass="modal-card-wide exit-conn-modal"
       footer={
         <>
-          <button type="button" onClick={onClose} disabled={busy}>
+          <button type="button" onClick={onClose} disabled={busy || loading}>
             {t("common.cancel")}
           </button>
           <button
             type="button"
             className="primary"
-            disabled={busy}
+            disabled={busy || loading}
             onClick={onSubmit}
           >
+            {busy ? <span className="btn-spinner" aria-hidden="true" /> : null}
             {t("common.save")}
           </button>
         </>
       }
     >
-      <div className="modal-body exit-conn-body">
+      <div className={`modal-body exit-conn-body${loading ? " is-loading" : ""}`}>
+        {loading ? (
+          <div className="exit-conn-loading-overlay" role="status" aria-busy="true">
+            <span className="exit-conn-spinner" aria-hidden="true" />
+            <span>{t("common.loading")}</span>
+          </div>
+        ) : null}
         <div className="exit-conn-tabs" role="tablist" aria-label={t("exit.connection_title")}>
           {tabs
             .filter((item) => item.show)
@@ -187,6 +232,7 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
                 role="tab"
                 aria-selected={tab === item.id}
                 className={`exit-conn-tab${tab === item.id ? " is-active" : ""}`}
+                disabled={loading}
                 onClick={() => setTab(item.id)}
               >
                 {item.label}
@@ -194,7 +240,7 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
             ))}
         </div>
 
-        <div className="exit-conn-pane" role="tabpanel">
+        <div className="exit-conn-pane" role="tabpanel" aria-busy={loading}>
           {tab === "tunnel" && isAwg ? (
             <div className="exit-conn-fields">
               <div className="exit-conn-grid-2">
@@ -288,16 +334,43 @@ export function ExitConnectionModal({ open, exit, onClose, onSaved }: Props) {
                 </label>
               </div>
               <label className="ui-field">
-                <span className="ui-field-label">{t("exit.ssh_private_key")}</span>
-                <textarea
-                  rows={2}
-                  value={sshKey}
-                  onChange={(e) => setSshKey(e.target.value)}
-                  placeholder={hasSsh ? t("exit.key_kept") : ""}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+                <span className="ui-field-label">{t("exit.auth")}</span>
+                <select
+                  className="ui-select"
+                  value={sshAuthMode}
+                  onChange={(e) =>
+                    setSshAuthMode(e.target.value === "password" ? "password" : "key")
+                  }
+                  disabled={busy}
+                >
+                  <option value="key">{t("exit.auth_key")}</option>
+                  <option value="password">{t("exit.auth_password")}</option>
+                </select>
               </label>
+              {sshAuthMode === "key" ? (
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("exit.ssh_priv")}</span>
+                  <textarea
+                    rows={3}
+                    value={sshKey}
+                    onChange={(e) => setSshKey(e.target.value)}
+                    placeholder={hasSshKey ? t("exit.key_kept") : "-----BEGIN OPENSSH PRIVATE KEY-----"}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+              ) : (
+                <label className="ui-field">
+                  <span className="ui-field-label">{t("exit.ssh_password")}</span>
+                  <input
+                    type="password"
+                    value={sshPassword}
+                    onChange={(e) => setSshPassword(e.target.value)}
+                    placeholder={hasSshPassword ? t("exit.password_kept") : "••••••••"}
+                    autoComplete="new-password"
+                  />
+                </label>
+              )}
             </div>
           ) : null}
         </div>

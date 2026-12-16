@@ -14,7 +14,8 @@ def builtin_exits() -> dict[str, dict[str, Any]]:
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_-]{1,30}$")
 OUTBOUND_RE = re.compile(r"^exit-[a-z0-9_-]{2,40}$")
-INTERFACE_RE = re.compile(r"^[a-z][a-z0-9_-]{1,40}$")
+# Linux iface ≤15 символов (IFNAMSIZ); старые awg-exit-* тоже проходят, если короткие.
+INTERFACE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,14}$")
 
 DEFAULT_TELEGRAM_CIDRS = [
     "149.154.160.0/20",
@@ -198,7 +199,7 @@ def _normalize_custom_exit(item: dict[str, Any]) -> dict[str, str] | None:
         tunnel = ev.normalize_vless_tunnel(item.get("tunnel")) if item.get("tunnel") else None
     else:
         if not interface:
-            interface = f"awg-exit-{exit_id}"
+            interface = et.awg_exit_iface(exit_id)
         if not INTERFACE_RE.match(interface):
             return None
         tunnel = et.normalize_tunnel(item.get("tunnel")) if item.get("tunnel") else None
@@ -216,6 +217,9 @@ def _normalize_custom_exit(item: dict[str, Any]) -> dict[str, str] | None:
     color = str(item.get("color") or "").strip()
     if color:
         row["color"] = color
+    flag = str(item.get("flag") or "").strip().lower()
+    if len(flag) == 2 and flag.isalpha():
+        row["flag"] = flag
     return row
 
 
@@ -230,9 +234,12 @@ def merged_exits(routing: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if normalized:
             exits[normalized["id"]] = normalized
     colors = routing.get("exit_colors") or {}
+    flags = routing.get("exit_flags") or {}
     for eid, spec in exits.items():
         c = colors.get(eid) or spec.get("color")
         if c: spec["color"] = c
+        f = flags.get(eid) or spec.get("flag")
+        if f: spec["flag"] = f
         if not spec.get("protocol"):
             spec["protocol"] = "awg"
     return exits
@@ -272,11 +279,18 @@ def route_choices(routing: dict[str, Any]) -> dict[str, dict[str, str]]:
         "direct": {"id": "direct", "label": "Direct", "outbound": "direct"},
     }
     for exit_id, spec in merged_exits(routing).items():
-        choices[exit_id] = {
+        row: dict[str, str] = {
             "id": exit_id,
             "label": spec["label"],
             "outbound": spec["outbound"],
         }
+        color = str(spec.get("color") or "").strip()
+        if color:
+            row["color"] = color
+        flag = str(spec.get("flag") or "").strip().lower()
+        if len(flag) == 2 and flag.isalpha():
+            row["flag"] = flag
+        choices[exit_id] = row
     return choices
 
 
@@ -376,7 +390,17 @@ def write_routing(admin_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
     import os
 
     admin_dir.mkdir(parents=True, exist_ok=True)
-    normalized = read_routing_from_body(data)
+    path = routing_file(admin_dir)
+    prior: dict[str, Any] = {}
+    if path.exists():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                prior = loaded
+        except (OSError, json.JSONDecodeError):
+            prior = {}
+    body_had_flags = isinstance(data.get("exit_flags"), dict)
+    normalized = read_routing_from_body(data, prior=prior)
     # private_key lives in secrets/exits — never persist in routing.json
     cleaned_exits: list[dict[str, Any]] = []
     for row in normalized.get("custom_exits") or []:
@@ -390,7 +414,22 @@ def write_routing(admin_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
                 del item["tunnel"]
         cleaned_exits.append(item)
     normalized["custom_exits"] = cleaned_exits
-    path = routing_file(admin_dir)
+    flags = dict(normalized.get("exit_flags") or {})
+    for row in cleaned_exits:
+        eid = str(row.get("id") or "").strip().lower()
+        if not eid:
+            continue
+        f = str(flags.get(eid) or row.get("flag") or "").strip().lower()
+        if (not body_had_flags or not flags) and (len(f) != 2 or not f.isalpha()):
+            sec = es.load_secrets(admin_dir, eid) or {}
+            f = str(sec.get("flag") or "").strip().lower()
+        if len(f) == 2 and f.isalpha():
+            flags[eid] = f
+            row["flag"] = f
+            es.merge_secrets(admin_dir, eid, {"flag": f})
+        elif body_had_flags and eid not in flags:
+            row.pop("flag", None)
+    normalized["exit_flags"] = flags
     path.write_text(
         json.dumps(normalized, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -402,7 +441,11 @@ def write_routing(admin_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-def read_routing_from_body(body: dict[str, Any]) -> dict[str, Any]:
+def read_routing_from_body(
+    body: dict[str, Any],
+    *,
+    prior: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     current_exits = merged_exits(body)
     default_exit = str(body.get("default_exit") or "").strip().lower()
     if default_exit not in current_exits:
@@ -441,6 +484,8 @@ def read_routing_from_body(body: dict[str, Any]) -> dict[str, Any]:
             row["tunnel"] = normalized["tunnel"]
         if normalized.get("color"):
             row["color"] = normalized["color"]
+        if normalized.get("flag"):
+            row["flag"] = normalized["flag"]
         custom.append(row)
     custom.sort(key=lambda row: row["id"])
 
@@ -449,15 +494,26 @@ def read_routing_from_body(body: dict[str, Any]) -> dict[str, Any]:
         choices=choices,
     )
 
+    prior = prior if isinstance(prior, dict) else {}
     colors = body.get("exit_colors") if isinstance(body.get("exit_colors"), dict) else {}
+    if not colors and isinstance(prior.get("exit_colors"), dict):
+        colors = dict(prior["exit_colors"])
+    if isinstance(body.get("exit_flags"), dict):
+        flags = dict(body["exit_flags"])
+    elif isinstance(prior.get("exit_flags"), dict):
+        # UI/connection save без exit_flags — не затирать карту флагов.
+        flags = dict(prior["exit_flags"])
+    else:
+        flags = {}
     for row in custom:
         if row.get("color"):
             colors[row["id"]] = row["color"]
-    # Preserve prior value when UI omit the flag (color-only saves, etc.).
+        if row.get("flag"):
+            flags[row["id"]] = row["flag"]
     if "fail_closed" in body:
         fail_closed = fail_closed_enabled(body)
     else:
-        fail_closed = True
+        fail_closed = fail_closed_enabled(prior) if prior else True
     from app.routing.dpi_bypass import normalize_dpi_bypass
 
     dpi_bypass = normalize_dpi_bypass(body.get("dpi_bypass"))
@@ -467,6 +523,11 @@ def read_routing_from_body(body: dict[str, Any]) -> dict[str, Any]:
         "ip_cidr_routes": ip_cidr_routes,
         "custom_exits": custom,
         "exit_colors": {str(k): str(v) for k, v in colors.items() if k and v},
+        "exit_flags": {
+            str(k): str(v).lower()
+            for k, v in flags.items()
+            if k and len(str(v).strip()) == 2 and str(v).isalpha()
+        },
         "fail_closed": fail_closed,
         "dpi_bypass": dpi_bypass,
     }

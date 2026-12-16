@@ -28,6 +28,7 @@ export type DashboardExit = {
   latest_handshake?: string;
   unhealthy_routing?: boolean;
   color?: string;
+  flag?: string;
 };
 
 export type SystemHealth = {

@@ -81,6 +81,16 @@ export function DashboardExitsTable({ exits }: Props) {
                 return (
                   <tr key={ex.id} className={rowClass || undefined}>
                     <td data-label={t("common.node")}>
+                      {ex.flag ? (
+                        <img
+                          className="exit-flag-round"
+                          src={`https://flagcdn.com/w80/${String(ex.flag).toLowerCase()}.png`}
+                          alt=""
+                          width={18}
+                          height={18}
+                          loading="lazy"
+                        />
+                      ) : null}{" "}
                       <span className="exit-node-name">{ex.label}</span>{" "}
                       <code className="exit-node-iface">{ex.interface}</code>
                     </td>

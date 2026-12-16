@@ -64,40 +64,46 @@ def get_dashboard() -> dict:
             endpoint = str(tunnel.get("endpoint") or "")
             # unhealthy_outbounds already TCP-probes vless; don't dial twice per refresh.
             healthy = bool(endpoint) and outbound not in unhealthy
-            exit_rows.append(
-                {
-                    "id": spec["id"],
-                    "label": spec["label"],
-                    "outbound": outbound,
-                    "interface": iface,
-                    "protocol": proto,
-                    "transport": spec.get("transport") or "tcp",
-                    "builtin": bool(spec.get("builtin")),
-                    "healthy": healthy,
-                    "handshake_age_sec": None,
-                    "latest_handshake": "",
-                    "endpoint": endpoint,
-                    "unhealthy_routing": outbound in unhealthy,
-                }
-            )
-            continue
-        status = tunnel_status.get(iface, et.parse_wg_show(iface, ""))
-        exit_rows.append(
-            {
+            row = {
                 "id": spec["id"],
                 "label": spec["label"],
                 "outbound": outbound,
                 "interface": iface,
                 "protocol": proto,
-                "transport": spec.get("transport") or "udp",
+                "transport": spec.get("transport") or "tcp",
                 "builtin": bool(spec.get("builtin")),
-                "healthy": bool(status.get("healthy")),
-                "handshake_age_sec": status.get("handshake_age_sec"),
-                "latest_handshake": status.get("latest_handshake", ""),
-                "endpoint": status.get("endpoint", ""),
+                "healthy": healthy,
+                "handshake_age_sec": None,
+                "latest_handshake": "",
+                "endpoint": endpoint,
                 "unhealthy_routing": outbound in unhealthy,
             }
-        )
+            if spec.get("color"):
+                row["color"] = spec["color"]
+            if spec.get("flag"):
+                row["flag"] = spec["flag"]
+            exit_rows.append(row)
+            continue
+        status = tunnel_status.get(iface, et.parse_wg_show(iface, ""))
+        row = {
+            "id": spec["id"],
+            "label": spec["label"],
+            "outbound": outbound,
+            "interface": iface,
+            "protocol": proto,
+            "transport": spec.get("transport") or "udp",
+            "builtin": bool(spec.get("builtin")),
+            "healthy": bool(status.get("healthy")),
+            "handshake_age_sec": status.get("handshake_age_sec"),
+            "latest_handshake": status.get("latest_handshake", ""),
+            "endpoint": status.get("endpoint", ""),
+            "unhealthy_routing": outbound in unhealthy,
+        }
+        if spec.get("color"):
+            row["color"] = spec["color"]
+        if spec.get("flag"):
+            row["flag"] = spec["flag"]
+        exit_rows.append(row)
 
     client_rows = []
     for row in cc.list_merged_clients(_common.ADMIN_DIR):
